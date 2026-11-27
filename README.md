@@ -95,10 +95,11 @@ GitHub Actions deploys, nothing else. Staging comes first, production after it p
 - **Staging** (`.github/workflows/kevos-staging.yml`, by hand, `confirm` = `STAGING`, only the branch `migration/jogin-cloudflare`): the Worker
   `kevos-cad-staging` at https://kevos-cad-staging.kevinjogincom.workers.dev, its own bucket, accounts and setup key,
   a five-minute idle stop, then the end-to-end test. docs/STAGING.md.
-- **Production** (`.github/workflows/kevos-deploy.yml`, on a push to `main` that changes what the Worker or the image is
-  built from, or by hand with `confirm` = `DEPLOY`): the tests, the image built and smoke-tested, the optional server
-  secrets, `wrangler deploy`, then the live checks (`.github/scripts/kevos-checks.sh`). It makes no bucket and changes no
-  DNS record.
+- **Production** (`.github/workflows/kevos-deploy.yml`, by hand only, branch `main`, `confirm` = `DEPLOY`; never on a
+  push or a merge): the tests, the image built and smoke-tested, the optional server secrets, `wrangler deploy`, the
+  production setup key (first deploy only, `PRODUCTION_SETUP_KEY`), then the live checks
+  (`.github/scripts/kevos-checks.sh`). It makes no bucket and changes no DNS record. The whole procedure, with the
+  cutover, checks, rollback and cost: docs/PRODUCTION-DEPLOYMENT.md.
 
 Before the first production deploy, the owner:
 
@@ -139,8 +140,8 @@ Rollback (a release, or the whole domain move): docs/DNS-MIGRATION.md, "Rollback
 | `OPENSKETCH_PASSWORD` / `OPENSKETCH_MCP_TOKEN`, `OPENSKETCH_KEY_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENSKETCH_ACCESS_CODE` | optional secrets | Passed to the server when set (seed of private addresses, Google sign-in, early access) |
 
 Repository secrets: `CLOUDFLARE_API_TOKEN` (production) and `CLOUDFLARE_STAGING_API_TOKEN` (staging), with the
-permissions in docs/CLOUDFLARE-SECURITY.md; `CLOUDFLARE_ACCOUNT_ID`; for staging `STAGING_SETUP_KEY`,
-`STAGING_E2E_EMAIL` and `STAGING_E2E_PASSWORD`.
+permissions in docs/CLOUDFLARE-SECURITY.md; `CLOUDFLARE_ACCOUNT_ID`; for production's first deploy
+`PRODUCTION_SETUP_KEY`; for staging `STAGING_SETUP_KEY`, `STAGING_E2E_EMAIL` and `STAGING_E2E_PASSWORD`.
 
 ## 7. The add-in, the installer and releases
 
@@ -155,7 +156,7 @@ installer to R2 (`cloudflare/mcp/README.md`, "Publish the installer").
 | Workflow | Starts on | Does |
 | --- | --- | --- |
 | `tests.yml` | pull request, push to a branch other than `main`, by hand, called by the deploy | pytest (main and slow), npm test, the Worker's check |
-| `kevos-deploy.yml` | push to `main` changing the Worker or the image; by hand | Tests, image smoke test, deploy of the Worker `kevos-cad`, live checks |
+| `kevos-deploy.yml` | by hand only (`DEPLOY`), only on `main` | Tests, image smoke test, deploy of the Worker `kevos-cad`, production setup key (first deploy), live checks |
 | `kevos-staging.yml` | by hand only (`STAGING`), only on `migration/jogin-cloudflare` | Tests, image smoke test, deploy of `kevos-cad-staging` on workers.dev, live checks, the end-to-end test |
 | `solidworks.yml` | push of `solidworks/`, `installer/` or itself, tags, pull request, by hand | Add-in build and tests; the MSI on Windows; releases |
 | `installer-test.yml` | pull request and push (not `main`) touching the installer, by hand | Builds, test-signs, installs, upgrades and removes the MSI on Windows |

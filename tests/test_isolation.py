@@ -160,3 +160,32 @@ def test_kevos_cad_signs_in_itself_with_no_cloudflare_access_in_front():
             assert word not in text, f"{p.name}: {word}"
     assert (ROOT / "docs/MCP-ENDPOINT.md").exists()
     assert "Step 0: remove the MCP Server Portal" in (ROOT / "docs/DNS-MIGRATION.md").read_text(encoding="utf-8")
+
+
+def test_every_deploy_is_by_hand_with_a_typed_confirmation_on_its_own_branch():
+    """Owner, 27 Nov 2026: nothing deploys on a push or a merge. Production runs only from main with DEPLOY, staging only
+    from migration/jogin-cloudflare with STAGING (the same rule main's tests/test_deploy_workflow.py holds)."""
+    deploys = re.compile(r"\b(?:wrangler\s+deploy|flyctl\s+deploy|fly\s+deploy|docker\s+push)\b")
+    seen = {}
+    for p in (ROOT / ".github" / "workflows").glob("*.yml"):
+        raw = p.read_text(encoding="utf-8")
+        code = "\n".join(line for line in raw.splitlines() if not line.lstrip().startswith("#"))
+        if not deploys.search(code):
+            continue
+        triggers = raw.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        assert re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["workflow_dispatch"], p.name
+        gate = raw.split("\n  gate:\n", 1)[1].split("\n  tests:\n", 1)[0]
+        assert "inputs.confirm" in gate and "if:" not in gate, f"{p.name}: the gate always runs"
+        seen[p.name] = gate
+    assert set(seen) == {"kevos-deploy.yml", "kevos-staging.yml"}
+    assert '[ "$CONFIRM" = DEPLOY ]' in seen["kevos-deploy.yml"] and '[ "$REF" = refs/heads/main ]' in seen["kevos-deploy.yml"]
+    assert '[ "$CONFIRM" = STAGING ]' in seen["kevos-staging.yml"]
+
+
+def test_production_sets_its_own_setup_key_only_on_standard_input():
+    prod = _workflow("kevos-deploy.yml")
+    assert "PRODUCTION_SETUP_KEY: ${{ secrets.PRODUCTION_SETUP_KEY }}" in prod
+    assert "printf '%s' \"$PRODUCTION_SETUP_KEY\" | npx wrangler secret put SETUP_KEY" in prod
+    assert "STAGING_SETUP_KEY" not in prod and "PRODUCTION_SETUP_KEY" not in _workflow("kevos-staging.yml")
+    # set after the deploy and before the live checks, which need a server that may start on an empty store
+    assert prod.index("npx wrangler deploy --var") < prod.index("wrangler secret put SETUP_KEY") < prod.index("kevos-checks.sh")

@@ -1,9 +1,9 @@
 # Deploy KEVOS CAD: the Cloudflare Worker kevos-cad (cloudflare/mcp) and the Container it runs (the repository's Dockerfile),
 # at https://kevos.com. The only way to production. It deploys nothing of any other product.
 #
-# When:
-# - on a push to main (a merged pull request) that changes what the Worker or the image is built from;
-# - by hand (Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, confirm = DEPLOY), for example after the secrets were set.
+# When: by hand only (Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, branch main, confirm = DEPLOY). Never on a
+# push or a merge (owner, 27 Nov 2026): the first production deploy follows the kevos.com cutover steps in
+# docs/PRODUCTION-DEPLOYMENT.md, and every later one is a decision of its own.
 #
 # Order: the tests (tests.yml) and, beside them, the image is built once and smoke-tested as a container
 # (.github/scripts/image-smoke.sh). Only when both pass: the optional server secrets are set, `wrangler deploy` builds and
@@ -18,25 +18,16 @@
 #                          Workers Containers: write; Account Settings: read; on the zone kevos.com only: Workers Routes
 #                          write). Without it nothing is deployed and the run says so.
 #   CLOUDFLARE_ACCOUNT_ID  that account's id.
+#   PRODUCTION_SETUP_KEY   production's own setup key (16 characters or more, used nowhere else), only for the first
+#                          deploy onto an empty kevos-cad-data: set as the Worker's SETUP_KEY on standard input, so the
+#                          server may start empty and the owner can make the first account. Delete this repository
+#                          secret and the Worker secret (npx wrangler secret delete SETUP_KEY) once the owner exists.
 # Optional, passed to the server only when set (cloudflare/mcp/src/settings.ts PASSED): OPENSKETCH_PASSWORD or
-# OPENSKETCH_MCP_TOKEN, OPENSKETCH_KEY_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OPENSKETCH_ACCESS_CODE. SETUP_KEY
-# (a fresh store) is set by hand with wrangler, never here: cloudflare/mcp/README.md, "First start".
+# OPENSKETCH_MCP_TOKEN, OPENSKETCH_KEY_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OPENSKETCH_ACCESS_CODE.
 # Containers need the Workers Paid plan on the account: the owner turns it on; this workflow never changes a plan.
 name: Deploy KEVOS CAD (kevos-cad)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "Dockerfile"
-      - ".dockerignore"
-      - "requirements.txt"
-      - "opensketch/**"
-      - "solidworks/**"
-      - "!solidworks/tests/**"
-      - "cloudflare/mcp/**"
-      - "!cloudflare/mcp/test/**"
-      - ".github/workflows/kevos-deploy.yml"
   workflow_dispatch:
     inputs:
       confirm:
@@ -58,8 +49,7 @@ jobs:
     name: confirm
     runs-on: ubuntu-latest
     steps:
-      - name: A deploy by hand needs DEPLOY, and main
-        if: github.event_name == 'workflow_dispatch'
+      - name: A production deploy needs DEPLOY, and main
         env:
           CONFIRM: ${{ inputs.confirm }}
           REF: ${{ github.ref }}
@@ -140,6 +130,17 @@ jobs:
       - name: Deploy (wrangler builds and pushes the image, then the Worker)
         if: steps.creds.outputs.ok == 'true'
         run: npx wrangler deploy --var "OPENSKETCH_VERSION:${GITHUB_SHA::7}"
+      - name: Production's own setup key (first deploy only, when the repository holds one)
+        if: steps.creds.outputs.ok == 'true'
+        env:
+          PRODUCTION_SETUP_KEY: ${{ secrets.PRODUCTION_SETUP_KEY }}
+        run: |
+          # on standard input: never on a command line or in the log
+          if [ -n "$PRODUCTION_SETUP_KEY" ]; then
+            printf '%s' "$PRODUCTION_SETUP_KEY" | npx wrangler secret put SETUP_KEY
+          else
+            echo "no PRODUCTION_SETUP_KEY: the store must already have its owner"
+          fi
       - name: Live checks
         if: steps.creds.outputs.ok == 'true'
         working-directory: .

@@ -94,8 +94,7 @@ start only), `CAD_PAUSED` (maintenance), and the optional server secrets above. 
 ## Deploy
 
 GitHub Actions only. Staging first (`.github/workflows/kevos-staging.yml`, `wrangler.staging.jsonc`, docs/STAGING.md),
-then production (`.github/workflows/kevos-deploy.yml`, on a push to main that changes what the Worker or the image is
-built from, or by hand). Both need the Workers Paid plan (Containers) and a bucket the owner made once; the tokens
+then production (`.github/workflows/kevos-deploy.yml`, by hand only, from main, `DEPLOY`; docs/PRODUCTION-DEPLOYMENT.md). Both need the Workers Paid plan (Containers) and a bucket the owner made once; the tokens
 (docs/CLOUDFLARE-SECURITY.md) have no R2 permission and make no bucket.
 
 Production is served at https://kevos.com and https://www.kevos.com (Custom Domains in `wrangler.jsonc`), and at

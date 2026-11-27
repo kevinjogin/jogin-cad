@@ -12,8 +12,12 @@ placeholder records exist only so the Page Rules have something to act on:
 | --- | --- | --- | --- |
 | A record, proxied | `kevos.com` | 192.0.2.1 (placeholder) | `709eab8249551f13ad230065242aaee3` |
 | A record, proxied | `www.kevos.com` | 192.0.2.1 (placeholder) | `09c90c2bae19e3e30de9c12098661937` |
-| Page Rule, priority 2, active | `kevos.com/*` | forward 301 to `https://bizomat.ai/` | `0ac93986182aed53791c8b530212170c` |
-| Page Rule, priority 1, active | `www.kevos.com/*` | forward 301 to `https://bizomat.ai/` | `c86d9c97b55ce1f57ba37e5908456894` |
+| Page Rule, priority 2 | `kevos.com/*` | forward 301 to `https://bizomat.ai/` | `0ac93986182aed53791c8b530212170c` |
+| Page Rule, priority 1 | `www.kevos.com/*` | forward 301 to `https://bizomat.ai/` | `c86d9c97b55ce1f57ba37e5908456894` |
+
+Update, 27 Nov 2026 (about 13:40 UTC): all three Page Rules on the zone were found **disabled**, these two and
+`work.kevos.com/*`. Steps 1 and 2 below are therefore already done; keep the two rules, turned off, for a rollback.
+KEVOS CAD changed none of them.
 
 Page Rules run before Workers. While these two are active, no visitor reaches KEVOS CAD at kevos.com.
 
@@ -46,7 +50,8 @@ Do not put any Access application or portal back on kevos.com: none in front of 
 4. **Delete** the A record `www.kevos.com` 192.0.2.1 (id `09c90c2b...`).
    A Worker Custom Domain cannot be added while another record has the same name.
 
-Then deploy production (`.github/workflows/kevos-deploy.yml`, confirm `DEPLOY`). `wrangler deploy` adds the Custom
+Then deploy production (`.github/workflows/kevos-deploy.yml`, by hand, branch `main`, confirm `DEPLOY`; the full
+procedure, with the zone settings, the first account, the MCP and Companion checks: docs/PRODUCTION-DEPLOYMENT.md). `wrangler deploy` adds the Custom
 Domains `kevos.com` and `www.kevos.com` to the Worker `kevos-cad` (wrangler.jsonc `routes`). Cloudflare makes their
 DNS records and certificates itself.
 
@@ -58,7 +63,7 @@ Turning the Page Rules off also ends the forward of kevos.com to the other site;
 | Name | Kind | Why |
 | --- | --- | --- |
 | `cados.kevos.com` A 66.241.125.206, `_acme-challenge.cados.kevos.com` CNAME, `_fly-ownership.cados.kevos.com` TXT | BIZOMAT's Fly app and its certificate | Never touched by KEVOS CAD |
-| Page Rule `work.kevos.com/*` (forward to another site) | BIZOMAT | Never touched |
+| Page Rule `work.kevos.com/*` (forward to another site) | BIZOMAT | Never touched by KEVOS CAD (found disabled on 27 Nov 2026; its owner decides) |
 | `kevos.com` MX `mail.protonmail.ch` and `mailsec.protonmail.ch` | Proton mail | Email keeps working |
 | `protonmail._domainkey`, `protonmail2._domainkey`, `protonmail3._domainkey` CNAMEs | Proton DKIM | Email signing |
 | `kevos.com` TXT SPF, Proton verification and Google site verification; `_dmarc.kevos.com` TXT | Mail and ownership | Unchanged |

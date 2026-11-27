@@ -62,9 +62,10 @@ UpgradeCode. Everything people read says KEVOS CAD.
 - CI: `tests.yml` (pytest main and `-m slow`, npm test, the Worker's check) on pull requests and non-main pushes;
   `kevos-staging.yml` (by hand, `STAGING`, only on the branch `migration/jogin-cloudflare`; GitHub registers it through
   its copy on main) deploys the isolated staging Worker `kevos-cad-staging` and runs the end-to-end test
-  (docs/STAGING.md); `kevos-deploy.yml` is the only way to production (tests, image build and smoke
-  test, then `wrangler deploy` and live checks; secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it skips with a
-  warning without them). Neither makes a bucket or changes DNS: the owner makes the buckets and the four kevos.com
+  (docs/STAGING.md); `kevos-deploy.yml` is the only way to production, by hand only (`DEPLOY`, main; never on a push or a merge:
+  owner, 27 Nov 2026): tests, image build and smoke test, then `wrangler deploy`, the production setup key from the
+  secret PRODUCTION_SETUP_KEY on standard input (first deploy only), and live checks; secrets CLOUDFLARE_API_TOKEN and
+  CLOUDFLARE_ACCOUNT_ID; it skips with a warning without them. The procedure: docs/PRODUCTION-DEPLOYMENT.md. Neither makes a bucket or changes DNS: the owner makes the buckets and the four kevos.com
   changes by hand (docs/DNS-MIGRATION.md); the deploy tokens hold no R2 permission (docs/CLOUDFLARE-SECURITY.md);
   `solidworks.yml` (add-in, MSI on Windows, releases); `installer-test.yml` (install, test-sign, upgrade from 0.13.0 on
   Windows). Ruleset for main: `.github/rulesets/main.json` (the owner applies it with `gh api`, README section 8).
@@ -97,15 +98,16 @@ UpgradeCode. Everything people read says KEVOS CAD.
   empty store unless `OPENSKETCH_PERSIST_EMPTY_OK`. A fresh store is the only approved start: the earlier Fly copy tool
   was removed (27 Nov 2026) so no other product's accounts or keys come in wholesale; a future per-person move is only a
   proposal (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`). Tests: `cloudflare/mcp/test` (vitest).
-  Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; Workers Free plan (the Containers API answers that
-  it needs Workers Paid); no Worker `kevos-cad` or `kevos-cad-staging`, no bucket `kevos-cad-data` or
-  `kevos-cad-staging-data` (the buckets are `bizomat-mcp-data`, BIZOMAT's, and `workos-platform-preview-files`); the
-  Workers `msp` (an earlier placeholder for this product), `throbbing-block-6c61` and `workos-platform-preview` (the
-  owner deletes the ones not needed). The zone kevos.com: no Worker route or Pages project; two active Page Rules
-  forward `kevos.com/*` and `www.kevos.com/*` to another site (301), on placeholder proxied `A` records (192.0.2.1).
-  Page Rules run before Workers, so both rules are turned off and both records deleted before the Custom Domains go on
-  (docs/DNS-MIGRATION.md, the owner by hand). Keep: mail (Proton), `shop` (Payhip), `cados.kevos.com` and the Page Rule
-  `work.kevos.com/*` (BIZOMAT's: never touch). A Cloudflare MCP Server Portal `KEVOS` (id `kevos`, made 27 Nov 2026)
+  Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; Workers Paid turned on by the owner that day; no
+  Worker `kevos-cad` or `kevos-cad-staging` and no Container application yet; the bucket `kevos-cad-staging-data` made
+  by the owner, none `kevos-cad-data` yet (earlier reads also listed `bizomat-mcp-data`, BIZOMAT's, which KEVOS CAD
+  never uses); the Workers `msp` (an earlier placeholder for this product), `throbbing-block-6c61` and
+  `workos-platform-preview` (the owner deletes the ones not needed). The zone kevos.com: no Worker route or Pages project; two Page Rules forward
+  `kevos.com/*` and `www.kevos.com/*` to another site (301), on placeholder proxied `A` records (192.0.2.1). Page Rules
+  run before Workers, so both rules are turned off and both records deleted before the Custom Domains go on
+  (docs/DNS-MIGRATION.md, the owner by hand); at 13:40 UTC on 27 Nov 2026 all three Page Rules, `work.kevos.com/*`
+  included, were found disabled (not by KEVOS CAD). Keep: mail (Proton), `shop` (Payhip), `cados.kevos.com` and the
+  Page Rule `work.kevos.com/*` (BIZOMAT's: never touch). A Cloudflare MCP Server Portal `KEVOS` (id `kevos`, made 27 Nov 2026)
   and its Access application (type `mcp_portal`, the whole host kevos.com, no policies) sit on kevos.com: not needed,
   removed by the owner before the DNS cutover (docs/DNS-MIGRATION.md step 0), left in place until then. Owner's decision
   (27 Nov 2026, docs/MCP-ENDPOINT.md): KEVOS CAD uses its own native MCP endpoint https://kevos.com/mcp and its own
@@ -157,7 +159,7 @@ UpgradeCode. Everything people read says KEVOS CAD.
   the server) and says hello only when the service answers 409 (restarted); the direct link likewise, back-off to 60 s.
   The Companion's tray menu has Connect / Disconnect (`CompanionEngine.SetConnected`, saved as `disconnected` in its
   config): disconnected, it sends nothing at all; a running command finishes and its result is delivered first.
-- Verified on 27 Nov 2026 in the build session: pytest 420 passed, 1 skipped (the slow C# end-to-end test included);
+- Verified on 27 Nov 2026 in the build session: pytest 422 passed, 1 skipped (the slow C# end-to-end test included);
   `npm test` 16; the Worker's check (82 tests); `solidworks/build.sh test` (39 .NET tests); `scripts/e2e.py` against
   `wrangler dev` with the staging configuration (local Container and R2, `--restart kill --r2 local`): 50 of 50 checks
   after the readiness fix (the first run: 48 of 50, the start-up fault and a too strict check of its own). Its
