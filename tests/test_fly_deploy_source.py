@@ -1,10 +1,11 @@
-"""The Fly connection check (.github/scripts/fly-deploy-source.sh, run last by fly-status.yml).
+"""The Fly connection check (.github/scripts/fly-deploy-source.sh), a read-only script run by hand.
 
-Fly's GitHub deployment for cados was disconnected by the owner on 16 Nov 2026 (Fly's API: hasDeploymentSource false,
-deploymentSource null), and GitHub Actions' deploy.yml is the only way to production. The check reads that state on
-every status run: it passes when nothing is connected, fails clearly when Fly reports a deployment source, and fails
-without claiming anything when the answer cannot be read. It only reads, never prints the token or the raw answer, and
-the status workflow it runs in deploys and changes nothing.
+Fly's GitHub deployment for BIZOMAT's app cados was disconnected by its owner on 16 Nov 2026 (Fly's API:
+hasDeploymentSource false, deploymentSource null). The status workflow that ran this check and the deploy workflow were
+removed from this repository in 5e25c71, when it started as a separate product: no workflow here runs the check or holds
+a Fly token any more. Run by hand with FLY_API_TOKEN, it passes when nothing is connected, fails clearly when Fly reports
+a deployment source, and fails without claiming anything when the answer cannot be read. It only reads, never prints
+the token or the raw answer, and changes nothing.
 
 curl is a stand-in on PATH that records its arguments and standard input and answers with a prepared body.
 """
@@ -19,7 +20,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".github/scripts/fly-deploy-source.sh"
-STATUS = (ROOT / ".github/workflows/fly-status.yml").read_text(encoding="utf-8")
+WORKFLOWS = sorted((ROOT / ".github/workflows").glob("*.yml"))
+# flyctl commands that change something: deploys, scaling, Machines, volumes, secrets, the app itself
+CHANGES = re.compile(
+    r"\b(fly|flyctl)\s+(deploy|scale|destroy|apps\s+(destroy|create|move)|secrets\s+(set|unset|import|deploy)|"
+    r"(machine|machines)\s+(stop|start|restart|destroy|update|clone|run|kill)|volumes?\s+(create|destroy|extend|fork))\b")
 
 pytestmark = pytest.mark.skipif(not (shutil.which("bash") and shutil.which("jq")), reason="needs bash and jq")
 
@@ -86,7 +91,7 @@ def assert_quiet(r):
 def test_disconnected_passes_and_says_so(tmp_path):
     r = check(tmp_path, app(False, None))
     assert r["code"] == 0, r["out"]
-    assert "No deployment source" in r["out"] and "deploy.yml" in r["out"]
+    assert "No deployment source" in r["out"] and "Fly does not build or deploy cados from a repository" in r["out"]
     assert "::error" not in r["out"]
     assert "**none**" in r["summary"] and "`hasDeploymentSource: false`" in r["summary"]
     assert_quiet(r)
@@ -195,24 +200,23 @@ def test_another_app_name_is_refused_before_anything_is_asked(tmp_path):
     assert r["code"] == 2 and "not a Fly app name" in r["out"] and r["argv"] == ""
 
 
-def test_the_status_workflow_runs_the_check_last_and_changes_nothing():
-    assert re.search(r"^on:\n  workflow_dispatch:\n\n", STATUS, re.M), "by hand only"
-    assert re.search(r"^  APP: cados\b", STATUS, re.M)
-    steps = re.findall(r"^      - (?:name|uses): (.+)$", STATUS, re.M)
-    assert steps[-1].startswith("Is a repository connected to cados in Fly?"), "the check is the last step"
-    last = STATUS[STATUS.index("- name: Is a repository connected"):]
-    assert "FLY_API_TOKEN: ${{ secrets.FLY_CADOS_TOKEN }}" in last
-    assert "run: bash .github/scripts/fly-deploy-source.sh" in last
-    assert "persist-credentials: false" in STATUS
-    assert "permissions:\n  contents: read" in STATUS
-    # Nothing in it deploys, restarts, scales, stops or changes secrets, volumes or the app.
-    commands = [line for line in STATUS.splitlines() if not line.lstrip().startswith("#")]
-    for line in commands:
-        assert not re.search(
-            r"\b(fly|flyctl)\s+(deploy|scale|destroy|apps\s+(destroy|create|move)|secrets\s+(set|unset|import|deploy)|"
-            r"(machine|machines)\s+(stop|start|restart|destroy|update|clone|run|kill)|volumes?\s+(create|destroy|extend|fork))\b",
-            line,
-        ), line.strip()
-    loop = re.search(r'for cmd in (.+); do', STATUS).group(1)
-    assert set(re.findall(r'"([^"]+)"', loop)) == {"status", "machines list", "volumes list", "secrets list", "releases",
-                                                   "certs list", "ips list"}, "only listing commands"
+def test_the_check_changes_nothing_on_fly():
+    """The script only reads: no flyctl command that changes anything, no GraphQL mutation, only Fly's read API."""
+    script = SCRIPT.read_text(encoding="utf-8")
+    lines = [line for line in script.splitlines() if not line.lstrip().startswith("#")]
+    for line in lines:
+        assert not CHANGES.search(line), line.strip()
+    run = "\n".join(lines)
+    assert not re.search(r"\bmutation\b", run)
+    assert set(re.findall(r"https://[a-z0-9.-]+", run)) == {"https://api.fly.io"}, "it talks to Fly's API and nothing else"
+
+
+def test_no_workflow_runs_the_check_or_holds_a_fly_token():
+    """By hand only since 5e25c71: nothing in GitHub Actions runs it, so no workflow needs a Fly token."""
+    assert WORKFLOWS, "no workflows found"
+    for wf in WORKFLOWS:
+        text = "\n".join(line for line in wf.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
+        assert "fly-deploy-source.sh" not in text, f"{wf.name} runs the Fly check"
+        assert "FLY_CADOS_TOKEN" not in text and "FLY_API_TOKEN" not in text, f"{wf.name} holds a Fly token"
+        for line in text.splitlines():
+            assert not CHANGES.search(line), f"{wf.name}: {line.strip()}"
