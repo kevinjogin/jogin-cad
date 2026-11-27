@@ -104,7 +104,13 @@ UpgradeCode. Everything people read says KEVOS CAD.
   forward `kevos.com/*` and `www.kevos.com/*` to another site (301), on placeholder proxied `A` records (192.0.2.1).
   Page Rules run before Workers, so both rules are turned off and both records deleted before the Custom Domains go on
   (docs/DNS-MIGRATION.md, the owner by hand). Keep: mail (Proton), `shop` (Payhip), `cados.kevos.com` and the Page Rule
-  `work.kevos.com/*` (BIZOMAT's: never touch). Nothing deployed from here.
+  `work.kevos.com/*` (BIZOMAT's: never touch). A Cloudflare MCP Server Portal `KEVOS` (id `kevos`, made 27 Nov 2026)
+  and its Access application (type `mcp_portal`, the whole host kevos.com, no policies) sit on kevos.com: not needed,
+  removed by the owner before the DNS cutover (docs/DNS-MIGRATION.md step 0), left in place until then. Owner's decision
+  (27 Nov 2026, docs/MCP-ENDPOINT.md): KEVOS CAD uses its own native MCP endpoint https://kevos.com/mcp and its own
+  OAuth (issuer https://kevos.com); never Cloudflare Access or a portal in front of `/mcp`, the OAuth paths or `/v2/`.
+  The live checks (`kevos-checks.sh`) require KEVOS CAD's own Bearer challenge and issuer (`tests/test_live_checks.py`).
+  Nothing deployed from here.
   Staging (`wrangler.staging.jsonc`, docs/STAGING.md): Worker `kevos-cad-staging` on workers.dev only (no route, no
   zone), bucket `kevos-cad-staging-data`, its own SETUP_KEY, accounts, OAuth issuer and keys, `CAD_IDLE_MINUTES` 5,
   `CAD_WORKER_NAME` kevos-cad-staging; same code, image, host class, policy and migration as production
@@ -150,7 +156,7 @@ UpgradeCode. Everything people read says KEVOS CAD.
   the server) and says hello only when the service answers 409 (restarted); the direct link likewise, back-off to 60 s.
   The Companion's tray menu has Connect / Disconnect (`CompanionEngine.SetConnected`, saved as `disconnected` in its
   config): disconnected, it sends nothing at all; a running command finishes and its result is delivered first.
-- Verified on 27 Nov 2026 in the build session: pytest 417 passed, 1 skipped (the slow C# end-to-end test included);
+- Verified on 27 Nov 2026 in the build session: pytest 420 passed, 1 skipped (the slow C# end-to-end test included);
   `npm test` 16; the Worker's check (82 tests); `solidworks/build.sh test` (39 .NET tests); `scripts/e2e.py` against
   `wrangler dev` with the staging configuration (local Container and R2, `--restart kill --r2 local`): 50 of 50 checks
   after the readiness fix (the first run: 48 of 50, the start-up fault and a too strict check of its own). Its

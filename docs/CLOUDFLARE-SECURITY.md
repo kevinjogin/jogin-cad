@@ -71,6 +71,13 @@ Full separation needs a Cloudflare account of KEVOS CAD's own:
 
 Recommended before real customer data is stored.
 
+## No Cloudflare Access in front of KEVOS CAD
+
+AI apps and the Windows computers sign in to KEVOS CAD itself: its OAuth, its private addresses, its signed device
+requests. An Access application or an MCP Server Portal on kevos.com would answer first and break both, so there is
+none (docs/MCP-ENDPOINT.md). The portal made on 27 Nov 2026 is removed before the production cutover. None of the
+tokens above has an Access or Zero Trust permission.
+
 ## Secrets
 
 - `SETUP_KEY` is set per Worker (production and staging have their own) on standard input, never on a command line.

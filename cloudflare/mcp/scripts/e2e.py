@@ -324,8 +324,9 @@ class Run:
         check("5", "tool discovery: 31 tools", n == 31, n)
         res = self.base + "/mcp"
         r = httpx.post(res, json={}, headers=ACCEPT, timeout=60)
-        check("4", "MCP without a token: 401 with a Bearer challenge",
-              r.status_code == 401 and r.headers.get("www-authenticate", "").startswith("Bearer"), r.status_code)
+        want = f'Bearer resource_metadata="{self.base}/.well-known/oauth-protected-resource/mcp"'
+        check("4", "MCP without a token: 401 with KEVOS CAD's own Bearer challenge (nothing in front of /mcp)",
+              r.status_code == 401 and r.headers.get("www-authenticate", "").startswith(want), r.status_code)
         meta = httpx.get(self.base + "/.well-known/oauth-protected-resource/mcp", timeout=60).json()
         check("4", "protected-resource metadata names this service", meta.get("resource") == res, meta.get("resource"))
         asm = httpx.get(self.base + "/.well-known/oauth-authorization-server", timeout=60).json()

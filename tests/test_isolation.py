@@ -138,3 +138,18 @@ def test_release_notes_point_at_kevos_cad():
     text = _workflow("solidworks.yml")
     assert "https://kevos.com/download/solidworks" in text and "https://kevos.com/docs#install" in text
     assert "bizomat" not in text.lower()
+
+
+def test_kevos_cad_signs_in_itself_with_no_cloudflare_access_in_front():
+    """Owner's decision (docs/MCP-ENDPOINT.md): the native endpoint https://kevos.com/mcp with KEVOS CAD's own OAuth."""
+    cfg = (ROOT / "cloudflare/mcp/wrangler.jsonc").read_text(encoding="utf-8")
+    assert '"OPENSKETCH_MCP_URL": "https://kevos.com/mcp"' in cfg and '"OPENSKETCH_PUBLIC_URL": "https://kevos.com"' in cfg
+    staging = (ROOT / "cloudflare/mcp/wrangler.staging.jsonc").read_text(encoding="utf-8")
+    assert '"OPENSKETCH_MCP_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev/mcp"' in staging
+    for p in [*(ROOT / "cloudflare/mcp/src").glob("*.ts"), *(ROOT / "cloudflare/mcp").glob("wrangler*.jsonc"),
+              *(ROOT / ".github/workflows").glob("*.yml")]:
+        text = p.read_text(encoding="utf-8").lower()
+        for word in ("cf-access-jwt", "cf_authorization", "cloudflareaccess.com", "access/apps", "mcp/portals"):
+            assert word not in text, f"{p.name}: {word}"
+    assert (ROOT / "docs/MCP-ENDPOINT.md").exists()
+    assert "Step 0: remove the MCP Server Portal" in (ROOT / "docs/DNS-MIGRATION.md").read_text(encoding="utf-8")

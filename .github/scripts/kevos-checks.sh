@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Checks the live KEVOS CAD after a deploy (.github/workflows/kevos-deploy.yml), from outside, as an AI app and a computer
+# Checks the live KEVOS CAD after a deploy (kevos-deploy.yml, kevos-staging.yml), from outside, as an AI app and a computer
 # would reach it: the Worker answers by itself, the server starts and reports the deployed commit, MCP refuses a request
-# without a token with a Bearer challenge, the OAuth metadata names the MCP resource, and a computer's long poll is taken
-# without a session (401: the Worker passes it on while the server runs, or holds it as 204 while it sleeps).
+# without a token with KEVOS CAD's own Bearer challenge (nothing such as Cloudflare Access in front of it), the OAuth
+# issuer and metadata are the service's own, and a computer's long poll is taken without a session (401: the Worker
+# passes it on while the server runs, or holds it as 204 while it sleeps).
 #
 #   bash .github/scripts/kevos-checks.sh <public URL> <expected version> [<Worker name>: kevos-cad or kevos-cad-staging]
 set -uo pipefail
@@ -29,6 +30,15 @@ hdrs="$(curl -s -o /dev/null -D - --max-time 30 -X POST -H 'Content-Type: applic
   -H 'Accept: application/json, text/event-stream' --data '{}' "$base/mcp" | tr -d '\r')"
 mcp_ok() { grep -q '^HTTP/[0-9.]* 401' <<<"$hdrs" && grep -qi '^www-authenticate: Bearer' <<<"$hdrs"; }
 check "MCP refuses a request without a token (401, Bearer challenge)" mcp_ok
+# KEVOS CAD's own OAuth, not Cloudflare Access or an MCP Server Portal in front of /mcp (docs/MCP-ENDPOINT.md)
+own_ok() {
+  grep -qi "^www-authenticate: Bearer resource_metadata=\"$base/.well-known/oauth-protected-resource/mcp\"" <<<"$hdrs" &&
+    ! grep -qiE '^(location: .*cloudflareaccess\.com|cf-access-|set-cookie: CF_Authorization)' <<<"$hdrs"
+}
+check "MCP's challenge is KEVOS CAD's own (else something is in front of /mcp: an Access application or MCP portal?)" own_ok
+issuer="$(curl -fsS --max-time 15 "$base/.well-known/oauth-authorization-server" 2>/dev/null | jq -r '.issuer // empty' 2>/dev/null || true)"
+issuer_ok() { [ "$issuer" = "$base" ]; }
+check "the OAuth issuer is $base itself (got: ${issuer:-none})" issuer_ok
 
 meta="$(curl -fsS --max-time 15 "$base/.well-known/oauth-protected-resource/mcp" 2>/dev/null | jq -r '.resource // empty' 2>/dev/null || true)"
 meta_ok() { [ "$meta" = "$base/mcp" ]; }

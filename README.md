@@ -108,7 +108,10 @@ Before the first production deploy, the owner:
 3. adds the repository secrets `CLOUDFLARE_API_TOKEN` (permissions in docs/CLOUDFLARE-SECURITY.md: Workers Scripts and
    Workers Containers write, Account Settings read, Workers Routes write on the zone kevos.com only) and
    `CLOUDFLARE_ACCOUNT_ID`;
-4. makes the four changes on the zone kevos.com, by hand, in this order (docs/DNS-MIGRATION.md):
+4. removes the Cloudflare MCP Server Portal `KEVOS` on kevos.com and its Access application (Zero Trust > Access
+   controls; docs/MCP-ENDPOINT.md). KEVOS CAD keeps its own native MCP endpoint https://kevos.com/mcp and its own
+   OAuth; no Cloudflare Access goes in front of it;
+5. makes the four changes on the zone kevos.com, by hand, in this order (docs/DNS-MIGRATION.md):
    1. turn off the Page Rule `www.kevos.com/*`, which forwards to another site;
    2. turn off the Page Rule `kevos.com/*`, which forwards to another site;
    3. delete the placeholder record `A kevos.com 192.0.2.1`;
@@ -117,7 +120,7 @@ Before the first production deploy, the owner:
    Page Rules run before Workers, and a Custom Domain cannot be added over an existing record. Every other record stays:
    Proton mail (MX, DKIM, SPF, DMARC), `shop`, and `cados.kevos.com` and the Page Rule `work.kevos.com/*`, which belong
    to another product;
-5. runs the production deploy, then sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start").
+6. runs the production deploy, then sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start").
    KEVOS CAD has its own accounts; no other server's data is copied (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`).
 
 Rollback (a release, or the whole domain move): docs/DNS-MIGRATION.md, "Rollback".

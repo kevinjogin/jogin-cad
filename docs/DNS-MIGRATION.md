@@ -17,6 +17,26 @@ placeholder records exist only so the Page Rules have something to act on:
 
 Page Rules run before Workers. While these two are active, no visitor reaches KEVOS CAD at kevos.com.
 
+There is also a Cloudflare MCP Server Portal on kevos.com (Zero Trust; made 27 Nov 2026, not needed):
+
+| Kind | Name | Value | Id |
+| --- | --- | --- | --- |
+| MCP Server Portal | `KEVOS` | hostname `kevos.com`, URL https://kevos.com/mcp, no MCP servers | `kevos` |
+| Its Access application, type MCP portal | `KEVOS` | destination the whole host `kevos.com`, no policies | `2a731662-0993-4d31-a6a7-2cef0de82119` |
+
+Access runs before Workers too. While the portal exists, AI apps reaching https://kevos.com/mcp would get the portal's
+Cloudflare sign-in instead of KEVOS CAD's own OAuth, and the rest of the host may sit behind an Access login.
+KEVOS CAD keeps its native MCP endpoint and its own OAuth (docs/MCP-ENDPOINT.md).
+
+## Step 0: remove the MCP Server Portal (before the DNS cutover)
+
+1. Zero Trust > Access controls > MCP Portals: delete `KEVOS` (id `kevos`).
+2. Zero Trust > Access controls > Applications: check that the application `KEVOS` (type MCP portal, id `2a731662...`)
+   is gone too; delete it if it is still listed. Leave the other application (`throbbing-block-6c61 - Cloudflare
+   Workers`) alone.
+
+Do not put any Access application or portal back on kevos.com: none in front of `/mcp`, the OAuth paths or `/v2/`.
+
 ## The four changes, in this order
 
 1. **Turn off** (do not delete) the Page Rule `www.kevos.com/*` (id `c86d9c97...`).
@@ -50,9 +70,24 @@ Custom Domains never change MX or TXT records, so email is not affected.
 
 - https://kevos.com/ shows the KEVOS CAD page; https://www.kevos.com/ goes to it.
 - https://kevos.com/__worker/health answers `"worker":"kevos-cad"`.
-- The deploy workflow's live checks passed.
+- The deploy workflow's live checks passed. Among them, `/mcp` without a token answers KEVOS CAD's own challenge
+  (`401`, `Bearer resource_metadata="https://kevos.com/.well-known/oauth-protected-resource/mcp"`) and the OAuth issuer
+  is https://kevos.com. A Cloudflare login or a redirect there means something is still in front of `/mcp`.
 - Send one email to an address at kevos.com: it arrives.
 - `cados.kevos.com` still answers as before.
+
+## Zone settings to look at after the cutover (not blockers; read 27 Nov 2026)
+
+These apply to kevos.com only, not to staging's workers.dev address, so staging cannot show their effect. No firewall,
+rate-limit, redirect, transform or cache rules exist on the zone, and bot protections (including AI bot blocking) are
+off.
+
+| Setting | Now | Why look |
+| --- | --- | --- |
+| Browser Integrity Check | on | It can challenge requests with unusual headers. AI apps' servers and the Companion are not browsers. If an MCP call or a computer gets a challenge page, turn it off for the zone. |
+| Email Address Obfuscation | on | It rewrites email addresses in pages (the Admin page lists people's emails) and adds a Cloudflare script. Turn it off if addresses show as hidden. |
+| Always Use HTTPS | off | The service is meant to be used over https only. Consider turning it on. |
+| Cloudflare-managed robots.txt | on | Cloudflare answers `/robots.txt` itself. Harmless for KEVOS CAD. |
 
 ## Rollback
 
@@ -69,7 +104,8 @@ npx wrangler rollback <version-id> -c wrangler.jsonc
 A rollback changes the code only. The data in R2 stays as it is: the older server reads the same data folder. Then
 revert the bad commit on main through a pull request, so the next deploy does not bring it back.
 
-**Undo the domain move** (back to the forward to the other site), in this order:
+**Undo the domain move** (back to the forward to the other site), in this order. The MCP Server Portal is not put
+back: it is not needed in any state.
 
 1. Remove the Custom Domains `kevos.com` and `www.kevos.com` from the Worker `kevos-cad`: dashboard, Workers & Pages >
    kevos-cad > Settings > Domains & Routes.

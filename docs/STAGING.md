@@ -18,6 +18,9 @@ Worker or the production bucket.
 | Deploy | by hand: `.github/workflows/kevos-staging.yml`, confirm `STAGING`, any branch | `kevos-deploy.yml`, main only |
 | Deploy token | `CLOUDFLARE_STAGING_API_TOKEN`: no zone, no R2 (docs/CLOUDFLARE-SECURITY.md) | `CLOUDFLARE_API_TOKEN` |
 
+Both use KEVOS CAD's own MCP endpoint and OAuth, with no Cloudflare Access in front (docs/MCP-ENDPOINT.md). The MCP
+Server Portal on kevos.com does not reach staging's workers.dev address.
+
 Both run the same code, image, Durable Object class and Container policy. `cloudflare/mcp/test/sizing.test.ts`
 checks this, and checks that staging names no production resource and production names no staging one.
 
