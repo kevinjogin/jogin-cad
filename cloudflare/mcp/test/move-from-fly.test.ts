@@ -22,7 +22,7 @@ const STANDIN = here('./wrangler-standin.mjs');
 const REAL_WRANGLER = here('../node_modules/wrangler/bin/wrangler.js');
 const REPO = here('../../..');
 const PYTHON = process.env.PYTHON ?? 'python3';
-const BUCKET = 'bizomat-mcp-data';
+const BUCKET = 'msp-data';
 const MINUTES = 60_000;
 const work = mkdtempSync(join(tmpdir(), 'move-from-fly-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -351,7 +351,7 @@ describe.skipIf(process.platform === 'win32')('move-from-fly.mjs', () => {
       // goes up last, after every other file was uploaded and read back
       const calls = w.wranglerCalls();
       for (const c of calls) {
-        expect(c.config).toEqual({ name: 'bizomat-mcp', compatibility_date: '2026-10-01', r2_buckets: [{ binding: 'DATA', bucket_name: BUCKET }] });
+        expect(c.config).toEqual({ name: 'msp', compatibility_date: '2026-10-01', r2_buckets: [{ binding: 'DATA', bucket_name: BUCKET }] });
         expect(c.argv.join(' ')).toContain(`--local --persist-to ${r2}`);
         expect(c.argv).not.toContain('--remote');
         expect(existsSync(c.cwd)).toBe(false); // the temporary config is gone
@@ -600,13 +600,13 @@ describe.skipIf(process.platform === 'win32')('move-from-fly.mjs', () => {
 
     const missing = await run(['apply', copy], env);
     expect(missing.code).toBe(1);
-    expect(missing.out).toMatch(/the R2 bucket bizomat-mcp-data was not found: deploy the Worker first/);
+    expect(missing.out).toMatch(/the R2 bucket msp-data was not found: deploy the Worker first/);
     expect(w.wranglerCalls().map((c) => c.argv.slice(0, 3).join(' '))).toEqual(['r2 bucket list']);
 
     mkdirSync(join(cloudflare, BUCKET));
     const applied = await run(['apply', copy], env);
     expect(applied.code, applied.out).toBe(0);
-    expect(applied.out).toMatch(/R2 bucket bizomat-mcp-data: found/);
+    expect(applied.out).toMatch(/R2 bucket msp-data: found/);
     const objectCalls = w.wranglerCalls().filter((c) => c.argv[1] === 'object');
     for (const c of objectCalls) {
       expect(c.argv).toContain('--remote');

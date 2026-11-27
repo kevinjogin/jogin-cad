@@ -1,4 +1,4 @@
-"""Sign in with BIZOMAT: one BIZOMAT account for CAD Automation and the other BIZOMAT tools (owner's request,
+"""Sign in with BIZOMAT: one BIZOMAT account for JOGIN CAD and the other BIZOMAT tools (owner's request,
 13 Nov 2026).
 
 BIZOMAT is the sign-in provider (OAuth 2.0 authorization code with PKCE S256; kevinjogin/bizomat-site,
@@ -23,7 +23,7 @@ finish its own sign-in. The code is swapped server to server over TLS, never in 
 Who gets in (accounts.bizomat_user, accept_invite, sign_up): the account already linked to this BIZOMAT account;
 else the account with the same email, when BIZOMAT says the email is confirmed (then linked); else a new member when
 the sign-in came from an invite link or the owner turned on open sign-up. An unconfirmed BIZOMAT email never links or
-creates an account. Only the BIZOMAT account id is stored with the CAD Automation account; the companies are not kept.
+creates an account. Only the BIZOMAT account id is stored with the JOGIN CAD account; the companies are not kept.
 """
 
 from __future__ import annotations

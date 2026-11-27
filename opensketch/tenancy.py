@@ -1,9 +1,9 @@
-"""The company a request acts for, when CAD Automation runs inside BIZOMAT ERP (erplink.py; docs/ERP-MODULE.md).
+"""The company a request acts for, when JOGIN CAD runs inside BIZOMAT ERP (erplink.py; docs/ERP-MODULE.md).
 
 Set for the length of one request: by the AI connector's gate from the connection's company (an AI connection is
 bound to one company when the person approves it), and by the ERP's API from its signed assertion. While it is set,
 computers, commands and exports are those of that company only (devicebridge.py, artifacts.py), new ones are recorded
-under it, and its fair-use limits apply. Not set: CAD Automation works as before, by person.
+under it, and its fair-use limits apply. Not set: JOGIN CAD works as before, by person.
 """
 
 from __future__ import annotations

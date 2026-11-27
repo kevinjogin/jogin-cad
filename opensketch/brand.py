@@ -1,14 +1,15 @@
-"""BIZOMAT CAD Automation: the names, links and shared page parts (head, header, footer, logo) every page uses, so the
-site reads as one product of the BIZOMAT platform. The look itself is in static/ui/bizomat-tokens.css (the platform's
-design tokens, generated from shared/brand/) and static/ui/cados.css (this app's components, mapped to those tokens).
+"""JOGIN CAD: the names, links and shared page parts (head, header, footer, logo) every page uses. The look itself is in
+static/ui/bizomat-tokens.css (the design tokens) and static/ui/cados.css (this app's components, mapped to those tokens).
 
-The product was called CADOS by KEVOS until November 2026. Internal names stay as they were for compatibility (the
-Python package, OPENSKETCH_* settings, cookies, the add-in's COM ids and file names, the MCP tool names, cados.css):
-only what people read changed.
+The product was JOGIN CAD until November 2026, then JOGIN CAD, and is JOGIN CAD since 27 Nov 2026
+(owner). Internal names stay as they were for compatibility (the Python package, OPENSKETCH_* settings, cookies, the
+add-in's COM ids, ProgIDs and file names, the MCP tool names, the bridge protocol's KEVOS-* headers, cados.css): only what
+people read changed.
 
-Links to the platform are a setting, because its domain goes live separately: BIZOMAT_SITE_URL (default
-https://bizomat.ai). The BIZOMAT menu and the footers link back to the platform's Systems page (/systems/), where people
-find BIZOMAT ERP and every other system (owner, 14 Nov 2026).
+BIZOMAT is still named where this product works with it (Sign in with BIZOMAT, BIZOMAT ERP): site_url() is that
+platform's address for those integrations (BIZOMAT_SITE_URL, default https://bizomat.ai), and no page links there for
+JOGIN CAD's own legal pages, support or downloads. Those are JOGIN CAD's own: this server's /privacy, /docs and
+/download/solidworks, or JOGIN_SUPPORT_URL.
 """
 
 from __future__ import annotations
@@ -17,28 +18,22 @@ import os
 import time
 from html import escape
 
-from . import bizomat_brand as bz
-
-PLATFORM = "BIZOMAT"
-PRODUCT = "CAD Automation"
-FULL = "BIZOMAT CAD Automation"
+PLATFORM = "JOGIN"
+PRODUCT = "JOGIN CAD"
+FULL = "JOGIN CAD"
 TAGLINE = "AI-powered CAD automation"
 HEADLINE = "Turn engineering intent into CAD."
-DESCRIPTION = ("BIZOMAT CAD Automation connects your AI assistant to SOLIDWORKS on your own computer. Create, change and "
+DESCRIPTION = ("JOGIN CAD connects your AI assistant to SOLIDWORKS on your own computer. Create, change and "
                "check native parts, assemblies and drawings in plain language.")
-# The BIZOMAT corporate language (owner, 8 Nov 2026; the website's src/config/platform.ts is its source). This product
-# keeps its own name, headline and description; the footer carries the parent brand's slogan and short description.
-SLOGAN = "Connecting Intelligence. Empowering Progress."
-CORPORATE = ("BIZOMAT connects intelligent technologies, software and practical automation to simplify work and advance "
-             "business and industry.")
 
 
 def copyright_line() -> str:
-    """The copyright line every BIZOMAT site carries."""
-    return f"\u00a9 {time.gmtime().tm_year} {PLATFORM}. All rights reserved."
-# The code is in private GitHub repositories (the owner's decision, 7 Nov 2026): nothing public links there. Support is
-# the website's contact page; the installer and its checksum are published on bizomat.ai (/downloads/cad/, R2).
-INSTALLER_NAME = "BIZOMAT-CAD-Automation-x64.msi"
+    """The copyright line every page carries."""
+    return f"\u00a9 {time.gmtime().tm_year} {FULL}. All rights reserved."
+# The code is in private GitHub repositories (the owner's decision, 7 Nov 2026): nothing public links there. The
+# installer and its checksum are published under the service's own address (/downloads/, served from R2 by the Worker
+# msp: cloudflare/mcp/src/downloads.ts).
+INSTALLER_NAME = "JOGIN-CAD-x64.msi"
 
 
 def _url(name: str, default: str) -> str:
@@ -48,56 +43,68 @@ def _url(name: str, default: str) -> str:
 
 
 def site_url() -> str:
-    """The BIZOMAT platform website (BIZOMAT_SITE_URL)."""
+    """The BIZOMAT platform (BIZOMAT_SITE_URL), for the integrations only: Sign in with BIZOMAT and BIZOMAT ERP."""
     return _url("BIZOMAT_SITE_URL", "https://bizomat.ai")
 
 
-def site_page(path: str) -> str:
-    """A page of the platform website, e.g. site_page("terms") -> https://bizomat.ai/terms/."""
-    return site_url() + "/" + (path.strip("/") + "/" if path.strip("/") else "")
-
-
-SYSTEMS_NAME = "Systems"
-
-
-def systems_url() -> str:
-    """The platform's Systems page (https://bizomat.ai/systems/): BIZOMAT ERP and every other system, the way back to
-    the rest of the platform from CAD Automation."""
-    return site_page("systems")
-
-
 def support_url() -> str:
-    """Where people ask for help: the website's contact page."""
-    return site_page("contact")
+    """Where people ask for help: JOGIN_SUPPORT_URL, else this service's troubleshooting guide."""
+    return _url("JOGIN_SUPPORT_URL", "/docs#troubleshooting")
+
+
+def downloads_url() -> str:
+    """Where the published installer and its checksum are (JOGIN_DOWNLOADS_URL; on Cloudflare the Worker msp serves
+    <its address>/downloads/ from R2), or "" when this server was not told."""
+    return _url("JOGIN_DOWNLOADS_URL", "")
+
+
+def installer_url() -> str:
+    """The published installer, or "" when this server does not know where one is."""
+    d = downloads_url()
+    return f"{d}/{INSTALLER_NAME}" if d else ""
+
+
+LEGACY_CHECKSUM = "https://bizomat.ai/downloads/cad/BIZOMAT-CAD-Automation-x64.msi.sha256"
 
 
 def checksum_url() -> str:
-    """The installer's published SHA-256 (https://bizomat.ai/downloads/cad/BIZOMAT-CAD-Automation-x64.msi.sha256).
-    Pages link /download/solidworks.sha256, which answers for the installer this server gives and else comes here."""
-    return f"{site_url()}/downloads/cad/{INSTALLER_NAME}.sha256"
+    """The installer's published SHA-256 (<downloads>/JOGIN-CAD-x64.msi.sha256, else the copy published before the
+    product was JOGIN CAD). Pages link /download/solidworks.sha256, which answers for the installer this server gives
+    and else comes here."""
+    d = downloads_url()
+    return f"{d}/{INSTALLER_NAME}.sha256" if d else LEGACY_CHECKSUM
 
 
-def bizomat_svg(cls: str = "bz-wordmark", label: str = "BIZOMAT") -> str:
-    """The BIZOMAT logo drawn inline (no font needed): the mark (the B with its teal forward arrow on a navy tile), then
-    the wordmark (navy, the same arrow in its B). For light backgrounds; CSS can recolour the parts (.bz-tile,
-    .bz-word, .bz-bar)."""
-    aria = f'role="img" aria-label="{label}"' if label else 'aria-hidden="true"'
-    return (f'<svg class="{cls}" viewBox="{bz.LOCKUP_VIEWBOX}" {aria} focusable="false">'
-            f'<rect class="bz-tile" width="{bz.MARK_SIZE}" height="{bz.MARK_SIZE}" rx="{bz.MARK_RADIUS}" fill="{bz.NAVY}"/>'
-            f'<g transform="{bz.MARK_TRANSFORM}"><path fill="#ffffff" fill-rule="evenodd" d="{bz.B_PATH}"/>'
-            f'<path fill="{bz.TEAL_MARK}" d="{bz.ARROW_PATH}"/></g>'
-            f'<g transform="{bz.LOCKUP_WORD_TRANSFORM}"><path class="bz-word" fill="{bz.NAVY}" fill-rule="evenodd" d="{bz.WORDMARK_PATH}"/>'
-            f'<path class="bz-bar" fill="{bz.TEAL_MARK}" d="{bz.ARROW_PATH}"/></g></svg>')
+def without_integrations(html: str) -> str:
+    """Takes out the parts of a page marked <!--bizomat-->...<!--/bizomat--> when this server does not work with
+    BIZOMAT (no BIZOMAT client secret: Sign in with BIZOMAT and BIZOMAT ERP are off, as on JOGIN CAD's own service)."""
+    from . import bizomat_id
+    if bizomat_id.enabled():
+        return html.replace("<!--bizomat-->", "").replace("<!--/bizomat-->", "")
+    import re
+    return re.sub(r"<!--bizomat-->.*?<!--/bizomat-->", "", html, flags=re.S)
+
+
+MARK_INK = "#0a1f33"   # the tile (the design tokens' navy)
+MARK_ACCENT = "#14b8a6"  # the cut in the J (the tokens' accent)
+
+
+def mark_svg(cls: str = "jc-mark", size: int = 32) -> str:
+    """The JOGIN CAD mark drawn inline (no font needed): a J on a dark tile, with an accent bar for the drawing line."""
+    return (f'<svg class="{cls}" width="{size}" height="{size}" viewBox="0 0 32 32" aria-hidden="true" focusable="false">'
+            f'<rect width="32" height="32" rx="7" fill="{MARK_INK}"/>'
+            f'<path d="M19.5 8v10.2a5 5 0 0 1-10 0" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>'
+            f'<path d="M15.5 8h8" stroke="{MARK_ACCENT}" stroke-width="3.4" stroke-linecap="round"/></svg>')
 
 
 def wordmark(href: str = "/") -> str:
-    """The BIZOMAT wordmark with the product label "CAD Automation". One link: the product home."""
-    return (f'<a class="wordmark" href="{href}" aria-label="{FULL}, home">{bizomat_svg(label="")}'
-            f'<span class="product" aria-hidden="true">{PRODUCT}</span></a>')
+    """The JOGIN CAD mark and name. One link: the product home."""
+    return (f'<a class="wordmark" href="{href}" aria-label="{FULL}, home">{mark_svg()}'
+            f'<span class="jc-name" aria-hidden="true">JOGIN<span class="jc-cad"> CAD</span></span></a>')
 
 
 def head(title: str, description: str = DESCRIPTION, *, path: str = "/", index: bool = False, extra: str = "", base: str = "") -> str:
-    """<head> for every page: title ("<Page> | BIZOMAT CAD Automation"), description, sharing cards (absolute when the
+    """<head> for every page: title ("<Page> | JOGIN CAD"), description, sharing cards (absolute when the
     site address is known), icon, fonts and the design system. The canonical address is OPENSKETCH_PUBLIC_URL when it is
     set, so a page served on two host names (OPENSKETCH_ALIAS_HOSTS) names one of them to search engines."""
     base = (os.environ.get("OPENSKETCH_PUBLIC_URL", "").strip() or base or "").rstrip("/")
@@ -109,7 +116,7 @@ def head(title: str, description: str = DESCRIPTION, *, path: str = "/", index: 
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{t}</title>
 <meta name="description" content="{d}"><meta name="robots" content="{robots}"><meta name="theme-color" content="#f7f9fb">
-<meta name="application-name" content="{FULL}"><meta name="author" content="{PLATFORM}">
+<meta name="application-name" content="{FULL}"><meta name="author" content="{FULL}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="{FULL}"><meta property="og:title" content="{t}">
 <meta property="og:description" content="{d}"><meta property="og:url" content="{escape(base + path)}"><meta property="og:image" content="{img}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="{FULL}: {escape(HEADLINE)}">
@@ -132,39 +139,26 @@ APP_NAV = [("/dashboard", "Home", "home"), ("/assistant", "CAD Assistant", "assi
            ("/tools", "Tools", "tools"), ("/history", "History", "history"), ("/settings", "Settings", "settings")]
 
 
-def _ecosystem(here: str) -> list[tuple[str, str, bool]]:
-    """The BIZOMAT products: (address, name, is this one)."""
-    return [(site_url() + "/", "BIZOMAT platform", False), (systems_url(), SYSTEMS_NAME, False), (here, PRODUCT, True)]
-
-
-def _eco_menu(here: str) -> str:
-    items = "".join(f'<a href="{escape(h)}"' + (' aria-current="true"' if cur else ' rel="noopener"') + f">{name}</a>"
-                    for h, name, cur in _ecosystem(here))
-    return (f'<details class="menu-eco hide-sm"><summary>{PLATFORM}</summary><div class="menu-panel" role="group" '
-            f'aria-label="{PLATFORM} products">{items}</div></details>')
-
-
 def header(active: str = "", signed_in: bool = False, *, app: bool = False, user: str = "", sign_out: bool = True,
            admin: bool = False) -> str:
-    """The site header. Product pages: product links, the BIZOMAT menu, Sign in or Dashboard. App pages: the sections,
-    the BIZOMAT menu (the platform, Systems, CAD Automation), the person and Sign out."""
+    """The site header. Product pages: product links, Sign in or Dashboard. App pages: the sections, the person and
+    Sign out."""
     def a(href, label, key=""):
         cur = ' aria-current="page"' if key and key == active else ""
         return f'<a href="{href}"{cur}>{label}</a>'
 
-    others = "".join(f'<a href="{escape(h)}" rel="noopener">{name}</a>' for h, name, cur in _ecosystem("/") if not cur)
     if app:
         links = [a(h, label, key) for h, label, key in APP_NAV] + ([a("/admin", "Admin", "admin")] if admin else [])
-        end = (_eco_menu("/dashboard") + f'<span class="nav-user hide-sm" id="who">{escape(user)}</span>'
+        end = (f'<span class="nav-user hide-sm" id="who">{escape(user)}</span>'
                + ('<a class="btn btn-secondary btn-sm hide-sm" href="/logout" id="signout">Sign out</a>' if sign_out else ""))
-        menu_end = others + ('<a class="btn btn-secondary btn-block" href="/logout">Sign out</a>' if sign_out else "")
+        menu_end = '<a class="btn btn-secondary btn-block" href="/logout">Sign out</a>' if sign_out else ""
     else:
         links = [a("/overview#product", "Product", "product"), a("/overview#how", "How it works"), a("/overview#integrations", "Integrations"),
                  a("/overview#download", "Download"), a("/docs", "Documentation", "docs")]
-        end = _eco_menu("/") + ('<a class="btn btn-primary btn-sm" href="/dashboard">Dashboard</a>' if signed_in else
-                                '<a class="btn btn-ghost btn-sm hide-sm" href="/login">Sign in</a>'
-                                '<a class="btn btn-primary btn-sm" href="/dashboard">Get started</a>')
-        menu_end = others + ("" if signed_in else '<a class="btn btn-secondary btn-block" href="/login">Sign in</a>')
+        end = ('<a class="btn btn-primary btn-sm" href="/dashboard">Dashboard</a>' if signed_in else
+               '<a class="btn btn-ghost btn-sm hide-sm" href="/login">Sign in</a>'
+               '<a class="btn btn-primary btn-sm" href="/dashboard">Get started</a>')
+        menu_end = "" if signed_in else '<a class="btn btn-secondary btn-block" href="/login">Sign in</a>'
     menu = (f'<details class="menu"><summary aria-label="Menu">{_MENU_ICON}</summary><nav class="menu-panel" aria-label="Menu">'
             + "".join(links) + menu_end + "</nav></details>")
     return (f'<a class="skip" href="#main">Skip to content</a><header class="site-header{" app-header" if app else ""}"><div class="container">'
@@ -173,33 +167,25 @@ def header(active: str = "", signed_in: bool = False, *, app: bool = False, user
 
 
 def legal_links() -> str:
-    """This app's own privacy notice and the platform's privacy, terms and disclaimer."""
-    return (f'<a href="/privacy">{PRODUCT} privacy</a><a href="{escape(site_page("privacy"))}" rel="noopener">Privacy Policy</a>'
-            f'<a href="{escape(site_page("terms"))}" rel="noopener">Terms of Use</a>'
-            f'<a href="{escape(site_page("disclaimer"))}" rel="noopener">Disclaimer</a>')
+    """JOGIN CAD's privacy notice (this server's /privacy)."""
+    return '<a href="/privacy">Privacy</a>'
 
 
 def app_footer() -> str:
-    """The app's short footer: CAD Automation within the BIZOMAT platform, and the legal pages."""
-    return (f'<footer class="app-footer"><div class="container"><span>{FULL} \u00b7 {copyright_line()}</span>'
-            f'<nav aria-label="{PLATFORM}"><a href="{escape(site_url())}/" rel="noopener">bizomat.ai</a>'
-            f'<a href="{escape(systems_url())}" rel="noopener">{SYSTEMS_NAME}</a><a href="/docs">Documentation</a>'
+    """The app's short footer: the product, its documentation, privacy and support."""
+    return (f'<footer class="app-footer"><div class="container"><span>{copyright_line()}</span>'
+            f'<nav aria-label="{FULL}"><a href="/docs">Documentation</a>'
             f'{legal_links()}<a href="{escape(support_url())}" rel="noopener">Support</a></nav></div></footer>')
 
 
 def footer() -> str:
-    site = escape(site_url())
     return f"""<footer class="site-footer"><div class="container"><div class="footer-grid">
-<div class="footer-brand">{wordmark()}<p>{escape(DESCRIPTION)}</p>
-<p class="footer-corp"><strong>{SLOGAN}</strong> {escape(CORPORATE)}</p></div>
+<div class="footer-brand">{wordmark()}<p>{escape(DESCRIPTION)}</p></div>
 <div><h4>Product</h4><ul><li><a href="/overview#product">Overview</a></li><li><a href="/overview#how">How it works</a></li>
 <li><a href="/overview#integrations">Integrations</a></li><li><a href="/overview#security">Security</a></li></ul></div>
 <div><h4>Resources</h4><ul><li><a href="/docs">Documentation</a></li><li><a href="/docs#troubleshooting">Troubleshooting</a></li>
-<li><a href="/download/solidworks">Download for SOLIDWORKS</a></li><li><a href="/download/solidworks.sha256">Installer checksum</a></li><li><a href="{escape(support_url())}" rel="noopener">Support</a></li></ul></div>
-<div><h4>{PLATFORM}</h4><ul><li><a href="{site}/" rel="noopener">Home</a></li><li><a href="{escape(site_page("engine-room"))}" rel="noopener">About</a></li>
-<li><a href="{escape(systems_url())}" rel="noopener">{SYSTEMS_NAME}</a></li>
-<li><a href="{escape(site_page("contact"))}" rel="noopener">Contact</a></li></ul></div></div>
-<div class="footer-base"><span>{copyright_line()} {FULL} is part of the {PLATFORM} platform.</span>
+<li><a href="/download/solidworks">Download for SOLIDWORKS</a></li><li><a href="/download/solidworks.sha256">Installer checksum</a></li><li><a href="{escape(support_url())}" rel="noopener">Support</a></li></ul></div></div>
+<div class="footer-base"><span>{copyright_line()}</span>
 <nav class="footer-legal" aria-label="Legal">{legal_links()}</nav></div></div></footer>"""
 
 

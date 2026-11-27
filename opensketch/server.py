@@ -47,7 +47,7 @@ async def lifespan(_app):
     _warm_owner()  # CAD runs in worker processes, one per person (cadworker.py): start the owner's now
     _erp_status("start")  # reports to BIZOMAT ERP when its client secret is set (erpstatus.py), in its own thread
     _evidence_scan("start")  # scans BIZOMAT ERP's verification documents with ClamAV (evidencescan.py), its own thread
-    _erp_link("start")  # CAD Automation inside BIZOMAT ERP: the sync once a minute (erplink.py), its own thread
+    _erp_link("start")  # JOGIN CAD inside BIZOMAT ERP: the sync once a minute (erplink.py), its own thread
     try:
         async with mcp_server.lifespan_context():
             yield
@@ -71,7 +71,7 @@ def _erp_link(what: str) -> None:
         from . import erplink
         erplink.syncer.start() if what == "start" else erplink.syncer.stop()
     except Exception as e:  # the ERP link is never a reason for the server not to run
-        print(f"CAD Automation ERP link: could not {what} ({type(e).__name__})", flush=True)
+        print(f"JOGIN CAD ERP link: could not {what} ({type(e).__name__})", flush=True)
 
 
 def _evidence_scan(what: str) -> None:
@@ -241,7 +241,7 @@ class PagePolicy:
         return await self.app(scope, receive, with_policy)
 
 
-app = FastAPI(title="BIZOMAT CAD Automation", lifespan=lifespan, docs_url=None, redoc_url=None)  # /docs is the documentation page
+app = FastAPI(title="JOGIN CAD", lifespan=lifespan, docs_url=None, redoc_url=None)  # /docs is the documentation page
 app.add_middleware(auth.PasswordGate)
 app.add_middleware(RequestLog)
 app.add_middleware(BodyLimit)  # before the sign-in gate reads anything
@@ -504,7 +504,7 @@ def api_remove_user(user_id: str, request: Request):
     mcpauth.drop_user(user_id)  # their connected AI apps stop working too
     _forget(user_id)
     for d in devicebridge.devices_for({"id": user_id}):  # and their paired computers are cut off at once
-        devicebridge.revoke_device({"id": user_id}, d["id"], "This computer's account was removed from CAD Automation.")
+        devicebridge.revoke_device({"id": user_id}, d["id"], "This computer's account was removed from JOGIN CAD.")
     return {"removed": user_id}
 
 
@@ -708,7 +708,7 @@ def _sw_person(request: Request):
     tok = authz[7:].strip() if authz[:7].lower() == "bearer " else ""
     ok, user = swbridge.resolve(tok)
     if not ok:
-        page = f"your CAD Automation dashboard, {auth.public_url(dict(request.headers))}"
+        page = f"your JOGIN CAD dashboard, {auth.public_url(dict(request.headers))}"
         if swbridge.retired(tok):
             raise HTTPException(401, f"A new SOLIDWORKS key was made, so this one stopped working. Paste the new key from {page}")
         raise HTTPException(401, f"This SOLIDWORKS key is not valid. Copy the key again from {page}")
@@ -835,21 +835,26 @@ def api_sw_key(request: Request):
 def api_sw_download():
     if not SW_DOWNLOAD.is_file():
         raise HTTPException(404, "The SOLIDWORKS add-in package is not on this server.")
-    return FileResponse(SW_DOWNLOAD, filename="BIZOMAT-CAD-Automation-SOLIDWORKS-addin.zip", media_type="application/zip",
+    return FileResponse(SW_DOWNLOAD, filename="JOGIN-CAD-SOLIDWORKS-addin.zip", media_type="application/zip",
                         headers={"Cache-Control": "no-cache"})
 
 
-# The Windows installer (CADOS for SOLIDWORKS, an MSI built by solidworks.yml on Windows). Public: it holds no data.
-# public, on bizomat.ai (the website Worker serves /downloads/ from R2; the GitHub repositories and releases are private)
+# The Windows installer (JOGIN CAD for SOLIDWORKS, an MSI built by solidworks.yml on Windows). Public: it holds no data.
+# Published under the service's own address: the Worker msp serves /downloads/ from R2 (cloudflare/mcp/src/downloads.ts;
+# the GitHub repositories and releases are private). The last fallback is the copy the BIZOMAT website published before.
 INSTALLER_DEFAULT = "https://bizomat.ai/downloads/cad/BIZOMAT-CAD-Automation-x64.msi"
+# names an operator may have put in the data folder before the product was JOGIN CAD
+LEGACY_INSTALLER_NAMES = ("BIZOMAT-CAD-Automation-x64.msi", "CADOS-for-SOLIDWORKS-x64.msi")
 
 
 def local_installer() -> Path | None:
-    """An installer the operator put in this server's own data folder (<data>/downloads/BIZOMAT-CAD-Automation-x64.msi,
-    on Fly the volume at /data): served by the server itself, for as long as bizomat.ai does not serve /downloads/
-    (the website on Fly has no such route; the Cloudflare Worker has). Never a file the server writes."""
-    p = store.data_dir() / "downloads" / brand.INSTALLER_NAME
-    return p if p.is_file() else None
+    """An installer the operator put in this server's own data folder (<data>/downloads/JOGIN-CAD-x64.msi, or one of
+    the earlier names; on Fly the volume at /data): served by the server itself. Never a file the server writes."""
+    for name in (brand.INSTALLER_NAME, *LEGACY_INSTALLER_NAMES):
+        p = store.data_dir() / "downloads" / name
+        if p.is_file():
+            return p
+    return None
 
 
 def installer_url() -> str:
@@ -865,7 +870,7 @@ def installer_url() -> str:
             return rel["msi_url"]
     except Exception:
         pass
-    return INSTALLER_DEFAULT
+    return brand.installer_url() if os.environ.get("JOGIN_DOWNLOADS_URL") else INSTALLER_DEFAULT
 
 
 def _explicit_installer_url() -> bool:
@@ -914,7 +919,7 @@ def download_solidworks_sha256():
 from . import devicebridge  # noqa: E402
 
 app.include_router(devicebridge.router)
-# CAD Automation inside BIZOMAT ERP: the ERP's signed calls (erplink.py; docs/ERP-MODULE.md).
+# JOGIN CAD inside BIZOMAT ERP: the ERP's signed calls (erplink.py; docs/ERP-MODULE.md).
 from . import erplink  # noqa: E402
 app.include_router(erplink.router)
 
@@ -941,13 +946,13 @@ def _is_owner(request: Request) -> bool:
     return bool(u and u.get("role") == "owner" and not u.get("legacy"))
 
 
-# Where each page opens in BIZOMAT ERP once CAD Automation works there (erplink.py; flag cad_redirect in the ERP). Owner,
-# 20 Nov 2026: everything of CAD Automation in the ERP, no pages at bizomat.ai/cad; the product page and the
+# Where each page opens in BIZOMAT ERP once JOGIN CAD works there (erplink.py; flag cad_redirect in the ERP). Owner,
+# 20 Nov 2026: everything of JOGIN CAD in the ERP, no pages at bizomat.ai/cad; the product page and the
 # documentation go there too. The privacy notice stays (a legal page anyone can read), and so do the programs: the AI
 # connector and its sign-in, the computers' link, the installer and /healthz.
 ERP_SECTIONS = {"home": "", "assistant": "/assistants", "solidworks": "/computers", "tools": "/tools", "history": "/history",
                 "settings": "/access", "overview": "", "docs": "/setup"}
-# Pages a visitor without a CAD Automation session opens: the ERP signs them in, then opens their company's module.
+# Pages a visitor without a JOGIN CAD session opens: the ERP signs them in, then opens their company's module.
 VISITOR_SECTIONS = ("overview", "docs")
 
 
@@ -984,8 +989,8 @@ async def _app_page(request: Request, name: str) -> Response:
 
 @app.get("/admin")
 async def admin_page(request: Request):
-    """The owner's Admin page; anyone else is sent to their Home. While CAD Automation works inside BIZOMAT ERP, the
-    owner manages it in the ERP console's CAD Automation panel (?here=1 keeps this page, for support)."""
+    """The owner's Admin page; anyone else is sent to their Home. While JOGIN CAD works inside BIZOMAT ERP, the
+    owner manages it in the ERP console's JOGIN CAD panel (?here=1 keeps this page, for support)."""
     from . import erplink
     if not _is_owner(request):
         return RedirectResponse("/dashboard", status_code=303)
@@ -1031,7 +1036,7 @@ def _signed_in(request: Request) -> bool:
 
 @app.get("/overview")
 async def overview_page(request: Request):
-    """The product page, for everyone (the sign-in gate lets it through); in BIZOMAT ERP while CAD Automation works there."""
+    """The product page, for everyone (the sign-in gate lets it through); in BIZOMAT ERP while JOGIN CAD works there."""
     from . import site
     moved = _erp_redirect(request, "overview")
     if moved is not None:
@@ -1041,7 +1046,7 @@ async def overview_page(request: Request):
 
 @app.get("/docs")
 async def docs_page(request: Request):
-    """Setup, connection, verification and troubleshooting, for everyone; in BIZOMAT ERP while CAD Automation works there."""
+    """Setup, connection, verification and troubleshooting, for everyone; in BIZOMAT ERP while JOGIN CAD works there."""
     from . import site
     moved = _erp_redirect(request, "docs")
     if moved is not None:
@@ -1140,7 +1145,7 @@ async def oauth_token(request: Request):
     try:
         out = await _oauth_client_call(request, mcpauth.token)
     except mcpauth.OAuthError as e:
-        extra = {"WWW-Authenticate": 'Basic realm="BIZOMAT CAD Automation"'} if e.status == 401 else {}
+        extra = {"WWW-Authenticate": 'Basic realm="JOGIN CAD"'} if e.status == 401 else {}
         return JSONResponse(e.body(), status_code=e.status, headers={**OAUTH_CORS, **extra})
     return JSONResponse(out, headers={**OAUTH_CORS, "Pragma": "no-cache"})
 

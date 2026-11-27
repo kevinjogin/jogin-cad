@@ -1,7 +1,7 @@
 // What the Worker hands the container: its environment, and the answer while it cannot start.
 import { describe, expect, it } from 'vitest';
 import { PERSIST_HOST } from '../src/persist';
-import { forServer, FROM_FLY, isPaused, PASSED, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from '../src/settings';
+import { forServer, FROM_FLY, idleMinutes, isPaused, PASSED, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from '../src/settings';
 
 describe('server environment', () => {
   it('always points the server at the data store and the edge address header', () => {
@@ -9,7 +9,18 @@ describe('server environment', () => {
       OPENSKETCH_DATA: '/data',
       OPENSKETCH_PERSIST_URL: `http://${PERSIST_HOST}`,
       OPENSKETCH_CLIENT_IP_HEADER: 'cf-connecting-ip',
+      OPENSKETCH_WAKE_GRACE: '30',
+      OPENSKETCH_EVIDENCE_SCAN: '0',
     });
+  });
+
+  it('reads the idle time in minutes, within 5 and 240, default 20', () => {
+    expect(idleMinutes({})).toBe(20);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: ' 45 ' })).toBe(45);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: '1' })).toBe(5);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: '100000' })).toBe(240);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: 'soon' })).toBe(20);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: '0' })).toBe(20);
   });
 
   it('passes the listed settings, trimmed, and nothing else', () => {
@@ -34,6 +45,13 @@ describe('server environment', () => {
     expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_'))).toBe(true);
   });
 
+  it('never passes the BIZOMAT client secret: the CAD MCP service only, no ERP', () => {
+    const env = serverEnv({ BIZOMAT_ID_CLIENT_SECRET: 's', BIZOMAT_ID_CLIENT_ID: 'cad', BIZOMAT_ID_URL: 'https://x' });
+    expect(Object.keys(env).some((k) => k.startsWith('BIZOMAT'))).toBe(false);
+    expect(env.OPENSKETCH_EVIDENCE_SCAN).toBe('0');
+    for (const k of PASSED) expect(k.startsWith('BIZOMAT')).toBe(false);
+  });
+
   it('passes the secrets a Fly server may have, when they are set as Worker secrets', () => {
     const env = serverEnv({ OPENSKETCH_PASSWORD: 'seed', OPENSKETCH_KEY_SECRET: 'k', GOOGLE_CLIENT_ID: 'id',
       GOOGLE_CLIENT_SECRET: 's', OPENSKETCH_MCP_TOKEN: 't', OPENSKETCH_ADDIN_URL: 'https://bizomat.ai/x' });
@@ -47,6 +65,7 @@ describe('server environment', () => {
     expect(PASSED).not.toContain('OPENSKETCH_PERSIST_URL');
     expect(PASSED).not.toContain('OPENSKETCH_CLIENT_IP_HEADER');
     expect(PASSED).not.toContain('OPENSKETCH_PERSIST_EMPTY_OK');
+    expect(PASSED).not.toContain('OPENSKETCH_WAKE_GRACE');
   });
 
   it('keeps the Worker health path away from the server paths', () => {

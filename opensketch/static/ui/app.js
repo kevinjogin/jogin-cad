@@ -1,4 +1,4 @@
-/* BIZOMAT CAD Automation app script: fills the Home, CAD Assistant, SOLIDWORKS, Tools, History and Settings pages (app_pages.py) from
+/* JOGIN CAD app script: fills the Home, CAD Assistant, SOLIDWORKS, Tools, History and Settings pages (app_pages.py) from
    the server's API. One file for every page; each part runs only when its elements are on the page. No secret is ever
    written into the page source: keys and addresses are fetched after sign-in and shown only on request. */
 (() => {
@@ -88,7 +88,7 @@
     if ($('signout')) $('signout').hidden = !d.signin;
     return d;
   }
-  function failed(e) { if (!authFailed) { setState('error', 'Connection error'); err(e && e.message === 'Failed to fetch' ? 'This page cannot reach CAD Automation. Check your network; it retries by itself.' : (e && e.message) || 'Something went wrong.'); } }
+  function failed(e) { if (!authFailed) { setState('error', 'Connection error'); err(e && e.message === 'Failed to fetch' ? 'This page cannot reach JOGIN CAD. Check your network; it retries by itself.' : (e && e.message) || 'Something went wrong.'); } }
   function poll(fn, ms) {
     let timer = null;
     const run = () => { clearInterval(timer); timer = document.hidden ? null : setInterval(fn, ms); };
@@ -108,7 +108,7 @@
       const act = el('div', 'row-actions'); const x = el('button', 'link-btn danger', 'Disconnect'); x.type = 'button';
       x.setAttribute('aria-label', 'Disconnect ' + a.name);
       x.addEventListener('click', async () => {
-        if (!confirm('Disconnect ' + a.name + '? It loses access to CAD Automation until you connect it again.')) return;
+        if (!confirm('Disconnect ' + a.name + '? It loses access to JOGIN CAD until you connect it again.')) return;
         try { await api('/api/account/apps/' + encodeURIComponent(a.id), { method: 'DELETE' }); await refresh(); } catch (e) { err(e.message); }
       });
       act.append(x); li.append(dot(true), m, act); ul.append(li);
@@ -322,7 +322,7 @@
           body: JSON.stringify({ email, name: $('add-name').value.trim(), password: pw }) });
         const box = $('add-done'); box.textContent = '';
         box.append(el('div', '', 'Account created for ' + email + '. Give them: the address ' + location.origin + ', their email and this password. '
-          + 'They install CAD Automation for SOLIDWORKS and sign in when the pairing step opens the browser. This is the last time it is shown.'));
+          + 'They install JOGIN CAD for SOLIDWORKS and sign in when the pairing step opens the browser. This is the last time it is shown.'));
         const row = el('div', 'input-group'); row.style.marginTop = 'var(--s-3)';
         const shown = el('input', 'input'); shown.readOnly = true; shown.defaultValue = pw; shown.spellcheck = false; shown.setAttribute('aria-label', 'Password for ' + email);
         const cb = el('button', 'btn', 'Copy'); cb.type = 'button'; cb.addEventListener('click', () => copy(pw, cb));

@@ -405,3 +405,48 @@ def test_files_for_solidworks_do_not_pile_up_in_the_server(monkeypatch):
     assert other in swbridge._blobs and len(swbridge._blobs) == swbridge.BLOBS_PER_PERSON + 1
     swbridge.drop_blob(other)
     assert other not in swbridge._blobs
+
+
+def test_a_server_that_just_woke_waits_for_the_computer_once(base, monkeypatch):
+    """OPENSKETCH_WAKE_GRACE (the Cloudflare server, which sleeps when idle): right after a start, the first tool call
+    waits for the add-in to say hello again instead of saying SOLIDWORKS is not connected."""
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "5")
+    monkeypatch.setattr(swbridge, "_STARTED", time.monotonic())
+    started = []
+    timer = threading.Timer(0.6, lambda: started.append(FakeAddin(base, swbridge.key_for(None))))
+    timer.start()
+    try:
+        t0 = time.monotonic()
+        _, out = _mcp(base, "sw_status", {})
+        waited = time.monotonic() - t0
+        assert out["connected"] is True
+        assert 0.5 <= waited < 4.5
+    finally:
+        timer.join()
+        for f in started:
+            f.stop = True
+
+
+def test_the_wake_grace_waits_once_per_person_and_only_after_a_start(base, monkeypatch):
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "1")
+    monkeypatch.setattr(swbridge, "_STARTED", time.monotonic())
+    t0 = time.monotonic()
+    _, out = _mcp(base, "sw_status", {})
+    assert out["connected"] is False and time.monotonic() - t0 >= 0.9
+    t0 = time.monotonic()
+    _, out = _mcp(base, "sw_status", {})  # the same person again: no second wait
+    assert out["connected"] is False and time.monotonic() - t0 < 0.9
+    swbridge.reset_for_tests()
+    monkeypatch.setattr(swbridge, "_STARTED", time.monotonic() - swbridge.WAKE_WINDOW - 1)  # long after the start
+    t0 = time.monotonic()
+    _mcp(base, "sw_status", {})
+    assert time.monotonic() - t0 < 0.9
+
+
+def test_no_wake_grace_by_default(monkeypatch):
+    monkeypatch.delenv("OPENSKETCH_WAKE_GRACE", raising=False)
+    assert swbridge.wake_grace() == 0
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "lots")
+    assert swbridge.wake_grace() == 0
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "999")
+    assert swbridge.wake_grace() == 120

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Move CAD Automation's data folder from its Fly.io Machine into the R2 bucket that its Cloudflare Container restores
-// from (the Worker bizomat-mcp: opensketch/persist.py restores the folder through src/persist.ts). Run it from the
+// Move JOGIN CAD's data folder from its Fly.io Machine into the R2 bucket that its Cloudflare Container restores
+// from (the Worker msp: opensketch/persist.py restores the folder through src/persist.ts). Run it from the
 // owner's computer, where flyctl and wrangler are signed in (Windows, macOS or Linux; Node 22.19 or later; nothing
 // else: wrangler comes from this folder's node_modules).
 //
 //   node scripts/move-from-fly.mjs prepare <folder> [--app cados] [--group <process group>] [--data <folder>]
-//   node scripts/move-from-fly.mjs apply <folder> [--bucket bizomat-mcp-data] [--replace] [--local <dir>]
+//   node scripts/move-from-fly.mjs apply <folder> [--bucket msp-data] [--replace] [--local <dir>]
 //
 // prepare only reads Fly. The app's one Machine (or the one in --group: for the app bizomat, --group cad) must be
 // started. Its data folder is /data, or /data/cad with --group cad (bizomat gives each role a folder of its own),
@@ -37,7 +37,7 @@
 // .wrangler/state is the one `npx wrangler dev` uses here). wrangler runs with a temporary config that names the
 // bucket and nothing else. WRANGLER names the wrangler script run with node (default: this folder's node_modules),
 // FLYCTL the flyctl program (default fly); CLOUDFLARE_ACCOUNT_ID picks the account when the wrangler login has several.
-// Prints names, sizes, counts and checksums only, never a file's content. <folder> holds every key of CAD Automation:
+// Prints names, sizes, counts and checksums only, never a file's content. <folder> holds every key of JOGIN CAD:
 // it stays on this computer; delete it when the move is done.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -56,7 +56,7 @@ const CHECKOUT = resolve(PACKAGE, '..', '..'); // this repository: private, but 
 const WRANGLER = process.env.WRANGLER || join(PACKAGE, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 const FLY = process.env.FLYCTL || 'fly';
 const INCOMING = '/data/incoming';
-export const DEFAULT_BUCKET = 'bizomat-mcp-data'; // wrangler.jsonc r2_buckets (binding DATA)
+export const DEFAULT_BUCKET = 'msp-data'; // wrangler.jsonc r2_buckets (binding DATA)
 
 /**
  * The state files, as opensketch/persist.py chooses them (NAME, SKIP_SUFFIXES, SQLITE_SUFFIXES, MARKER, MAX_FILE,
@@ -92,7 +92,7 @@ const isSqlite = (n) => RULES.sqlite.some((s) => n.endsWith(s));
  * open leaves an empty -wal and -shm, owned like the database, as the server's own data store copies do; the server's
  * next query removes them.)
  */
-export const SNAPSHOT_PY = String.raw`# CAD Automation's data folder, copied on the Fly Machine for move-from-fly.mjs (cloudflare/mcp/scripts).
+export const SNAPSHOT_PY = String.raw`# JOGIN CAD's data folder, copied on the Fly Machine for move-from-fly.mjs (cloudflare/mcp/scripts).
 #   python3 -I <this file> <data folder> <new folder>
 # The state files are the ones opensketch/persist.py keeps in R2, by its rules: the regular files at the top of the
 # data folder (never a link or a folder), named with letters, digits, dot, dash and underscore, never a lock,
@@ -234,7 +234,7 @@ if __name__ == "__main__":
 
 const USAGE = [
   'usage: move-from-fly.mjs prepare <folder> [--app cados] [--group <process group>] [--data /data; /data/cad with --group cad]',
-  '       move-from-fly.mjs apply <folder> [--bucket bizomat-mcp-data] [--replace] [--local <dir>]',
+  '       move-from-fly.mjs apply <folder> [--bucket msp-data] [--replace] [--local <dir>]',
 ].join('\n');
 
 class Stop extends Error {}
@@ -651,7 +651,7 @@ async function prepare(o) {
     done = true;
     if (!source.state.removed) stop(`prepared in ${o.folder}, but the copy on the Machine could not be removed. Remove it with:\n  ${source.state.removeBy}`);
     say(`\nPrepared in ${o.folder} (${count(manifest.files.length, 'file')}, manifest.json, MANIFEST.sha256). Nothing on Fly changed: the copy made there was removed.`);
-    say('The folder holds every key of CAD Automation: keep it on this computer.');
+    say('The folder holds every key of JOGIN CAD: keep it on this computer.');
     say(`Next: node scripts/move-from-fly.mjs apply ${/\s/.test(o.folder) ? `"${o.folder}"` : o.folder} (add --local <dir> for a rehearsal on this computer)`);
   } finally {
     if (!done) {
@@ -716,10 +716,10 @@ const keyMissing = (r) => r.status !== 0 && /The specified key does not exist/i.
 
 /** wrangler, run with node, against Cloudflare (--remote) or wrangler's local R2 (--local --persist-to). */
 function target(o) {
-  const dir = mkdtempSync(join(tmpdir(), 'bizomat-mcp-move-'));
+  const dir = mkdtempSync(join(tmpdir(), 'msp-move-'));
   const config = join(dir, 'wrangler.json');
   // the bucket and nothing else: no Worker, no other binding, no account, no secret is read or sent
-  writeFileSync(config, `${JSON.stringify({ name: 'bizomat-mcp', compatibility_date: '2026-10-01', r2_buckets: [{ binding: 'DATA', bucket_name: o.bucket }] }, null, 2)}\n`);
+  writeFileSync(config, `${JSON.stringify({ name: 'msp', compatibility_date: '2026-10-01', r2_buckets: [{ binding: 'DATA', bucket_name: o.bucket }] }, null, 2)}\n`);
   const where = o.local ? ['--local', '--persist-to', o.local] : ['--remote'];
   // no banner (it asks npm for a newer wrangler), no metrics, no colours, no questions
   const env = { ...process.env, CI: 'true', WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1', FORCE_COLOR: '0' };
@@ -804,7 +804,7 @@ async function apply(o) {
   if (!existsSync(WRANGLER)) stop(`wrangler is not installed in ${PACKAGE}: run npm ci there first`);
 
   const t = target(o);
-  const scratch = mkdtempSync(join(tmpdir(), 'bizomat-mcp-check-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'msp-check-'));
   try {
     say(`\n== Target: R2 bucket ${o.bucket} on ${t.label}`);
     if (!t.local) {

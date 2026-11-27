@@ -26,7 +26,7 @@ Not redirected, on purpose:
 - anything but GET and HEAD (a 301 makes a browser drop a POST's body);
 - /healthz (the deploy check and the supervisor);
 - the paths programs call with their own credentials: the MCP endpoints and their uploads and downloads, OAuth
-  metadata, registration, token and revoke, the add-in's link (/mcp/sw/), the KEVOS Companion's API (/v2/), and the
+  metadata, registration, token and revoke, the add-in's link (/mcp/sw/), the JOGIN CAD Companion's API (/v2/), and the
   page API (/api/). A connector, add-in or computer set up with an old address keeps working until it is moved.
 
 On an old or alias host those paths keep that host as their own address (machine_base): the OAuth metadata names it

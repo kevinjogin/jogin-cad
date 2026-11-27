@@ -23,11 +23,11 @@ from pydantic import Field
 
 from . import auth, tenancy, uploads
 
-NAME = "BIZOMAT CAD Automation"  # the name AI apps show for this connector (it was "CADOS" until November 2026)
+NAME = "JOGIN CAD"  # the name AI apps show for this connector ("CADOS", then "BIZOMAT CAD Automation", until 27 Nov 2026)
 PATHS = ("/mcp", "/solidworks/mcp")  # the first is the address people are given; the second is kept for early connectors
 
-INSTRUCTIONS = """BIZOMAT CAD Automation: you build native SOLIDWORKS parts and assemblies in the user's own files, in
-the SOLIDWORKS running on their computer (through the BIZOMAT CAD Automation add-in). Everything you make is a real
+INSTRUCTIONS = """JOGIN CAD: you build native SOLIDWORKS parts and assemblies in the user's own files, in
+the SOLIDWORKS running on their computer (through the JOGIN CAD add-in). Everything you make is a real
 SOLIDWORKS feature:
 sketches with relations and dimensions, extrudes, revolves, holes, fillets, patterns, mates.
 
@@ -197,7 +197,7 @@ class _BearerGate:
             grant = mcpauth.grant_info(tok) if ok else None
             if not ok:
                 body = json.dumps({"error": "invalid_token" if tok else "unauthorized",
-                                   "error_description": "Sign in to BIZOMAT CAD Automation to use it from this app."}).encode()
+                                   "error_description": "Sign in to JOGIN CAD to use it from this app."}).encode()
                 await send({"type": "http.response.start", "status": 401, "headers": cors + [
                     (b"content-type", b"application/json"),
                     (b"www-authenticate", mcpauth.challenge(headers, "invalid_token" if tok else "", path).encode())]})

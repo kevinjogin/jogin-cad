@@ -1,4 +1,4 @@
-"""CAD Automation's status in BIZOMAT ERP: each account's computers, recent jobs and connected AI assistants, reported
+"""JOGIN CAD's status in BIZOMAT ERP: each account's computers, recent jobs and connected AI assistants, reported
 to the ERP so its "Products and Engineering" page can show them by company (owner's request, 15 Nov 2026).
 
 The ERP side is kevinjogin/bizomat-site, apps/work/src/worker/company/id-provider.ts (POST /company/api/id/cad-status)
@@ -171,7 +171,7 @@ def _computer(row: dict) -> dict:
         sw = "; ".join(_instance_state(i) for i in insts[:3]) if insts else "not running" + (
             f", {_installed(info)}" if _installed(info) else "")
         if s.paused:
-            sw += ", CAD Automation paused"
+            sw += ", JOGIN CAD paused"
         active = next((i for i in insts if any(isinstance(d, dict) and d.get("active") for d in i.get("docs") or [])),
                       insts[0] if insts else None)
         addin = fit((active or {}).get("addin_version"), ADDIN_MAX)

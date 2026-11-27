@@ -251,7 +251,7 @@ def create_owner(email: str, name: str, password: str, by: str = "self") -> dict
     with _lock:
         data = _edit()
         if data["users"]:
-            raise AccountError("CAD Automation is already set up. Sign in instead.")
+            raise AccountError("JOGIN CAD is already set up. Sign in instead.")
         email, name = _check_new(email, name, password, data)
         u = _new_user(email, name, password, "owner", verified=True, by=by)
         data["users"].append(u)
@@ -623,7 +623,7 @@ def bizomat_user(sub: str, email: str, verified: bool) -> dict | None:
 
 
 def erp_user(sub: str, email: str, verified: bool, name: str) -> dict:
-    """The CAD Automation account of a person BIZOMAT ERP vouches for (erplink.py: a signed assertion from the ERP,
+    """The JOGIN CAD account of a person BIZOMAT ERP vouches for (erplink.py: a signed assertion from the ERP,
     whose sign-in this is): linked to their BIZOMAT account, else the account with the same email when BIZOMAT says it
     is confirmed (the same rules as Sign in with BIZOMAT), else a new account linked to it, made even when open sign-up
     is off, with no password (the ERP's sign-in is the one sign-in). Raises AccountError when there is no owner yet,
@@ -636,15 +636,15 @@ def erp_user(sub: str, email: str, verified: bool, name: str) -> dict:
         with _lock:
             data = _edit()
             if not data["users"]:
-                raise AccountError("CAD Automation is not set up yet.")
+                raise AccountError("JOGIN CAD is not set up yet.")
             hit = next((x for x in data["users"] if x.get("bizomat") == sub), None)
             if hit is None:
                 addr = (email or "").strip().lower()
                 if not EMAIL_RE.match(addr) or len(addr) > 254:
                     raise AccountError("The ERP account has no usable email address.")
                 if any(x["email"] == addr for x in data["users"]):
-                    raise AccountError("A CAD Automation account with this email already exists. Confirm your email "
-                                       "address in BIZOMAT, then open CAD Automation again.")
+                    raise AccountError("A JOGIN CAD account with this email already exists. Confirm your email "
+                                       "address in BIZOMAT, then open JOGIN CAD again.")
                 hit = _new_user(addr, (name or addr.split("@")[0]).strip()[:80] or addr, None, "member", bizomat=sub,
                                 verified=verified)
                 data["users"].append(hit)
@@ -652,7 +652,7 @@ def erp_user(sub: str, email: str, verified: bool, name: str) -> dict:
             u = public(hit)
     full = _by_id().get(u["id"])
     if full is None or full.get("suspended"):
-        raise AccountError("This CAD Automation account is suspended. Ask your administrator.")
+        raise AccountError("This JOGIN CAD account is suspended. Ask your administrator.")
     return u
 
 

@@ -1,4 +1,4 @@
-"""CAD Automation inside BIZOMAT ERP: the engine's side (owner's brief and approved audit of 19 Nov 2026;
+"""JOGIN CAD inside BIZOMAT ERP: the engine's side (owner's brief and approved audit of 19 Nov 2026;
 docs/ERP-MODULE.md). The screens, accounts, computers, history and exports move into the ERP; the engine (the AI
 connector, the computers' gateway, the geometry checks) and SOLIDWORKS stay where they are.
 
@@ -60,7 +60,7 @@ _jti: dict[str, float] = {}
 
 
 def _log(msg: str) -> None:
-    print(f"CAD Automation ERP link: {msg}", flush=True)
+    print(f"JOGIN CAD ERP link: {msg}", flush=True)
 
 
 # ----------------------------------------------------------------------------- what the ERP said
@@ -130,7 +130,7 @@ def _entry(account_id: str | None, company: str | None) -> dict | None:
 
 
 def allowed(account_id: str | None, company: str | None) -> bool:
-    """The account may work with CAD Automation in this company (it is there, and its role is not read only)."""
+    """The account may work with JOGIN CAD in this company (it is there, and its role is not read only)."""
     e = _entry(account_id, company)
     return bool(e) and bool(e.get("operate", True))
 
@@ -174,7 +174,7 @@ def company_for_connection(account_id: str | None, grant: dict | None) -> str | 
             return co
         if _entry(account_id, co):
             raise read_only_error(account_id, co)
-        raise ErpError(403, "COMPANY_ACCESS", "This AI assistant works in a company where you can no longer use CAD Automation. "
+        raise ErpError(403, "COMPANY_ACCESS", "This AI assistant works in a company where you can no longer use JOGIN CAD. "
                                               "Disconnect it, connect it again and choose a company.")
     working = working_companies(account_id)
     if not working:
@@ -185,7 +185,7 @@ def company_for_connection(account_id: str | None, grant: dict | None) -> str | 
             from . import mcpauth
             mcpauth.set_grant_company(grant["id"], d, only_if_unset=True)
         return d
-    raise ErpError(403, "COMPANY_REQUIRED", "CAD Automation now works inside BIZOMAT ERP, by company. Disconnect this AI assistant, "
+    raise ErpError(403, "COMPANY_REQUIRED", "JOGIN CAD now works inside BIZOMAT ERP, by company. Disconnect this AI assistant, "
                                             "connect it again and choose the company it works in.")
 
 
@@ -193,7 +193,7 @@ def read_only_error(account_id: str | None, company: str | None) -> "ErpError":
     """Refused: the person's role is read only in the company (or in every company where they are inside the ERP)."""
     names = [c.get("name") or "your company" for c in companies_of(account_id) if not company or c.get("id") == company]
     where = names[0] if len(names) == 1 else "your companies"
-    return ErpError(403, "READ_ONLY", f"Your role in {where} is read only: you can see CAD Automation's work in BIZOMAT ERP, "
+    return ErpError(403, "READ_ONLY", f"Your role in {where} is read only: you can see JOGIN CAD's work in BIZOMAT ERP, "
                                       "but not send work to SOLIDWORKS. Ask an administrator of the company for another role.")
 
 
@@ -272,7 +272,7 @@ def verify(authz: str, method: str, path: str, body: bytes) -> dict:
     now = time.time()
     iat, exp = claims.get("iat"), claims.get("exp")
     if claims.get("iss") != "bizomat-erp" or claims.get("aud") != "cad":
-        raise ErpError(401, "WRONG_AUDIENCE", "The assertion is not for CAD Automation.")
+        raise ErpError(401, "WRONG_AUDIENCE", "The assertion is not for JOGIN CAD.")
     if not isinstance(iat, (int, float)) or not isinstance(exp, (int, float)) or iat > now + SKEW or exp < now - SKEW \
             or exp - iat > MAX_LIFE:
         raise ErpError(401, "EXPIRED", "The assertion has expired. Try again.")
@@ -334,7 +334,7 @@ def _accounts_raw() -> list[dict]:
 def context(request: Request, body: bytes) -> Ctx:
     from . import accounts
     if not accounts.any_users():
-        raise ErpError(503, "NOT_SET_UP", "CAD Automation is not set up yet.")
+        raise ErpError(503, "NOT_SET_UP", "JOGIN CAD is not set up yet.")
     path = request.scope.get("path", "")
     claims = verify(request.headers.get("authorization", ""), request.method, path, body)
     try:
@@ -440,7 +440,7 @@ def state_for(ctx: Ctx, request: Request) -> dict:
         "usage": {"running": int((busy or {}).get("n") or 0), "storageBytes": sum(e["size"] or 0 for e in exports)},
         "unassigned": {"computers": int((mine_unassigned or {}).get("n") or 0), "assistants": sum(1 for a in assistants if a["needsCompany"])},
         "tools": [{"group": g, "tools": [{"name": n, "title": t, "summary": s} for n, t, s in items]} for g, items in catalog.GROUPS],
-        # What the CAD Assistant page offered (owner, 20 Nov 2026: every page of CAD Automation inside the ERP): requests
+        # What the CAD Assistant page offered (owner, 20 Nov 2026: every page of JOGIN CAD inside the ERP): requests
         # to copy, and the service address the direct link needs (the person's add-in key is asked for on its own).
         "examples": [{"group": g, "items": list(items)} for g, items in catalog.EXAMPLES],
         "service": _service_url(),
@@ -461,7 +461,7 @@ def _service_url() -> str:
 
 def installer_info() -> dict:
     """The installer this server holds (server.local_installer), which the ERP hands out itself: nobody signs in to
-    CAD Automation separately to download it. Its version only when the published release record names this file."""
+    JOGIN CAD separately to download it. Its version only when the published release record names this file."""
     from . import server
     p = server.local_installer()
     if p is None:
@@ -479,7 +479,7 @@ def installer_info() -> dict:
 
 
 def connector_url() -> str:
-    """The AI connector's address, as the CAD Automation pages give it (server._mcp_base without a request)."""
+    """The AI connector's address, as the JOGIN CAD pages give it (server._mcp_base without a request)."""
     import os
     from . import auth, mcp_server
     v = os.environ.get("OPENSKETCH_MCP_URL", "").strip().rstrip("/")
@@ -560,7 +560,7 @@ async def api_remove(request: Request, ctx: Ctx, data: dict):
     r = _device(ctx, data.get("device"))
     _need(ctx.may_operate(r["owner"]) or ctx.perm.get("delete"), "FORBIDDEN", "Your role cannot remove this computer.")
     owner = accounts.get_any(r["owner"]) or {"id": r["owner"]}
-    devicebridge.revoke_device(owner, r["id"], "This computer was removed from CAD Automation in BIZOMAT ERP.")
+    devicebridge.revoke_device(owner, r["id"], "This computer was removed from JOGIN CAD in BIZOMAT ERP.")
     people = {u["id"]: u for u in _accounts_raw()}
     return {"name": r["name"], "owner": (people.get(r["owner"]) or {}).get("bizomat")}
 
@@ -669,7 +669,7 @@ async def api_installer_file(request: Request):
 # them through to that person's browser and keeps nothing.
 
 def _own(ctx: Ctx) -> dict:
-    _need(ctx.operate, "FORBIDDEN", "Your role cannot use CAD Automation in this company.")
+    _need(ctx.operate, "FORBIDDEN", "Your role cannot use JOGIN CAD in this company.")
     _need(not ctx.user.get("legacy"), "FORBIDDEN", "This account has no keys of its own.")
     return ctx.user
 

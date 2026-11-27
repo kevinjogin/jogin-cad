@@ -1,4 +1,4 @@
-// What the Worker tells CAD Automation's server when it starts the container, and how it hands requests on.
+// What the Worker tells JOGIN CAD's server when it starts the container, and how it hands requests on.
 // Kept apart from index.ts (which needs the Workers runtime) so the tests run on Node.
 
 import { PERSIST_HOST } from './persist';
@@ -12,8 +12,9 @@ import { PERSIST_HOST } from './persist';
  *   private address and of the upload and download link signatures (opensketch/auth.py _base_secret, mcp_token);
  * - OPENSKETCH_KEY_SECRET: the key of the stored Google client secret (opensketch/secretbox.py);
  * - GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: Google sign-in set on the server rather than on the Admin page;
- * - BIZOMAT_ID_CLIENT_SECRET (with BIZOMAT_ID_CLIENT_ID and BIZOMAT_ID_URL when they are set): Sign in with BIZOMAT
- *   (opensketch/bizomat_id.py), off without the secret;
+ * - not the BIZOMAT client secret (BIZOMAT_ID_*): JOGIN CAD on Cloudflare is the CAD MCP service only. Without it, Sign in
+ *   with BIZOMAT, the BIZOMAT ERP reports and link, and the document scan for the ERP stay off (opensketch/bizomat_id.py,
+ *   erpstatus.py, erplink.py, evidencescan.py), and the pages leave them out;
  * - OPENSKETCH_ADDIN_URL: where the add-in update message points.
  * tools/laptop/cloudflare.ps1 secrets mcp copies them from the Fly Machine without showing them.
  */
@@ -31,15 +32,19 @@ export const PASSED = [
   'OPENSKETCH_KEY_SECRET',
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
-  'BIZOMAT_ID_CLIENT_SECRET',
-  'BIZOMAT_ID_CLIENT_ID',
-  'BIZOMAT_ID_URL',
+  'JOGIN_SUPPORT_URL',
+  'JOGIN_DOWNLOADS_URL',
 ] as const;
 
 /** The secrets above that a Fly server may have: cloudflare.ps1 secrets mcp copies the ones set there. */
 export const FROM_FLY = ['OPENSKETCH_PASSWORD', 'OPENSKETCH_MCP_TOKEN', 'OPENSKETCH_KEY_SECRET', 'GOOGLE_CLIENT_ID',
-  'GOOGLE_CLIENT_SECRET', 'OPENSKETCH_ACCESS_CODE', 'OPENSKETCH_INSTALLER_URL', 'OPENSKETCH_ADDIN_URL',
-  'BIZOMAT_ID_CLIENT_SECRET', 'BIZOMAT_ID_CLIENT_ID', 'BIZOMAT_ID_URL'] as const;
+  'GOOGLE_CLIENT_SECRET', 'OPENSKETCH_ACCESS_CODE', 'OPENSKETCH_INSTALLER_URL', 'OPENSKETCH_ADDIN_URL'] as const;
+
+/** Minutes without work before the server is stopped (CAD_IDLE_MINUTES, 5 to 240; default 20). */
+export function idleMinutes(env: Record<string, unknown>): number {
+  const n = Number(typeof env.CAD_IDLE_MINUTES === 'string' ? env.CAD_IDLE_MINUTES.trim() : NaN);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.max(Math.round(n), 5), 240) : 20;
+}
 
 /** The server's environment inside the container. */
 export function serverEnv(env: Record<string, unknown>): Record<string, string> {
@@ -49,6 +54,11 @@ export function serverEnv(env: Record<string, unknown>): Record<string, string> 
     OPENSKETCH_PERSIST_URL: `http://${PERSIST_HOST}`,
     // only this Worker reaches the container, and Cloudflare's edge sets CF-Connecting-IP on every request
     OPENSKETCH_CLIENT_IP_HEADER: 'cf-connecting-ip',
+    // the server sleeps when idle (src/gate.ts): after a start, a tool call waits this long for the computers to say
+    // hello again before it says none is connected
+    OPENSKETCH_WAKE_GRACE: '30',
+    // the CAD MCP service only: never the ERP's document scan, whatever the image has
+    OPENSKETCH_EVIDENCE_SCAN: '0',
   };
   for (const k of PASSED) {
     const v = env[k];
@@ -86,7 +96,7 @@ export const WORKER_HEALTH = '/__worker/health';
 /** What a visitor gets while the container cannot be started (a deploy in progress, or no data in R2 yet). */
 export function unavailable(detail: string): Response {
   return new Response(
-    JSON.stringify({ error: 'CAD Automation is starting or unavailable. Try again in a minute.', detail }),
+    JSON.stringify({ error: 'JOGIN CAD is starting or unavailable. Try again in a minute.', detail }),
     { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '30', 'cache-control': 'no-store' } },
   );
 }
