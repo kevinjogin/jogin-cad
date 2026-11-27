@@ -359,8 +359,8 @@ you agree. You can also run a newer installer over the old one. Settings and the
 <li><b>Uninstall:</b> Windows Settings &gt; Apps &gt; JOGIN CAD for SOLIDWORKS &gt; Uninstall. To also take the
 computer off your account, first use the Start menu entry Remove this computer from JOGIN CAD, or remove it on the
 SOLIDWORKS page.</li></ul>
-<p>Earlier versions were called JOGIN CAD for SOLIDWORKS (0.12) and JOGIN CAD Bridge (up to 0.11). This installer upgrades them
-in place: the computer stays paired.</p></section>
+<p>Earlier versions, under their earlier names, are upgraded in place: the computer keeps its settings and its
+pairing.</p></section>
 
 <section id="troubleshooting"><h2>Troubleshooting</h2>
 <p>Start with the tray icon: right-click it, choose Status, then Copy diagnostics. The diagnostics hold no passwords or keys.</p>

@@ -1,4 +1,4 @@
-# Building and releasing JOGIN CAD Bridge
+# Building and releasing JOGIN CAD
 
 ## Parts
 

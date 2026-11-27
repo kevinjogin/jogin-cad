@@ -11,7 +11,7 @@ C#) builds native SOLIDWORKS features on the person's own computer. Service: htt
 (Cloudflare Worker `msp`, `cloudflare/mcp`). License: AGPL-3.0-only.
 
 This repository (kevinjogin/jogin-cad, private) started on 27 Nov 2026 from kevinjogin/bizomat-cad main (98b984f), the
-code of JOGIN CAD (JOGIN CAD before). JOGIN CAD is a separate product: never access, change or deploy
+code of BIZOMAT CAD Automation (CADOS by KEVOS before). JOGIN CAD is a separate product: never access, change or deploy
 anything of BIZOMAT (its repositories, website, ERP, its Fly app `cados`, its Cloudflare resources), and never add ERP
 or BIZOMAT functions here. The BIZOMAT ERP link, its status reports, the document scan, Sign in with BIZOMAT, the Fly
 deployment and the BIZOMAT laptop scripts were removed on that day.
@@ -19,7 +19,7 @@ deployment and the BIZOMAT laptop scripts were removed on that day.
 Internal names stay for compatibility (existing installs, keys and data depend on them): the `opensketch` package and
 `OPENSKETCH_*` settings, cookies, the add-in's COM class ids and ProgIDs, its file names (`OpenSketch.Sw.dll`,
 `OpenSketchSW.exe`, `KEVOS.Companion.exe`, `BIZOMAT.bmp`), registry keys (`HKCU\Software\OpenSketch`,
-`Software\KEVOS\Bridge`), the install folder `C:\Program Files\KEVOS\Bridge`, the Run value "JOGIN CAD Companion", the
+`Software\KEVOS\Bridge`), the install folder `C:\Program Files\KEVOS\Bridge`, the Run value "KEVOS Companion", the
 pipe `KEVOS.Bridge.<SID>`, the bridge protocol's `KEVOS-*` headers, the MCP tool names, `cados.css`, and the MSI's
 UpgradeCode. Everything people read says JOGIN CAD.
 
@@ -101,7 +101,7 @@ UpgradeCode. Everything people read says JOGIN CAD.
   `OPENSKETCH_INSTALLER_URL`, else serves `<data>/downloads/JOGIN-CAD-x64.msi`, else the release record's `msi_url`,
   else `brand.installer_url()` (`JOGIN_DOWNLOADS_URL`, default `<service>/downloads/JOGIN-CAD-x64.msi`).
 - Windows: add-in 0.14.0 (`solidworks/Directory.Build.props`): the JOGIN CAD tab, menu and task pane (the BIZOMAT,
-  JOGIN CAD and KEVOS tabs are removed at start), Tools > Add-Ins title JOGIN CAD, default service address
+  CADOS and KEVOS tabs are removed at start), Tools > Add-Ins title JOGIN CAD, default service address
   https://msp.kevinjogincom.workers.dev for the direct link and the Companion's pairing window. `DeviceConfig.CurrentAddress`
   keeps every saved address: no computer is moved from another service by itself. Installer
   (`installer/KEVOS-Bridge.wxs`): "JOGIN CAD for SOLIDWORKS" by JOGIN CAD, Start menu folder JOGIN CAD,
@@ -240,7 +240,7 @@ UpgradeCode. Everything people read says JOGIN CAD.
   call, after its first step, and leaves an unsaved part; a fillet with its prediction (the body read back as STEP)
   took over 60 s; one status read took 39 s (the Companion took the command after 12 s, the add-in answered 26 s later
   with six documents open); the owner's default drawing template has no sheet format, so no title block shows.
-- KEVOS: the release MSI is built only by CI; no MCP progress notifications
+- The release MSI is built only by CI; no MCP progress notifications
   (JSON responses), progress is in `sw_command_status`; ChatGPT and Grok connectors untested; the gateway is one
   process (SQLite, live sessions in memory).
 - App sign-in (OAuth) is tested with the MCP Python SDK client; not yet with every AI app's connector.

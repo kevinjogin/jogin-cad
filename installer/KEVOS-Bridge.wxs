@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  JOGIN CAD for SOLIDWORKS (called JOGIN CAD for SOLIDWORKS in 0.13, CADOS for SOLIDWORKS in 0.12.0 to
+  JOGIN CAD for SOLIDWORKS (called BIZOMAT CAD Automation for SOLIDWORKS in 0.13, CADOS for SOLIDWORKS in 0.12.0 to
   0.12.2, and KEVOS Bridge up to 0.11): one MSI (WiX Toolset 5, per machine, x64) for each Windows computer that runs
   SOLIDWORKS. The UpgradeCode, the component key paths (so their generated GUIDs), the COM class ids, the install folder,
   the registry keys and the Run value's name are unchanged, so it upgrades every earlier version in place. The MSI is

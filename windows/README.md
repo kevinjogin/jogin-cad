@@ -33,7 +33,7 @@ This repository is private, so Git asks you to sign in to GitHub the first time.
 ```powershell
 cd $HOME\Documents
 git clone https://github.com/kevinjogin/jogin-cad.git
-cd JOGIN CAD
+cd jogin-cad
 ```
 
 ## 3. Set it up (once, and after each `git pull`)

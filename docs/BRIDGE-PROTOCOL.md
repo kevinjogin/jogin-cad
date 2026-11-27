@@ -1,6 +1,6 @@
 # KEVOS bridge protocol 2.0
 
-The contract between the KEVOS gateway (this server, `opensketch/devicebridge.py`), the JOGIN CAD Companion on each
+The contract between the JOGIN CAD service (this server, `opensketch/devicebridge.py`), the JOGIN CAD Companion on each
 Windows computer and the KEVOS add-in inside SOLIDWORKS (`solidworks/src/Core/Bridge2`). Version 2.0. Minor versions
 (2.x) only add optional fields; receivers ignore fields they do not know. A major version change needs a new URL
 prefix (`/v3/`) and a new pipe hello range.

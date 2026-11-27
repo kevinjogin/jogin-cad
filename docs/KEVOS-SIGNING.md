@@ -1,4 +1,4 @@
-# Code signing JOGIN CAD Bridge
+# Code signing JOGIN CAD
 
 ## What gets signed
 
@@ -104,7 +104,7 @@ Details for the application form:
 
 | Field | KEVOS answer |
 |---|---|
-| Project name | JOGIN CAD Bridge |
+| Project name | JOGIN CAD |
 | Repository | https://github.com/kevinjogin/jogin-cad (private; SignPath signs as "SignPath Foundation", not the product's owner, so a commercial certificate is the choice for a product sold under the BIZOMAT name) |
 | Licence | GNU Affero General Public License v3.0 only |
 | Description | Connects AI apps (Claude, ChatGPT and other MCP clients) to SOLIDWORKS on the user's own Windows computer. A COM add-in runs inside SOLIDWORKS; a tray app keeps a signed outbound link to the user's KEVOS server. |

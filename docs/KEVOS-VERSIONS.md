@@ -18,7 +18,7 @@
 Everything between the AI app and the add-in's command dispatcher is tested end to end (see the test report). The
 add-in's SOLIDWORKS calls themselves (features, sketches, drawings, the new document events, the CommandManager tab,
 the confirmation window, the modal-dialog check) compile against the SOLIDWORKS 2022 API but have not run in a real
-SOLIDWORKS in this release. JOGIN CAD Bridge is not production-ready until the self test (all three stages) and the
+SOLIDWORKS in this release. JOGIN CAD is not production-ready until the self test (all three stages) and the
 manual checks in the test report pass on each SOLIDWORKS version you use.
 
 ## Adding a SOLIDWORKS version

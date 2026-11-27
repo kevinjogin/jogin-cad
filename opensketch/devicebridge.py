@@ -1,4 +1,4 @@
-"""The device bridge (protocol 2; built as the JOGIN CAD Bridge): registered Windows computers ("devices") that run
+"""The device bridge (protocol 2; first built as KEVOS Bridge): registered Windows computers ("devices") that run
 SOLIDWORKS commands for their owner, through the Companion on each computer and the add-in inside SOLIDWORKS.
 The wire names (the KEVOS-Device proof scheme, the kevos-* JWS types, the KEVOS-* headers) are the protocol's own and
 stay as they are: docs/BRIDGE-PROTOCOL.md.
