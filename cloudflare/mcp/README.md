@@ -93,32 +93,48 @@ start only), `CAD_PAUSED` (maintenance), and the optional server secrets above. 
 
 ## Deploy
 
-GitHub Actions only: `.github/workflows/kevos-deploy.yml`, on a push to main that changes what the Worker or the image is
-built from, or by hand. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the
-Workers Paid plan on the account (Containers need it). The Worker is served at https://kevos.com and
-https://www.kevos.com (Custom Domains in `wrangler.jsonc`; the zone's placeholder `A` records for both go first, README
-section 5) and at https://kevos-cad.kevinjogincom.workers.dev; the other two send pages to https://kevos.com. By hand
-from a computer with Docker:
+GitHub Actions only. Staging first (`.github/workflows/kevos-staging.yml`, `wrangler.staging.jsonc`, docs/STAGING.md),
+then production (`.github/workflows/kevos-deploy.yml`, on a push to main that changes what the Worker or the image is
+built from, or by hand). Both need the Workers Paid plan (Containers) and a bucket the owner made once; the tokens
+(docs/CLOUDFLARE-SECURITY.md) have no R2 permission and make no bucket.
+
+Production is served at https://kevos.com and https://www.kevos.com (Custom Domains in `wrangler.jsonc`), and at
+https://kevos-cad.kevinjogincom.workers.dev; the other two send pages to https://kevos.com. Before the first
+production deploy, the owner makes the four changes on the zone kevos.com by hand: two Page Rules that forward to
+another site turned off, two placeholder `A` records deleted (docs/DNS-MIGRATION.md, which also has the rollback).
+By hand from a computer with Docker:
 
 ```bash
 npm ci && npm run check
+```
+
+```bash
 npx wrangler deploy --var OPENSKETCH_VERSION:$(git rev-parse --short HEAD)
 ```
 
+The Worker's health answer (`/__worker/health`) names the Worker and the version; with `?server=1` it also says
+whether the server runs, how often it was started and when it last worked. It never starts or wakes the server.
+
 ## Local run
 
-With Docker running, `npx wrangler dev` builds the image and runs the Worker, the container and a local R2. An empty
-local R2 gives 503, as in production: seed it file by file (`npx wrangler r2 object put kevos-cad-data/data/<file> --file
-<file> --local`), or set `SETUP_KEY` in `.dev.vars`.
+With Docker running, `npx wrangler dev -c wrangler.staging.jsonc` builds the image and runs the Worker, the container
+and a local R2. An empty local R2 gives 503, as in production: set `SETUP_KEY` in `.dev.vars`. For a local address,
+add `--var OPENSKETCH_PUBLIC_URL:http://<host>:8787` and the same for `OPENSKETCH_MCP_URL`; the host must not be a
+loopback name, or the server treats every visitor as the machine itself. Then run the end-to-end test against it:
+
+```bash
+python cloudflare/mcp/scripts/e2e.py --base http://<host>:8787 --restart kill --r2 local
+```
 
 ## Tests
 
 `npm run check`: typecheck and vitest. `test/gate.test.ts` (on-demand gate, the busy check that keeps a running CAD
 command alive, the last work time kept in the Durable Object), `test/lifecycle.test.ts` (start, readiness, SIGTERM and
 destroy, taking over a running server on the `durable_object` policy), `test/sizing.test.ts` (the instance size against
-Cloudflare's limits and the measured workload, both Wrangler configurations), `test/setup.test.ts`,
+Cloudflare's limits and the measured workload, the production, fallback and staging Wrangler configurations and that
+staging and production share no resource), `test/setup.test.ts`,
 `test/downloads.test.ts`, `test/settings.test.ts`; `test/contract.test.ts` runs the server's own client
-(`opensketch/persist.py`) against `src/persist.ts`.
+(`opensketch/persist.py`) against `src/persist.ts`. End to end on a running Worker: `scripts/e2e.py` (docs/STAGING.md).
 
 ## Limits
 

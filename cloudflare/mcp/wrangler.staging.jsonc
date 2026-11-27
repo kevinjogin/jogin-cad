@@ -1,0 +1,36 @@
+// kevos-cad-staging: an isolated copy of KEVOS CAD for testing on real Cloudflare before production (docs/STAGING.md).
+// Same code and image as kevos-cad (wrangler.jsonc), but its own Worker, Durable Object, Container application, R2
+// bucket, accounts, sign-in, OAuth issuer and secrets. Only the workers.dev address: no route, no Custom Domain, no
+// zone, so it can never touch kevos.com, any other domain or any DNS record. Deployed only by hand
+// (.github/workflows/kevos-staging.yml). Five minutes without work stop its server, so the idle stop and the cold
+// restart can be tested in minutes.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kevos-cad-staging",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // https://kevos-cad-staging.kevinjogincom.workers.dev only
+  "routes": [],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "CadHost",
+      "scheduling_policy": "durable_object",
+      "images": { "server": { "dockerfile": "../../Dockerfile", "build_context": "../.." } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "CAD", "class_name": "CadHost" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CadHost"] }],
+  // its own data: staging accounts, OAuth registrations, paired computers and keys never mix with production's
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "kevos-cad-staging-data" }],
+  "vars": {
+    "CAD_WORKER_NAME": "kevos-cad-staging",
+    "OPENSKETCH_PUBLIC_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev",
+    "OPENSKETCH_MCP_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev/mcp",
+    "KEVOS_DOWNLOADS_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev/downloads",
+    "CAD_IDLE_MINUTES": "5"
+  }
+}

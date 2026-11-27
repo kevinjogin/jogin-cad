@@ -155,3 +155,47 @@ describe('ContainerLifecycle', () => {
     expect(box.running).toBe(true);
   });
 });
+
+describe('ContainerLifecycle readiness (requests during a start)', () => {
+  it('is running but not ready until the server answers, so requests wait for the same start', async () => {
+    const f = fakeContainer({ readyAfter: 5 });
+    let release!: () => void;
+    const gateOpen = new Promise<void>((r) => { release = r; });
+    let slept = 0;
+    // the readiness wait pauses until the test lets it go on: requests arrive meanwhile
+    const box = new ContainerLifecycle(f.c, options({ sleep: async () => { if (++slept === 2) await gateOpen; } }).o);
+    const first = box.start();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(box.running).toBe(true);   // the container process exists ...
+    expect(box.ready).toBe(false);    // ... but the server does not answer yet: do not forward
+    const later = box.start();        // a request that arrives now joins the same start
+    release();
+    await Promise.all([first, later]);
+    expect(box.ready).toBe(true);
+    expect(f.s.starts).toHaveLength(1);
+  });
+
+  it('is not ready after a stop or a crash, until it answers again', async () => {
+    const f = fakeContainer();
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start();
+    expect(box.ready).toBe(true);
+    await box.stop();
+    expect(box.ready).toBe(false);
+    await box.start();
+    expect(box.ready).toBe(true);
+    f.crash();
+    await box.exit;
+    expect(box.ready).toBe(false);
+    expect(box.running).toBe(false);
+  });
+
+  it('a server taken over running is ready at once', async () => {
+    const f = fakeContainer();
+    await new ContainerLifecycle(f.c, options().o).start();
+    const again = new ContainerLifecycle(f.c, options().o);
+    expect(again.ready).toBe(false);
+    await again.adopt();
+    expect(again.ready).toBe(true);
+  });
+});

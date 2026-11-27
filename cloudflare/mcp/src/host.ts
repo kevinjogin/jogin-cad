@@ -16,7 +16,7 @@ import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import { Gate, classify } from './gate';
 import { ContainerLifecycle, type ContainerLike } from './lifecycle';
 import { handlePersist, PERSIST_HOST } from './persist';
-import { idleMinutes, serverEnv, unavailable } from './settings';
+import { idleMinutes, serverEnv, unavailable, type ServerState } from './settings';
 import { INSTANCE } from './sizing';
 import type { Env } from './index';
 
@@ -27,6 +27,7 @@ export const START_WAIT_MS = 180_000;
 export const STOP_GRACE_MS = 30_000;
 export const ALARM_EVERY_MS = 60_000;
 const LAST_WORK = 'lastWork';
+const STARTS = 'starts';
 
 /** The data store the server reaches at http://persist.kevos.internal (src/persist.ts), handed in as an outbound. */
 export class PersistProxy extends WorkerEntrypoint<Env> {
@@ -52,10 +53,14 @@ export class CadHost extends DurableObject<Env> {
       inactivityMs: idleMs + 10 * 60_000,
       startWaitMs: START_WAIT_MS,
       stopGraceMs: STOP_GRACE_MS,
-      onStarted: () => this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS),
+      onStarted: async () => {
+        this.ctx.storage.kv.put(STARTS, (this.ctx.storage.kv.get<number>(STARTS) ?? 0) + 1);
+        await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
+      },
     });
     this.gate = new Gate({
-      running: () => this.box.running,
+      // ready, not merely running: a request during a start waits for that start (src/lifecycle.ts ready)
+      running: () => this.box.ready,
       forward: (request) => this.box.forward(request),
       stop: () => this.box.stop(),
       waitUntil: (p) => this.ctx.waitUntil(p),
@@ -104,6 +109,14 @@ export class CadHost extends DurableObject<Env> {
     if (!this.box.running) return false;
     await this.box.stop();
     return true;
+  }
+
+  /** Whether the server runs, how often it was started, the last work: read only, never starts or touches it. */
+  async serverState(): Promise<ServerState> {
+    return {
+      running: this.box.running, starts: this.ctx.storage.kv.get<number>(STARTS) ?? 0,
+      lastWorkAt: this.gate.lastWorkAt, workInFlight: this.gate.workInFlight, heldPolls: this.gate.heldCount,
+    };
   }
 
   private async intercept(): Promise<void> {

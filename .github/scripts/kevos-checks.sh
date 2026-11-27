@@ -4,16 +4,17 @@
 # without a token with a Bearer challenge, the OAuth metadata names the MCP resource, and a computer's long poll is taken
 # without a session (401: the Worker passes it on while the server runs, or holds it as 204 while it sleeps).
 #
-#   bash .github/scripts/kevos-checks.sh <public URL> <expected version>
+#   bash .github/scripts/kevos-checks.sh <public URL> <expected version> [<Worker name>: kevos-cad or kevos-cad-staging]
 set -uo pipefail
 base="${1:?public url}"
 want="${2:?version}"
+name="${3:-kevos-cad}"
 fails=0
 check() { local what="$1"; shift; if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; fails=$((fails + 1)); fi; }
 
 worker="$(curl -fsS --max-time 15 "$base/__worker/health" 2>/dev/null || true)"
-worker_ok() { [ "$(jq -r '.worker // empty' <<<"$worker" 2>/dev/null)" = kevos-cad ] && [ "$(jq -r '.version // empty' <<<"$worker")" = "$want" ]; }
-check "the Worker kevos-cad answers with version $want (got: ${worker:-nothing})" worker_ok
+worker_ok() { [ "$(jq -r '.worker // empty' <<<"$worker" 2>/dev/null)" = "$name" ] && [ "$(jq -r '.version // empty' <<<"$worker")" = "$want" ]; }
+check "the Worker $name answers with version $want (got: ${worker:-nothing})" worker_ok
 
 version=""
 for _ in $(seq 1 60); do  # a cold start restores the data from R2 and starts Python: up to a few minutes

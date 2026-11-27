@@ -1,7 +1,7 @@
 // What the Worker hands the container: its environment, and the answer while it cannot start.
 import { describe, expect, it } from 'vitest';
 import { PERSIST_HOST } from '../src/persist';
-import { forServer, FROM_FLY, idleMinutes, isPaused, PASSED, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from '../src/settings';
+import { forServer, SECRETS, workerName, idleMinutes, isPaused, PASSED, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from '../src/settings';
 
 describe('server environment', () => {
   it('always points the server at the data store and the edge address header', () => {
@@ -28,7 +28,7 @@ describe('server environment', () => {
     const env = serverEnv({
       OPENSKETCH_PUBLIC_URL: ' https://bizomat.ai/cad ',
       OPENSKETCH_MCP_URL: 'https://mcp.bizomat.ai/mcp',
-      OPENSKETCH_REDIRECT_HOSTS: 'mcp.bizomat.ai,cados.kevos.com',
+      OPENSKETCH_REDIRECT_HOSTS: 'www.kevos.com,kevos-cad.example.workers.dev',
       OPENSKETCH_ACCESS_CODE: '   ', // blank: left out, so the server's own setting applies
       OPENSKETCH_VERSION: 'abc1234',
       OPENSKETCH_DEBUG_ANYTHING: 'never passed', // not in the list
@@ -37,7 +37,7 @@ describe('server environment', () => {
     });
     expect(env.OPENSKETCH_PUBLIC_URL).toBe('https://bizomat.ai/cad');
     expect(env.OPENSKETCH_MCP_URL).toBe('https://mcp.bizomat.ai/mcp');
-    expect(env.OPENSKETCH_REDIRECT_HOSTS).toBe('mcp.bizomat.ai,cados.kevos.com');
+    expect(env.OPENSKETCH_REDIRECT_HOSTS).toBe('www.kevos.com,kevos-cad.example.workers.dev');
     expect(env.OPENSKETCH_VERSION).toBe('abc1234');
     expect(env).not.toHaveProperty('OPENSKETCH_ACCESS_CODE');
     expect(env).not.toHaveProperty('OPENSKETCH_DEBUG_ANYTHING');
@@ -57,7 +57,7 @@ describe('server environment', () => {
       GOOGLE_CLIENT_SECRET: 's', OPENSKETCH_MCP_TOKEN: 't', OPENSKETCH_ADDIN_URL: 'https://bizomat.ai/x' });
     expect(env).toMatchObject({ OPENSKETCH_PASSWORD: 'seed', OPENSKETCH_KEY_SECRET: 'k', GOOGLE_CLIENT_ID: 'id',
       GOOGLE_CLIENT_SECRET: 's', OPENSKETCH_MCP_TOKEN: 't', OPENSKETCH_ADDIN_URL: 'https://bizomat.ai/x' });
-    for (const k of FROM_FLY) expect(PASSED).toContain(k);
+    for (const k of SECRETS) expect(PASSED).toContain(k);
   });
 
   it('does not let a passed setting replace the data store or the address header', () => {
@@ -125,5 +125,13 @@ describe('while the server cannot start', () => {
     expect(body.detail).toBe('the container could not be reached');
     expect(body.error).toMatch(/starting or unavailable/);
     expect(body.error).not.toMatch(/OpenSketch|CADOS/);
+  });
+});
+
+describe('the Worker name in its health answer', () => {
+  it('is kevos-cad unless the staging configuration names itself', () => {
+    expect(workerName({})).toBe('kevos-cad');
+    expect(workerName({ CAD_WORKER_NAME: 'kevos-cad-staging' })).toBe('kevos-cad-staging');
+    expect(workerName({ CAD_WORKER_NAME: 'Not A Name!' })).toBe('kevos-cad');
   });
 });

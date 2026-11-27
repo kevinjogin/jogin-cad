@@ -90,22 +90,37 @@ cd cloudflare/mcp && npm ci && npm run check   # the Worker (Node 22)
 
 ## 5. Deployment (Cloudflare)
 
-GitHub Actions deploys, nothing else: `.github/workflows/kevos-deploy.yml`. On a push to `main` that changes what the
-Worker or the image is built from (or by hand with `confirm` = `DEPLOY`), it runs the tests, builds and smoke-tests the
-image, makes the R2 bucket `kevos-cad-data` once, sets the optional server secrets, runs `wrangler deploy` and checks the live
-service (`.github/scripts/kevos-checks.sh`).
+GitHub Actions deploys, nothing else. Staging comes first, production after it passes.
 
-Before the first deploy, the owner:
+- **Staging** (`.github/workflows/kevos-staging.yml`, by hand, `confirm` = `STAGING`, any branch): the Worker
+  `kevos-cad-staging` at https://kevos-cad-staging.kevinjogincom.workers.dev, its own bucket, accounts and setup key,
+  a five-minute idle stop, then the end-to-end test. docs/STAGING.md.
+- **Production** (`.github/workflows/kevos-deploy.yml`, on a push to `main` that changes what the Worker or the image is
+  built from, or by hand with `confirm` = `DEPLOY`): the tests, the image built and smoke-tested, the optional server
+  secrets, `wrangler deploy`, then the live checks (`.github/scripts/kevos-checks.sh`). It makes no bucket and changes no
+  DNS record.
+
+Before the first production deploy, the owner:
 
 1. turns on the Workers Paid plan on the Cloudflare account (Containers need it);
-2. adds the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, Containers, Durable Objects, R2: edit;
-   Account Settings: read; Zone kevos.com: Workers Routes and DNS edit, for the Custom Domains) and
+2. makes the R2 bucket `kevos-cad-data` in the dashboard (the deploy token has no R2 permission:
+   docs/CLOUDFLARE-SECURITY.md);
+3. adds the repository secrets `CLOUDFLARE_API_TOKEN` (permissions in docs/CLOUDFLARE-SECURITY.md: Workers Scripts and
+   Workers Containers write, Account Settings read, Workers Routes write on the zone kevos.com only) and
    `CLOUDFLARE_ACCOUNT_ID`;
-3. deletes the two placeholder records of the zone kevos.com (`A kevos.com 192.0.2.1` and `A www.kevos.com 192.0.2.1`,
-   proxied): a Custom Domain cannot be added over an existing record. Every other record stays (mail, `shop`, and
-   `cados.kevos.com`, which belongs to another product);
-4. after the first deploy, sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start"). KEVOS CAD
-   has its own accounts; no other server's data is copied (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`).
+4. makes the four changes on the zone kevos.com, by hand, in this order (docs/DNS-MIGRATION.md):
+   1. turn off the Page Rule `www.kevos.com/*`, which forwards to another site;
+   2. turn off the Page Rule `kevos.com/*`, which forwards to another site;
+   3. delete the placeholder record `A kevos.com 192.0.2.1`;
+   4. delete the placeholder record `A www.kevos.com 192.0.2.1`.
+
+   Page Rules run before Workers, and a Custom Domain cannot be added over an existing record. Every other record stays:
+   Proton mail (MX, DKIM, SPF, DMARC), `shop`, and `cados.kevos.com` and the Page Rule `work.kevos.com/*`, which belong
+   to another product;
+5. runs the production deploy, then sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start").
+   KEVOS CAD has its own accounts; no other server's data is copied (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`).
+
+Rollback (a release, or the whole domain move): docs/DNS-MIGRATION.md, "Rollback".
 
 ## 6. Settings and secrets
 
@@ -114,10 +129,15 @@ Before the first deploy, the owner:
 | `OPENSKETCH_PUBLIC_URL`, `OPENSKETCH_MCP_URL` | `wrangler.jsonc` vars | The service and connector addresses |
 | `KEVOS_DOWNLOADS_URL` | vars | Where the published installer is (`/downloads`) |
 | `KEVOS_SUPPORT_URL` | optional | The Support link (default: the troubleshooting guide) |
-| `CAD_IDLE_MINUTES` | vars | Minutes without work before the server is stopped (20) |
-| `SETUP_KEY` | Worker secret, first start only | Lets the owner set up a fresh store |
+| `CAD_IDLE_MINUTES` | vars | Minutes without work before the server is stopped (20; staging 5) |
+| `CAD_WORKER_NAME` | staging vars | The name the Worker's health answer gives (`kevos-cad-staging`) |
+| `SETUP_KEY` | Worker secret, first start only, one per Worker | Lets the owner set up a fresh store |
 | `CAD_PAUSED` | Worker secret | Maintenance: 503 and the server stopped |
 | `OPENSKETCH_PASSWORD` / `OPENSKETCH_MCP_TOKEN`, `OPENSKETCH_KEY_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENSKETCH_ACCESS_CODE` | optional secrets | Passed to the server when set (seed of private addresses, Google sign-in, early access) |
+
+Repository secrets: `CLOUDFLARE_API_TOKEN` (production) and `CLOUDFLARE_STAGING_API_TOKEN` (staging), with the
+permissions in docs/CLOUDFLARE-SECURITY.md; `CLOUDFLARE_ACCOUNT_ID`; for staging `STAGING_SETUP_KEY`,
+`STAGING_E2E_EMAIL` and `STAGING_E2E_PASSWORD`.
 
 ## 7. The add-in, the installer and releases
 
@@ -133,6 +153,7 @@ installer to R2 (`cloudflare/mcp/README.md`, "Publish the installer").
 | --- | --- | --- |
 | `tests.yml` | pull request, push to a branch other than `main`, by hand, called by the deploy | pytest (main and slow), npm test, the Worker's check |
 | `kevos-deploy.yml` | push to `main` changing the Worker or the image; by hand | Tests, image smoke test, deploy of the Worker `kevos-cad`, live checks |
+| `kevos-staging.yml` | by hand only (`STAGING`), any branch | Tests, image smoke test, deploy of `kevos-cad-staging` on workers.dev, live checks, the end-to-end test |
 | `solidworks.yml` | push of `solidworks/`, `installer/` or itself, tags, pull request, by hand | Add-in build and tests; the MSI on Windows; releases |
 | `installer-test.yml` | pull request and push (not `main`) touching the installer, by hand | Builds, test-signs, installs, upgrades and removes the MSI on Windows |
 

@@ -4,6 +4,7 @@ import asyncio
 import importlib
 import io
 import pathlib
+import re
 import tokenize
 
 import pytest
@@ -93,3 +94,47 @@ def test_healthz_counts_an_unreadable_queue_as_busy(monkeypatch):
             raise RuntimeError("changing")
     monkeypatch.setattr(devicebridge, "_pending", Broken())
     assert TestClient(server.app).get("/healthz").json()["busy"] >= 1
+
+
+def _workflow(name: str) -> str:
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
+def test_no_workflow_makes_buckets_or_touches_dns():
+    """Buckets, DNS records and Page Rules are the owner's, by hand (docs/DNS-MIGRATION.md, docs/CLOUDFLARE-SECURITY.md)."""
+    for p in (ROOT / ".github" / "workflows").glob("*.yml"):
+        text = p.read_text(encoding="utf-8")
+        for bad in ("r2 bucket create", "r2 bucket delete", "dns_records", "pagerules", "page_rules", "wrangler delete",
+                    "kevos-cad-data/", "bizomat-mcp-data"):
+            assert bad not in text, f"{p.name}: {bad}"
+
+
+def test_staging_is_by_hand_with_its_own_token_and_configuration():
+    text = _workflow("kevos-staging.yml")
+    triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["workflow_dispatch"]  # never on a push or a pull request
+    assert "secrets.CLOUDFLARE_STAGING_API_TOKEN" in text and "secrets.CLOUDFLARE_API_TOKEN" not in text
+    assert text.count("-c wrangler.staging.jsonc") >= 2 and "wrangler deploy -c wrangler.staging.jsonc" in text
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert "kevos.com" not in code.replace("kevinjogincom.workers.dev", "")  # workers.dev only
+    assert "STAGING_SETUP_KEY" in text and "printf '%s' \"$STAGING_SETUP_KEY\" | npx wrangler secret put SETUP_KEY" in text
+    prod = _workflow("kevos-deploy.yml")
+    assert "staging" not in prod.lower() and "secrets.CLOUDFLARE_STAGING_API_TOKEN" not in prod
+    assert "--var \"OPENSKETCH_VERSION:${GITHUB_SHA::7}\"" in prod and " -c " not in prod.split("Deploy (wrangler")[1].split("\n")[2]
+
+
+def test_the_end_to_end_test_never_runs_against_production():
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, str(ROOT / "cloudflare/mcp/scripts/e2e.py"), "--base", "https://kevos.com"],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode != 0 and "never runs against the production domain" in r.stderr
+    r = subprocess.run([sys.executable, str(ROOT / "cloudflare/mcp/scripts/e2e.py"), "--base", "https://www.kevos.com/"],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode != 0 and "production domain" in r.stderr
+
+
+def test_release_notes_point_at_kevos_cad():
+    text = _workflow("solidworks.yml")
+    assert "https://kevos.com/download/solidworks" in text and "https://kevos.com/docs#install" in text
+    assert "bizomat" not in text.lower()

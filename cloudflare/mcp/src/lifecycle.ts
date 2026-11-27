@@ -41,6 +41,8 @@ const SIGTERM = 15;
 export class ContainerLifecycle {
   private starting: Promise<void> | null = null;
   private exited: Promise<void> | null = null;
+  /** The server answered /healthz since its container started (or it was taken over running). */
+  private serving = false;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
   private readonly log: (msg: string, data?: unknown) => void;
@@ -51,7 +53,13 @@ export class ContainerLifecycle {
     this.log = o.log ?? ((m, d) => console.log(m, d ?? ''));
   }
 
+  /** The container process exists (it may still be starting). */
   get running(): boolean { return this.c.running; }
+
+  /** The server answers: only then are requests forwarded. A container that runs but does not listen yet is not
+   * ready, so requests that arrive during a start wait for the same start instead of failing (found by the
+   * end-to-end test: 16 requests at once on a cold server). */
+  get ready(): boolean { return this.c.running && this.serving; }
 
   /** After the Durable Object was made again while its server runs: route the data store and watch it again. */
   async adopt(): Promise<void> {
@@ -59,6 +67,7 @@ export class ContainerLifecycle {
     await this.o.intercept();
     await this.c.setInactivityTimeout(this.o.inactivityMs);
     this.watch();
+    this.serving = true;  // it was serving before the Durable Object was made again
   }
 
   /** Starts the server (once, however many requests ask at the same time) and waits until it answers. */
@@ -66,13 +75,15 @@ export class ContainerLifecycle {
     if (!this.starting) {
       this.starting = (async () => {
         if (!this.c.running) {
+          this.serving = false;
           await this.o.intercept();
           this.c.start({ image: this.o.image, instance: { ...this.o.instance }, enableInternet: true, env: this.o.env() });
           this.watch();
           await this.c.setInactivityTimeout(this.o.inactivityMs);
           await this.o.onStarted?.();
         }
-        await this.ready();
+        await this.waitUntilAnswering();
+        this.serving = true;
       })().finally(() => { this.starting = null; });
     }
     return this.starting;
@@ -80,15 +91,18 @@ export class ContainerLifecycle {
 
   private watch(): void {
     this.exited = this.c.monitor().then(
-      () => this.log('KEVOS CAD stopped', { exitCode: 0 }),
-      (e: { exitCode?: number }) => this.log('KEVOS CAD stopped', { exitCode: e?.exitCode ?? null, error: String(e) }),
+      () => { this.serving = false; this.log('KEVOS CAD stopped', { exitCode: 0 }); },
+      (e: { exitCode?: number }) => {
+        this.serving = false;
+        this.log('KEVOS CAD stopped', { exitCode: e?.exitCode ?? null, error: String(e) });
+      },
     );
   }
 
   /** The exit of the running server (for the Durable Object's waitUntil). */
   get exit(): Promise<void> | null { return this.exited; }
 
-  private async ready(): Promise<void> {
+  private async waitUntilAnswering(): Promise<void> {
     const until = this.now() + this.o.startWaitMs;
     while (this.now() < until) {
       if (!this.c.running) throw new Error('the server exited while starting');
@@ -123,6 +137,7 @@ export class ContainerLifecycle {
 
   /** SIGTERM (the server copies its last changes to R2 and exits); destroyed if it is still there after the grace. */
   async stop(): Promise<void> {
+    this.serving = false;
     if (!this.c.running) return;
     this.c.signal(SIGTERM);
     const done = this.exited ?? this.c.monitor().catch(() => {});

@@ -75,3 +75,10 @@ would force a second migration later. The risk is the beta status, and it is lim
   `wrangler.default-policy.jsonc` under a new Worker or application name before any data exists.
 
 Decide this before the first deploy. Nothing has been deployed.
+
+## Staging test on real Cloudflare
+
+docs/STAGING.md has the plan: the isolated Worker `kevos-cad-staging` on workers.dev (its own bucket, accounts and setup
+key, a five-minute idle stop) and the repeatable end-to-end test `cloudflare/mcp/scripts/e2e.py`. That test's first
+local run found a start-up fault on this policy, fixed since: requests arriving while a cold server was starting were
+forwarded before the server listened (503). The gate now waits until the server answers (`ContainerLifecycle.ready`).

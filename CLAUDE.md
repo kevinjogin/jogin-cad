@@ -60,8 +60,11 @@ UpgradeCode. Everything people read says KEVOS CAD.
 - No personal, client or confidential details in code, comments, tests or docs. No credentials anywhere in the
   repository. Nothing public links to GitHub (the repository is private). Downloads are served by the Worker from R2.
 - CI: `tests.yml` (pytest main and `-m slow`, npm test, the Worker's check) on pull requests and non-main pushes;
-  `kevos-deploy.yml` is the only way to production (tests, image build and smoke test, then `wrangler deploy` and live
-  checks; repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it skips with a warning without them);
+  `kevos-staging.yml` (by hand, `STAGING`, any branch) deploys the isolated staging Worker `kevos-cad-staging` and runs
+  the end-to-end test (docs/STAGING.md); `kevos-deploy.yml` is the only way to production (tests, image build and smoke
+  test, then `wrangler deploy` and live checks; secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it skips with a
+  warning without them). Neither makes a bucket or changes DNS: the owner makes the buckets and the four kevos.com
+  changes by hand (docs/DNS-MIGRATION.md); the deploy tokens hold no R2 permission (docs/CLOUDFLARE-SECURITY.md);
   `solidworks.yml` (add-in, MSI on Windows, releases); `installer-test.yml` (install, test-sign, upgrade from 0.13.0 on
   Windows). Ruleset for main: `.github/rulesets/main.json` (the owner applies it with `gh api`, README section 8).
   Python pins in requirements.txt (image) and requirements-dev.txt (CI), with hashes.
@@ -94,11 +97,24 @@ UpgradeCode. Everything people read says KEVOS CAD.
   was removed (27 Nov 2026) so no other product's accounts or keys come in wholesale; a future per-person move is only a
   proposal (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`). Tests: `cloudflare/mcp/test` (vitest).
   Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; Workers Free plan (the Containers API answers that
-  it needs Workers Paid); no Worker `kevos-cad`, no bucket `kevos-cad-data`; the Workers `msp` (an earlier placeholder
-  for this product), `throbbing-block-6c61` and `workos-platform-preview` (the owner deletes the ones not needed); the
-  zone kevos.com has no Worker route, no Pages project, placeholder proxied `A` records for kevos.com and www (192.0.2.1)
-  that must go before the Custom Domains are added, mail (Proton), `shop` (Payhip) and `cados.kevos.com` (BIZOMAT's
-  Fly app: never touch). Nothing deployed from here.
+  it needs Workers Paid); no Worker `kevos-cad` or `kevos-cad-staging`, no bucket `kevos-cad-data` or
+  `kevos-cad-staging-data` (the buckets are `bizomat-mcp-data`, BIZOMAT's, and `workos-platform-preview-files`); the
+  Workers `msp` (an earlier placeholder for this product), `throbbing-block-6c61` and `workos-platform-preview` (the
+  owner deletes the ones not needed). The zone kevos.com: no Worker route or Pages project; two active Page Rules
+  forward `kevos.com/*` and `www.kevos.com/*` to another site (301), on placeholder proxied `A` records (192.0.2.1).
+  Page Rules run before Workers, so both rules are turned off and both records deleted before the Custom Domains go on
+  (docs/DNS-MIGRATION.md, the owner by hand). Keep: mail (Proton), `shop` (Payhip), `cados.kevos.com` and the Page Rule
+  `work.kevos.com/*` (BIZOMAT's: never touch). Nothing deployed from here.
+  Staging (`wrangler.staging.jsonc`, docs/STAGING.md): Worker `kevos-cad-staging` on workers.dev only (no route, no
+  zone), bucket `kevos-cad-staging-data`, its own SETUP_KEY, accounts, OAuth issuer and keys, `CAD_IDLE_MINUTES` 5,
+  `CAD_WORKER_NAME` kevos-cad-staging; same code, image, host class, policy and migration as production
+  (`test/sizing.test.ts`). `/__worker/health?server=1` reports `server` {running, starts, lastWorkAt, workInFlight,
+  heldPolls} from the Durable Object (`serverState`) without starting or touching the server.
+  `cloudflare/mcp/scripts/e2e.py` is the repeatable end-to-end test (15 areas, local `wrangler dev` or staging; it
+  refuses kevos.com). Its first run (27 Nov 2026) found a real fault: requests that arrived while a cold server was
+  starting saw the container "running" before the server listened and failed with 503 (14 of 16). The gate now forwards
+  only when the server answers (`ContainerLifecycle.ready`; `CadServer` likewise); requests during a start wait for the
+  same start (`test/lifecycle.test.ts`).
 - MCP (`mcp_server.py`): one MCPServer "KEVOS CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
   and `sw_selftest.py`, plus `request_upload`), at `/mcp` and `/solidworks/mcp` (Bearer, OAuth) and `<path>/<key>` (the
   private address). Stateless Streamable HTTP, event-stream answers with a comment every 15 s.
@@ -134,8 +150,11 @@ UpgradeCode. Everything people read says KEVOS CAD.
   the server) and says hello only when the service answers 409 (restarted); the direct link likewise, back-off to 60 s.
   The Companion's tray menu has Connect / Disconnect (`CompanionEngine.SetConnected`, saved as `disconnected` in its
   config): disconnected, it sends nothing at all; a running command finishes and its result is delivered first.
-- Verified on 27 Nov 2026 in the build session: pytest 413 passed, 1 skipped (the slow C# end-to-end test included);
-  `npm test` 16; the Worker's check (73 tests); `solidworks/build.sh test` (39 .NET tests); the image smoke test (every server check;
+- Verified on 27 Nov 2026 in the build session: pytest 417 passed, 1 skipped (the slow C# end-to-end test included);
+  `npm test` 16; the Worker's check (82 tests); `solidworks/build.sh test` (39 .NET tests); `scripts/e2e.py` against
+  `wrangler dev` with the staging configuration (local Container and R2, `--restart kill --r2 local`): 50 of 50 checks
+  after the readiness fix (the first run: 48 of 50, the start-up fault and a too strict check of its own). Its
+  `--restart pause` mode needs real Cloudflare and is not yet run; the image smoke test (every server check;
   the local image had no add-in package). The whole stack under `wrangler dev` (Worker, Durable Object gate, local R2,
   the Container; the image built on Ubuntu 24.04 because that session's network allowed no Debian mirror), 27 of 27
   checks: polls and heartbeats answered without starting the server, guarded setup, MCP initialize and 31 tools, OAuth

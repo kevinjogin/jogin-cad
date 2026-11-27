@@ -6,14 +6,17 @@
 # - by hand (Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, confirm = DEPLOY), for example after the secrets were set.
 #
 # Order: the tests (tests.yml) and, beside them, the image is built once and smoke-tested as a container
-# (.github/scripts/image-smoke.sh). Only when both pass: the R2 bucket kevos-cad-data is made when it is missing, the optional
-# server secrets are set, `wrangler deploy` builds and pushes the image and deploys the Worker, and the checks run against
-# the live address. A failed check fails the run (Cloudflare keeps the earlier version's code until a deploy succeeds;
-# roll back with `npx wrangler rollback` in cloudflare/mcp).
+# (.github/scripts/image-smoke.sh). Only when both pass: the optional server secrets are set, `wrangler deploy` builds and
+# pushes the image and deploys the Worker, and the checks run against the live address. A failed check fails the run.
+# Roll back: docs/DNS-MIGRATION.md, "Rollback".
+#
+# The R2 bucket kevos-cad-data is made once by the owner (docs/CLOUDFLARE-SECURITY.md), never here: making buckets needs
+# an account-wide R2 permission, which would also reach every other bucket on the account. The token has none.
 #
 # Repository secrets (Settings > Secrets and variables > Actions), this repository's own:
-#   CLOUDFLARE_API_TOKEN   an API token for the account of kevos-cad (Workers Scripts, Containers, Durable Objects and R2:
-#                          edit; Account Settings: read). Without it nothing is deployed and the run says so.
+#   CLOUDFLARE_API_TOKEN   the production deploy token, permissions as in docs/CLOUDFLARE-SECURITY.md (Workers Scripts,
+#                          Workers Containers: write; Account Settings: read; on the zone kevos.com only: Workers Routes
+#                          write). Without it nothing is deployed and the run says so.
 #   CLOUDFLARE_ACCOUNT_ID  that account's id.
 # Optional, passed to the server only when set (cloudflare/mcp/src/settings.ts PASSED): OPENSKETCH_PASSWORD or
 # OPENSKETCH_MCP_TOKEN, OPENSKETCH_KEY_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OPENSKETCH_ACCESS_CODE. SETUP_KEY
@@ -111,11 +114,6 @@ jobs:
       - name: Install and check the Worker
         if: steps.creds.outputs.ok == 'true'
         run: npm ci && npm run check
-      - name: The R2 bucket kevos-cad-data (made once)
-        if: steps.creds.outputs.ok == 'true'
-        run: |
-          if npx wrangler r2 bucket info kevos-cad-data > /dev/null 2>&1; then echo "kevos-cad-data: found"
-          else npx wrangler r2 bucket create kevos-cad-data; fi
       - name: Optional server secrets (only those set in this repository)
         if: steps.creds.outputs.ok == 'true'
         env:
@@ -145,4 +143,4 @@ jobs:
       - name: Live checks
         if: steps.creds.outputs.ok == 'true'
         working-directory: .
-        run: bash .github/scripts/kevos-checks.sh "$PUBLIC_URL" "${GITHUB_SHA::7}"
+        run: bash .github/scripts/kevos-checks.sh "$PUBLIC_URL" "${GITHUB_SHA::7}" kevos-cad

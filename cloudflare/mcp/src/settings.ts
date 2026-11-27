@@ -6,9 +6,7 @@ import { CAD_LANES, WORKER_MAX_MB } from './sizing';
 
 /**
  * Worker variables and secrets passed to the server as they are (wrangler.jsonc "vars", --var at deploy, and
- * `wrangler secret put`). The secrets are the ones a Fly server may have been given (fly secrets list -a cados): when
- * one is set there, the same value must be set here, or the server on Cloudflare behaves differently with the same
- * data folder:
+ * `wrangler secret put`). All optional; a fresh KEVOS CAD store needs none of the secrets:
  * - OPENSKETCH_PASSWORD (no page asks for it any more) or OPENSKETCH_MCP_TOKEN: the seed of the owner's server-wide
  *   private address and of the upload and download link signatures (opensketch/auth.py _base_secret, mcp_token);
  * - OPENSKETCH_KEY_SECRET: the key of the stored Google client secret (opensketch/secretbox.py);
@@ -35,9 +33,9 @@ export const PASSED = [
   'KEVOS_DOWNLOADS_URL',
 ] as const;
 
-/** The secrets above that the earlier Fly server may have had: set the same values here to keep its keys working. */
-export const FROM_FLY = ['OPENSKETCH_PASSWORD', 'OPENSKETCH_MCP_TOKEN', 'OPENSKETCH_KEY_SECRET', 'GOOGLE_CLIENT_ID',
-  'GOOGLE_CLIENT_SECRET', 'OPENSKETCH_ACCESS_CODE', 'OPENSKETCH_INSTALLER_URL', 'OPENSKETCH_ADDIN_URL'] as const;
+/** The optional server secrets the deploy workflows set when the repository holds them (never SETUP_KEY). */
+export const SECRETS = ['OPENSKETCH_PASSWORD', 'OPENSKETCH_MCP_TOKEN', 'OPENSKETCH_KEY_SECRET', 'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET', 'OPENSKETCH_ACCESS_CODE'] as const;
 
 /** Minutes without work before the server is stopped (CAD_IDLE_MINUTES, 5 to 240; default 20). */
 export function idleMinutes(env: Record<string, unknown>): number {
@@ -86,14 +84,30 @@ export function forServer(request: Request): Request {
 /**
  * CAD_PAUSED=1 (a Worker secret: `wrangler secret put CAD_PAUSED`, removed with `wrangler secret delete CAD_PAUSED`):
  * every path but the Worker's health answers 503 and a running server is stopped (SIGTERM, so it copies its last
- * changes to R2 first). Nothing writes to R2 while a new copy of the data is put there (tools/laptop/cloudflare.ps1
- * move cad -Replace).
+ * changes to R2 first). Nothing writes to R2 meanwhile (maintenance, a restore from a backup, a staging restart test).
  */
 export const isPaused = (env: { CAD_PAUSED?: unknown }): boolean => typeof env.CAD_PAUSED === 'string' && env.CAD_PAUSED.trim() === '1';
 export const PAUSED_DETAIL = 'paused for maintenance';
 
-/** The Worker's own health answer, without starting the container (monitoring and the laptop's checks). */
+/** The Worker's own health answer, without starting the container (monitoring and the live checks). With
+ * `?server=1` it also says whether the server runs (ServerState), still without starting or touching it. */
 export const WORKER_HEALTH = '/__worker/health';
+
+/** This Worker's name in its health answer: kevos-cad, or kevos-cad-staging (CAD_WORKER_NAME in the staging config). */
+export function workerName(env: Record<string, unknown>): string {
+  const v = typeof env.CAD_WORKER_NAME === 'string' ? env.CAD_WORKER_NAME.trim() : '';
+  return /^[a-z0-9][a-z0-9-]{0,62}$/.test(v) ? v : 'kevos-cad';
+}
+
+/** What the Durable Object says about the server, read only (CadHost.serverState, CadServer.serverState). */
+export interface ServerState {
+  running: boolean;
+  /** Starts since the Durable Object was made (CadHost keeps the count in its storage; null on the default policy). */
+  starts: number | null;
+  lastWorkAt: number;
+  workInFlight: number;
+  heldPolls: number;
+}
 
 /** What a visitor gets while the container cannot be started (a deploy in progress, or no data in R2 yet). */
 export function unavailable(detail: string): Response {

@@ -17,7 +17,7 @@
 import { ContainerProxy } from '@cloudflare/containers';
 import { handleDownload } from './downloads';
 import { guardSetup } from './setup';
-import { forServer, isPaused, PAUSED_DETAIL, unavailable, WORKER_HEALTH } from './settings';
+import { forServer, isPaused, PAUSED_DETAIL, unavailable, WORKER_HEALTH, workerName, type ServerState } from './settings';
 import type { CadHost } from './host';
 import type { CadServer } from './legacy';
 
@@ -42,6 +42,8 @@ export interface Env {
   CAD_IDLE_MINUTES?: string;
   /** A one-time key for setting up a fresh store (src/setup.ts). Delete it once the owner account exists. */
   SETUP_KEY?: string;
+  /** "kevos-cad-staging" in the staging configuration (the health answer names the Worker). */
+  CAD_WORKER_NAME?: string;
 }
 
 /** The one instance: the server keeps live sessions in memory and is its data's only writer. */
@@ -53,8 +55,17 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === WORKER_HEALTH) {
-      return Response.json({ ok: true, worker: 'kevos-cad', version: env.OPENSKETCH_VERSION ?? 'dev', paused: isPaused(env) },
-        { headers: { 'cache-control': 'no-store' } });
+      const body: Record<string, unknown> = { ok: true, worker: workerName(env as unknown as Record<string, unknown>),
+        version: env.OPENSKETCH_VERSION ?? 'dev', paused: isPaused(env) };
+      if (url.searchParams.get('server') === '1') {
+        try {
+          body.server = (await main(env).serverState()) as ServerState;
+        } catch (e) {
+          body.server = null;
+          console.error('kevos-cad could not read the server state', e);
+        }
+      }
+      return Response.json(body, { headers: { 'cache-control': 'no-store' } });
     }
     const download = await handleDownload(request, env.DATA);
     if (download) return download;

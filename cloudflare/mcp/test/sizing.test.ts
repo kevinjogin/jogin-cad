@@ -110,3 +110,45 @@ describe('Wrangler configuration', () => {
     }
   });
 });
+
+describe('Staging configuration (wrangler.staging.jsonc)', () => {
+  const main = jsonc('../wrangler.jsonc');
+  const staging = jsonc('../wrangler.staging.jsonc');
+  const STAGING_URL = 'https://kevos-cad-staging.kevinjogincom.workers.dev';
+
+  it('is its own Worker, bucket and address, on workers.dev only', () => {
+    expect(staging.name).toBe('kevos-cad-staging');
+    expect(staging.workers_dev).toBe(true);
+    expect(staging.routes).toEqual([]);
+    expect(staging.r2_buckets).toEqual([{ binding: 'DATA', bucket_name: 'kevos-cad-staging-data' }]);
+    expect(staging.vars.CAD_WORKER_NAME).toBe('kevos-cad-staging');
+    expect(staging.vars.OPENSKETCH_PUBLIC_URL).toBe(STAGING_URL);
+    expect(staging.vars.OPENSKETCH_MCP_URL).toBe(`${STAGING_URL}/mcp`);
+    expect(staging.vars.KEVOS_DOWNLOADS_URL).toBe(`${STAGING_URL}/downloads`);
+  });
+
+  it('never names the production domain, its bucket or any other product, and holds no secret', () => {
+    const text = JSON.stringify(staging);
+    expect(text).not.toMatch(/"kevos-cad-data"|kevos\.com|bizomat|cados|\bjogin|\bmsp\b/i);
+    expect(staging.vars.OPENSKETCH_REDIRECT_HOSTS).toBeUndefined();
+    for (const k of ['SETUP_KEY', 'OPENSKETCH_PASSWORD', 'OPENSKETCH_MCP_TOKEN', 'GOOGLE_CLIENT_SECRET', 'CAD_PAUSED'])
+      expect(staging.vars[k]).toBeUndefined();
+  });
+
+  it('stops its idle server after five minutes', () => {
+    expect(staging.vars.CAD_IDLE_MINUTES).toBe('5');
+  });
+
+  it('runs exactly what production runs: the same host, policy, image and migration', () => {
+    expect(staging.main).toBe(main.main);
+    expect(staging.compatibility_date).toBe(main.compatibility_date);
+    expect(staging.compatibility_flags).toEqual(main.compatibility_flags);
+    expect(staging.containers).toEqual(main.containers);
+    expect(staging.durable_objects).toEqual(main.durable_objects);
+    expect(staging.migrations).toEqual(main.migrations);
+  });
+
+  it('production names no staging resource', () => {
+    expect(JSON.stringify(main)).not.toMatch(/staging/);
+  });
+});

@@ -8,7 +8,8 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   // the public address: https://kevos.com, a Custom Domain of this Worker (the zone kevos.com is on the same account;
-  // its placeholder A records for kevos.com and www.kevos.com go first, cloudflare/mcp/README.md "First deploy").
+  // its two placeholder A records and the two Page Rules that send kevos.com and www to another site go first:
+  // docs/DNS-MIGRATION.md, done by the owner by hand).
   // www.kevos.com and the workers.dev address send pages to https://kevos.com (OPENSKETCH_REDIRECT_HOSTS).
   "routes": [
     { "pattern": "kevos.com", "custom_domain": true },
