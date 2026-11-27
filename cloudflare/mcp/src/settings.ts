@@ -2,6 +2,7 @@
 // Kept apart from index.ts (which needs the Workers runtime) so the tests run on Node.
 
 import { PERSIST_HOST } from './persist';
+import { CAD_LANES, WORKER_MAX_MB } from './sizing';
 
 /**
  * Worker variables and secrets passed to the server as they are (wrangler.jsonc "vars", --var at deploy, and
@@ -55,6 +56,9 @@ export function serverEnv(env: Record<string, unknown>): Record<string, string> 
     // the server sleeps when idle (src/gate.ts): after a start, a tool call waits this long for the computers to say
     // hello again before it says none is connected
     OPENSKETCH_WAKE_GRACE: '30',
+    // the memory budget of the instance (src/sizing.ts): at most this many CAD workers, each replaced above this size
+    OPENSKETCH_CAD_LANES: String(CAD_LANES),
+    OPENSKETCH_WORKER_MAX_MB: String(WORKER_MAX_MB),
   };
   // a fresh store, set up by its owner through the Worker's guarded /setup (src/setup.ts)
   if (typeof env.SETUP_KEY === 'string' && env.SETUP_KEY.trim().length >= 16) out.OPENSKETCH_PERSIST_EMPTY_OK = '1';

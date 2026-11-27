@@ -51,12 +51,12 @@ STATIC_DIRS = ("/ui/", "/fonts/")  # files with no root path in them: served as 
 STATIC_FILES = ("/favicon.ico", "/favicon.svg")
 _PREFIX = re.compile(r"(?:/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")
 
-# The old or alias host's base URL ("https://cados.fly.dev") while a request that came in on it is served, else "".
+# The old or alias host's base URL ("https://old.example.com") while a request that came in on it is served, else "".
 _machine_base: contextvars.ContextVar = contextvars.ContextVar("opensketch_machine_base", default="")
 
 
 def _host_only(value: str) -> str:
-    """'Cados.Fly.Dev:443' -> 'cados.fly.dev' (IPv6 literals keep their brackets)."""
+    """'Old.Example.Com:443' -> 'old.example.com' (IPv6 literals keep their brackets)."""
     v = (value or "").strip().lower().rstrip(".")
     if v.startswith("["):
         return v.split("]")[0] + "]"
@@ -108,7 +108,7 @@ def _known_hosts() -> frozenset[str]:
 
 
 def legacy_bases() -> list[str]:
-    """Base URLs of the old and alias host names ("https://cados.fly.dev", ...), or []. Programs there use the root."""
+    """Base URLs of the old and alias host names ("https://old.example.com", ...), or []. Programs there use the root."""
     _, base = canonical()
     scheme = urlsplit(base).scheme if base else ""
     return [f"{scheme}://{h}" for h in sorted(_known_hosts())]

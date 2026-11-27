@@ -1,0 +1,157 @@
+// The server's Container on the durable_object policy (src/lifecycle.ts): start once, ready, busy, SIGTERM then destroy,
+// and taking over a running server after the Durable Object was made again. A stand-in for ctx.container.
+import { describe, expect, it } from 'vitest';
+import { ContainerLifecycle, type ContainerLike, type LifecycleOptions } from '../src/lifecycle';
+import { INSTANCE } from '../src/sizing';
+
+function fakeContainer(opts: { readyAfter?: number; healthz?: () => Response; exitsOnSigterm?: boolean } = {}) {
+  let exit!: () => void;
+  const s = {
+    running: false, starts: [] as Parameters<ContainerLike['start']>[0][], signals: [] as number[], destroyed: 0,
+    inactivity: [] as number[], probes: 0, monitors: 0,
+  };
+  let exited = Promise.resolve();
+  const c: ContainerLike = {
+    get running() { return s.running; },
+    start(o) { s.starts.push(o); s.running = true; s.probes = 0; exited = new Promise<void>((r) => { exit = () => { s.running = false; r(); }; }); },
+    monitor() { s.monitors++; return exited; },
+    signal(n) { s.signals.push(n); if (opts.exitsOnSigterm !== false) exit(); },
+    async destroy() { s.destroyed++; exit(); },
+    async setInactivityTimeout(ms) { s.inactivity.push(ms); },
+    getTcpPort(port) {
+      expect(port).toBe(8080);
+      return {
+        async fetch(input: string | Request) {
+          const url = typeof input === 'string' ? input : input.url;
+          if (url.endsWith('/healthz')) {
+            s.probes++;
+            if (s.probes <= (opts.readyAfter ?? 0)) throw new Error('connection refused');
+            return opts.healthz ? opts.healthz() : Response.json({ ok: true, busy: 0 });
+          }
+          return new Response(`server ${new URL(url).protocol}${new URL(url).pathname}`);
+        },
+      };
+    },
+  };
+  return { c, s, crash: () => exit() };
+}
+
+function options(over: Partial<LifecycleOptions> = {}) {
+  let t = 0;
+  const calls: string[] = [];
+  const o: LifecycleOptions = {
+    image: 'registry/server:abc', instance: INSTANCE, env: () => ({ OPENSKETCH_CAD_LANES: '2' }), port: 8080,
+    intercept: async () => { calls.push('intercept'); }, inactivityMs: 30 * 60_000, startWaitMs: 10_000,
+    stopGraceMs: 30_000, onStarted: async () => { calls.push('alarm'); }, log: () => {},
+    sleep: async (ms) => { t += ms; }, now: () => t, ...over,
+  };
+  return { o, calls };
+}
+
+describe('ContainerLifecycle', () => {
+  it('starts with the image, the instance size and internet, after routing the data store, and waits until ready', async () => {
+    const f = fakeContainer({ readyAfter: 3 });
+    const { o, calls } = options();
+    const box = new ContainerLifecycle(f.c, o);
+    await box.start();
+    expect(f.s.starts).toEqual([{ image: 'registry/server:abc', instance: { vcpu: 1, memoryMib: 3072, diskMb: 6144 },
+      enableInternet: true, env: { OPENSKETCH_CAD_LANES: '2' } }]);
+    expect(calls).toEqual(['intercept', 'alarm']);  // the data store first: the server restores from it at once
+    expect(f.s.inactivity).toEqual([30 * 60_000]);
+    expect(f.s.probes).toBe(4);
+    expect(box.running).toBe(true);
+  });
+
+  it('starts once for many requests at the same time', async () => {
+    const f = fakeContainer({ readyAfter: 2 });
+    const box = new ContainerLifecycle(f.c, options().o);
+    await Promise.all([box.start(), box.start(), box.start()]);
+    expect(f.s.starts).toHaveLength(1);
+    await box.start();  // already running: only the readiness check
+    expect(f.s.starts).toHaveLength(1);
+  });
+
+  it('gives up when the server never answers, and when it exits while starting', async () => {
+    const f = fakeContainer({ readyAfter: 1_000 });
+    await expect(new ContainerLifecycle(f.c, options().o).start()).rejects.toThrow(/did not answer within 10 s/);
+    const g = fakeContainer({ readyAfter: 1_000 });
+    const box = new ContainerLifecycle(g.c, options({ sleep: async () => { g.crash(); } }).o);
+    await expect(box.start()).rejects.toThrow(/exited while starting/);
+  });
+
+  it('forwards over plain HTTP to the server\'s port', async () => {
+    const f = fakeContainer();
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start();
+    expect(await (await box.forward(new Request('https://msp.example/mcp'))).text()).toBe('server http:/mcp');
+  });
+
+  it('is busy while the server reports a running command, or when it cannot tell', async () => {
+    let answer: () => Response = () => Response.json({ ok: true, busy: 0 });
+    const f = fakeContainer({ healthz: () => answer() });
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start();
+    expect(await box.busy()).toBe(false);
+    answer = () => Response.json({ ok: true, busy: 2 });
+    expect(await box.busy()).toBe(true);
+    answer = () => Response.json({ ok: true });  // an older server without the field
+    expect(await box.busy()).toBe(true);
+    answer = () => new Response('starting', { status: 503 });
+    expect(await box.busy()).toBe(true);
+    answer = () => { throw new Error('gone'); };
+    expect(await box.busy()).toBe(true);
+  });
+
+  it('stops with SIGTERM so the server copies its last changes to R2, and destroys nothing that exited', async () => {
+    const f = fakeContainer();
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start();
+    await box.stop();
+    expect(f.s.signals).toEqual([15]);
+    expect(f.s.destroyed).toBe(0);
+    expect(box.running).toBe(false);
+    await box.stop();  // nothing running: nothing sent
+    expect(f.s.signals).toEqual([15]);
+  });
+
+  it('destroys a server still there after the grace time', async () => {
+    const f = fakeContainer({ exitsOnSigterm: false });
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start();
+    await box.stop();
+    expect(f.s.signals).toEqual([15]);
+    expect(f.s.destroyed).toBe(1);
+    expect(box.running).toBe(false);
+  });
+
+  it('takes over a running server after the Durable Object was made again, without starting another', async () => {
+    const f = fakeContainer();
+    await new ContainerLifecycle(f.c, options().o).start();
+    const { o, calls } = options();
+    const again = new ContainerLifecycle(f.c, o);
+    await again.adopt();
+    expect(calls).toEqual(['intercept']);
+    expect(f.s.inactivity).toHaveLength(2);
+    expect(again.exit).not.toBeNull();
+    await again.start();
+    expect(f.s.starts).toHaveLength(1);
+    await again.stop();
+    expect(f.s.signals).toEqual([15]);
+  });
+
+  it('adopts nothing when no server runs', async () => {
+    const f = fakeContainer();
+    const { o, calls } = options();
+    await new ContainerLifecycle(f.c, o).adopt();
+    expect(calls).toEqual([]);
+    expect(f.s.monitors).toBe(0);
+  });
+
+  it('starts a new server after the old one stopped (wake after sleep)', async () => {
+    const f = fakeContainer();
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start(); await box.stop(); await box.start();
+    expect(f.s.starts).toHaveLength(2);
+    expect(box.running).toBe(true);
+  });
+});

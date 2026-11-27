@@ -25,7 +25,7 @@ def _shell(page: str, body: str, base: str = "", admin: bool = False) -> bytes:
     return (brand.head(title, path=PATHS[page], base=base) + f'<body data-page="{page}">' + brand.header(page, app=True, admin=admin)
             + f'<main class="app-page" id="main"><div class="container">{body}'
             + '<div class="callout callout-err" id="err" role="alert" hidden style="margin-top:var(--s-5)"></div></div></main>'
-            + brand.app_footer() + '<script src="/ui/app.js" defer></script>' + brand.MENU_SCRIPT + "</body></html>").encode()
+            + brand.app_footer() + '<script src="/ui/poll.js" defer></script><script src="/ui/app.js" defer></script>' + brand.MENU_SCRIPT + "</body></html>").encode()
 
 
 def _status_pill() -> str:

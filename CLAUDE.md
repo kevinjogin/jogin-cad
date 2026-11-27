@@ -62,20 +62,29 @@ UpgradeCode. Everything people read says JOGIN CAD.
 ## Current state (server 0.8, JOGIN CAD for SOLIDWORKS 0.14.0, 27 Nov 2026)
 
 - Cloudflare (`cloudflare/mcp`, Worker `msp`, https://msp.kevinjogincom.workers.dev, `workers_dev` on): every request
-  goes to one Durable Object `CadServer` (a Container class, instance "main", standard-2, max one instance) in front of
-  the Container built from the Dockerfile. The on-demand gate (`src/gate.ts`): while the server sleeps the Durable Object
+  goes to one Durable Object `CadHost` (`src/host.ts`, instance "main") on Cloudflare's `durable_object` scheduling
+  policy (beta; `@cloudflare/containers` supports only the deprecated `default` one): it starts the Container itself
+  (`ctx.container.start`, `src/lifecycle.ts`) with the image built from the Dockerfile and the size in `src/sizing.ts`
+  (1 vCPU, 3072 MiB, 6144 MB; the server runs `OPENSKETCH_CAD_LANES=2` workers of at most 800 MB; measured in
+  docs/CLOUDFLARE-SIZING.md), routes the data store with `interceptOutboundHttp` to `PersistProxy`, stops it with
+  SIGTERM then destroy after 30 s. The policy cannot change after the first deploy (docs/CLOUDFLARE-SCHEDULING.md);
+  `CadServer` (`src/legacy.ts`, `wrangler.default-policy.jsonc`) is the tested fallback on the `default` policy. The
+  on-demand gate (`src/gate.ts`): while the server sleeps the Durable Object
   answers the computers' long polls (`GET /v2/device/next`, `GET /mcp/sw/next`: held up to 25 s, then 204) and
   heartbeats (`POST /v2/device/status`: 200 {}); any other request starts the server and releases the held polls, so the
   computers reconnect within a second; while it runs, polls pass through but are not activity; after `CAD_IDLE_MINUTES`
-  (20) without work the next poll stops it (SIGTERM). `OPENSKETCH_WAKE_GRACE` (30, set by the Worker; default 0) makes
+  (20) without work the next poll, or the Durable Object's alarm every minute, stops it (SIGTERM), but only after the
+  server's `/healthz` says no CAD command is running (`busy`, `server.busy_count`; unknown counts as busy); the last
+  work time is kept in the Durable Object's storage; Cloudflare's inactivity timeout (idle + 10 min) is the safety net. `OPENSKETCH_WAKE_GRACE` (30, set by the Worker; default 0) makes
   the first tool call of each person in the 3 minutes after a start wait for a computer (`swbridge.await_link`, called
   by `_routed` tools and `swbridge.call`). `/downloads/<name>` is served from R2 `downloads/` without the server
   (`src/downloads.ts`). A fresh store is set up only with the Worker secret `SETUP_KEY` (`src/setup.ts`: /setup only
   from the browser that opened `/setup?key=`; it also lets the server start empty). Data: `opensketch/persist.py`
   restores the data folder from R2 `msp-data` (`data/<name>`) through the Worker's outbound handler
   (`http://persist.jogin.internal`, `src/persist.ts`) and copies changes back every 2 s; it refuses to start on an
-  empty store unless `OPENSKETCH_PERSIST_EMPTY_OK`. `scripts/move-from-fly.mjs` copies an earlier server's data folder
-  from a Fly Machine (read only), run by hand by the owner only. Tests: `cloudflare/mcp/test` (vitest).
+  empty store unless `OPENSKETCH_PERSIST_EMPTY_OK`. A fresh store is the only approved start: the earlier Fly copy tool
+  was removed (27 Nov 2026) so no other product's accounts or keys come in wholesale; a future per-person move is only a
+  proposal (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`). Tests: `cloudflare/mcp/test` (vitest).
   Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; a placeholder Worker `msp` (no bindings,
   workers.dev off); no bucket `msp-data`; Workers Free plan (the Containers API answers that it needs Workers Paid).
   Nothing deployed from here.
@@ -108,14 +117,21 @@ UpgradeCode. Everything people read says JOGIN CAD.
   `JOGIN-CAD-<version>-x64.msi` and `JOGIN-CAD-x64.msi`; UpgradeCode, component GUIDs, COM ids, folders, registry keys
   and the Run value unchanged (upgrades 0.13 and earlier in place). Development signing still uses the existing
   certificate `CN=BIZOMAT Development` (CB6DBE74...) on the owner's PC (`docs/BIZOMAT-DEV-SIGNING.md`).
-- Verified on 27 Nov 2026 in the build session: pytest 401 passed, 1 skipped (the slow C# end-to-end test included);
-  the Worker's check (54 tests); `solidworks/build.sh test` (35 .NET tests); the image smoke test (every server check;
+- Wake-ups (27 Nov 2026): the app pages poll through `static/ui/poll.js` (every 4 s only while the page is visible and
+  used in the last 2 minutes; nothing otherwise; one request on return; doubling back-off with jitter to 60 s after
+  errors; `tests/js/poll.test.mjs`). The Companion keeps its session after a network error (no hello, which would wake
+  the server) and says hello only when the service answers 409 (restarted); the direct link likewise, back-off to 60 s.
+  The Companion's tray menu has Connect / Disconnect (`CompanionEngine.SetConnected`, saved as `disconnected` in its
+  config): disconnected, it sends nothing at all; a running command finishes and its result is delivered first.
+- Verified on 27 Nov 2026 in the build session: pytest 413 passed, 1 skipped (the slow C# end-to-end test included);
+  `npm test` 16; the Worker's check (72 tests); `solidworks/build.sh test` (39 .NET tests); the image smoke test (every server check;
   the local image had no add-in package). The whole stack under `wrangler dev` (Worker, Durable Object gate, local R2,
   the Container; the image built on Ubuntu 24.04 because that session's network allowed no Debian mirror), 27 of 27
   checks: polls and heartbeats answered without starting the server, guarded setup, MCP initialize and 31 tools, OAuth
   metadata and registration, a stand-in add-in on the direct link (status, a command, upload and import, export and
   download), data in R2, the idle stop while the add-in kept polling, the wake on work with the add-in reconnecting
-  (first call connected after 4.7 s), the account restored from R2. Not yet: a deploy (Workers Paid), the production
+  (first call connected after 4.7 s), the account restored from R2; again on `CadHost` (`durable_object` policy, the
+  final code): 27 of 27, cold start 4.9 s, first call after the wake 8.1 s. Not yet: a deploy (Workers Paid), the production
   Debian image built and smoke-tested by msp-deploy.yml, a copy of any earlier data, a real SOLIDWORKS against the
   Cloudflare service.
 

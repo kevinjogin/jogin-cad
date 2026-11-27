@@ -125,10 +125,15 @@ namespace OpenSketch.Sw.Core
             {
                 try
                 {
-                    Hello();
+                    // After a network error the link polls again with the session it has (no hello): a service that
+                    // sleeps answers it without starting, and one that restarted asks for a hello (409 restarted).
+                    if (session == null)
+                    {
+                        Hello();
+                        log("connected, session " + session);
+                    }
                     backoff = 2;
                     Set("Connected to " + server, true);
-                    log("connected, session " + session);
                     var end = Poll(stop);
                     if (end != null)
                     {
@@ -136,6 +141,7 @@ namespace OpenSketch.Sw.Core
                         log("stopped: " + end);
                         return;
                     }
+                    session = null;  // the server restarted: hello again
                 }
                 catch (Fatal f)
                 {
@@ -148,7 +154,7 @@ namespace OpenSketch.Sw.Core
                     Set("Connection lost (" + Short(ex) + "). Trying again in " + backoff + " s...", false);
                     log("network: " + ex);
                     stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(backoff));
-                    backoff = Math.Min(backoff * 2, 30);
+                    backoff = Math.Min(backoff * 2, 60);
                 }
             }
             Set("Disconnected", false);

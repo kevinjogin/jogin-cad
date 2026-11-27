@@ -89,11 +89,11 @@
     return d;
   }
   function failed(e) { if (!authFailed) { setState('error', 'Connection error'); err(e && e.message === 'Failed to fetch' ? 'This page cannot reach JOGIN CAD. Check your network; it retries by itself.' : (e && e.message) || 'Something went wrong.'); } }
+  // Live status only while someone uses the page (static/ui/poll.js): nothing while it is hidden or nobody has used it
+  // for two minutes, so the service can sleep; backs off after errors. fn returns false when its request failed.
   function poll(fn, ms) {
-    let timer = null;
-    const run = () => { clearInterval(timer); timer = document.hidden ? null : setInterval(fn, ms); };
-    document.addEventListener('visibilitychange', () => { run(); if (!document.hidden) fn(); });
-    run();
+    if (window.JoginPoll) return window.JoginPoll.attach(fn, ms);
+    return null;
   }
 
   // ---------------------------------------------------------------- lists: assistants and computers
@@ -168,7 +168,8 @@
         m.append(el('div', '', c.title), el('div', 'meta', [c.device, c.app, when(c.created_at)].filter(Boolean).join(' · ')));
         li.append(m, badge(shown(c))); ul.append(li);
       }
-    } catch (_) { /* the next refresh tries again */ }
+      return true;
+    } catch (_) { return false; /* the next refresh tries again, after a back-off */ }
   }
   if (page === 'home') {
     const task = $('task');
@@ -341,7 +342,8 @@
       }
       paintState(); renderApps(); renderPcs(); if (page === 'home') paintHome();
       if (!$('err').hidden && $('state') && $('state').dataset.state !== 'error') err('');
-    } catch (e) { failed(e); }
+      return true;
+    } catch (e) { failed(e); return false; }
   }
   if (['home', 'assistant', 'solidworks', 'settings', 'tools', 'admin'].includes(page)) {
     refresh(true);

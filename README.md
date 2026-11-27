@@ -28,7 +28,7 @@ native, editable SOLIDWORKS features on the person's own computer.
 ## 1. Architecture
 
 ```
-AI app ──HTTPS /mcp──> Worker msp ──> Durable Object CadServer ──> Container: the Python server (FastAPI, MCP, OAuth,
+AI app ──HTTPS /mcp──> Worker msp ──> Durable Object CadHost   ──> Container: the Python server (FastAPI, MCP, OAuth,
                           │            (on-demand gate)              CAD kernel, CAD workers) ──> R2 msp-data (data)
 Windows computer          │
   JOGIN CAD Companion ──HTTPS /v2/ (signed, outgoing only)──┘
@@ -100,8 +100,8 @@ Before the first deploy, the owner:
 1. turns on the Workers Paid plan on the Cloudflare account (Containers need it);
 2. adds the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, Containers, Durable Objects, R2: edit;
    Account Settings: read) and `CLOUDFLARE_ACCOUNT_ID`;
-3. after the first deploy, either sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start") or
-   copies an earlier server's data ("Copying an earlier server's data").
+3. after the first deploy, sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start"). JOGIN CAD
+   has its own accounts; no other server's data is copied (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`).
 
 ## 6. Settings and secrets
 
@@ -113,7 +113,7 @@ Before the first deploy, the owner:
 | `CAD_IDLE_MINUTES` | vars | Minutes without work before the server is stopped (20) |
 | `SETUP_KEY` | Worker secret, first start only | Lets the owner set up a fresh store |
 | `CAD_PAUSED` | Worker secret | Maintenance: 503 and the server stopped |
-| `OPENSKETCH_PASSWORD` / `OPENSKETCH_MCP_TOKEN`, `OPENSKETCH_KEY_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENSKETCH_ACCESS_CODE` | optional secrets | Passed to the server when set (an earlier server's seeds, Google sign-in, early access) |
+| `OPENSKETCH_PASSWORD` / `OPENSKETCH_MCP_TOKEN`, `OPENSKETCH_KEY_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENSKETCH_ACCESS_CODE` | optional secrets | Passed to the server when set (seed of private addresses, Google sign-in, early access) |
 
 ## 7. The add-in, the installer and releases
 
@@ -139,9 +139,19 @@ deletion. The owner applies it once: `gh api -X POST repos/kevinjogin/jogin-cad/
 
 Cloudflare Workers Paid is $5 a month and includes 25 GiB-hours of Container memory, 375 vCPU-minutes and 200 GB-hours
 of disk; beyond that, memory $0.0000025 per GiB-second, CPU $0.000020 per vCPU-second (billed by use), disk
-$0.00000007 per GB-second. The server's instance (standard-2: 1 vCPU, 6 GiB, 12 GB) runs only while there is work: at
-about two hours a day that is about $3 a month above the plan; always on it would be about $40. The Durable Object
-holding the computers' polls stays within the plan's included use for a few computers; R2's free tier covers the data.
+$0.00000007 per GB-second. The server's instance (1 vCPU, 3 GiB, 6 GB: docs/CLOUDFLARE-SIZING.md) runs only while
+there is work. Estimate, with the CPU busy 20 % of the running time on average:
+
+| Running | Per month, plan included |
+| --- | --- |
+| 2 hours a day | about $6.85 |
+| 4 hours a day | about $9.40 |
+| 8 hours a day | about $14.60 |
+| Always on (never idle) | about $35 |
+
+The Durable Object holding the computers' polls stays within the plan's included requests and duration for a few
+computers. Open app pages no longer keep the server awake (they ask only while someone uses them). R2's free tier
+covers the data.
 
 ## 10. Security rules
 

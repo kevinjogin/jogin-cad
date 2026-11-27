@@ -114,8 +114,8 @@ autostart helper), keep it until steps 2 to 7 above work, then remove it in this
    two scheduled tasks and deletes the helper's saved password. Your project folder and data stay.
 2. In the AI app, remove the old connector that used the ngrok address, and keep the JOGIN CAD one.
 3. Optional: uninstall ngrok and remove its saved credential (`ngrok config edit`).
-4. Keep a copy of the earlier data folder (normally `%USERPROFILE%\opensketch-data`) until you no longer need it. Its
-   accounts and keys can be brought into JOGIN CAD by the service's owner (cloudflare/mcp/README.md).
+4. Keep a copy of the earlier data folder (normally `%USERPROFILE%\opensketch-data`) until you no longer need it.
+   JOGIN CAD does not import it: sign in with your JOGIN CAD account and pair this computer again.
 
 The add-in from the earlier ZIP (OpenSketchSW.exe, Install for me) is replaced by the installer. Do not run the old
 "Install for me" after installing: it would register the older add-in for your user.

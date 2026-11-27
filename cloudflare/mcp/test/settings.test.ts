@@ -10,6 +10,8 @@ describe('server environment', () => {
       OPENSKETCH_PERSIST_URL: `http://${PERSIST_HOST}`,
       OPENSKETCH_CLIENT_IP_HEADER: 'cf-connecting-ip',
       OPENSKETCH_WAKE_GRACE: '30',
+      OPENSKETCH_CAD_LANES: '2',
+      OPENSKETCH_WORKER_MAX_MB: '800',
     });
   });
 

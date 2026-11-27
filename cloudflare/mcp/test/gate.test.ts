@@ -214,3 +214,125 @@ describe('Gate while the server runs', () => {
     expect(f.state.starts).toBe(1);
   });
 });
+
+describe('Gate: a running CAD command keeps the server up (busy check)', () => {
+  function busyServer(answers: (boolean | Error)[]) {
+    const f = fakeServer(true);
+    const asked: number[] = [];
+    f.server.busy = async () => {
+      asked.push(1);
+      const a = answers.length > 1 ? answers.shift()! : answers[0];
+      if (a instanceof Error) throw a;
+      return a;
+    };
+    return { ...f, asked };
+  }
+
+  it('does not stop while the server reports a command still running, and stops once it has finished', async () => {
+    const c = clock();
+    const f = busyServer([true, false]);
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    c.advance(61_000);
+    expect(await gate.idleCheck()).toBe(false);
+    expect(f.state.stops).toBe(0);
+    expect(f.asked.length).toBe(1);
+    // a busy answer counts as work: the next check waits for the full idle time again
+    c.advance(30_000);
+    expect(await gate.idleCheck()).toBe(false);
+    expect(f.asked.length).toBe(1);
+    c.advance(31_000);
+    expect(await gate.idleCheck()).toBe(true);
+    await f.settle();
+    expect(f.state.stops).toBe(1);
+  });
+
+  it('treats an unknown answer as busy', async () => {
+    const c = clock();
+    const f = busyServer([new Error('no answer')]);
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    c.advance(61_000);
+    expect(await gate.idleCheck()).toBe(false);
+    expect(f.state.stops).toBe(0);
+  });
+
+  it('asks only once at a time, however many polls arrive', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    let release!: (b: boolean) => void;
+    let asked = 0;
+    f.server.busy = () => { asked++; return new Promise<boolean>((r) => { release = r; }); };
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    c.advance(61_000);
+    const polls = [gate.handle(poll(), 'poll', f.start), gate.handle(poll(), 'poll', f.start), gate.handle(heartbeat(), 'heartbeat', f.start)];
+    await Promise.all(polls);
+    expect(asked).toBe(1);
+    release(false);
+    await f.settle();
+    expect(f.state.stops).toBe(1);
+  });
+
+  it('never checks or stops a server that is not running', async () => {
+    const c = clock();
+    const f = busyServer([false]);
+    f.state.running = false;
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    c.advance(61_000);
+    expect(await gate.idleCheck()).toBe(false);
+    expect(f.asked.length).toBe(0);
+  });
+
+  it('never checks during work in flight', async () => {
+    const c = clock();
+    const f = busyServer([false]);
+    let finish!: () => void;
+    f.state.answer = () => new Response(new ReadableStream({ start(ctl) { finish = () => ctl.close(); } }));
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    const r = await gate.handle(new Request(`${BASE}/mcp`, { method: 'POST', body: '{}' }), 'work', f.start);
+    const reading = r.text();
+    c.advance(10 * 60_000);
+    expect(await gate.idleCheck()).toBe(false);
+    expect(f.asked.length).toBe(0);
+    finish(); await reading; await f.settle();
+  });
+});
+
+describe('Gate: the last work time survives the Durable Object being made again', () => {
+  it('reads the kept time, so a new object does not stop a server that just worked', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c, load: () => c.now() - 10_000 });
+    expect(gate.lastWorkAt).toBe(c.now() - 10_000);
+    expect(gate.idle()).toBe(false);
+    c.advance(51_000);
+    expect(gate.idle()).toBe(true);
+  });
+
+  it('ignores a kept value that is not a time', () => {
+    const c = clock();
+    const gate = new Gate(fakeServer(true).server, { idleMs: 60_000, ...c, load: () => Number.NaN });
+    expect(gate.lastWorkAt).toBe(c.now());
+  });
+
+  it('keeps the time after each piece of work, and at most every 30 s while work starts', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    const saved: number[] = [];
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c, save: (t) => saved.push(t) });
+    const work = () => gate.handle(new Request(`${BASE}/mcp`, { method: 'POST' }), 'work', f.start);
+    await (await work()).text(); await f.settle();
+    const first = saved.length;
+    expect(first).toBeGreaterThanOrEqual(1);
+    expect(saved.at(-1)).toBe(c.now());
+    c.advance(5_000);
+    await (await work()).text(); await f.settle();
+    expect(saved.at(-1)).toBe(c.now());  // the end of the work is always kept
+  });
+
+  it('a failing store does not break the gate', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c, save: () => { throw new Error('storage'); } });
+    const r = await gate.handle(new Request(`${BASE}/mcp`, { method: 'POST' }), 'work', f.start);
+    expect(await r.text()).toBe('server /mcp');
+  });
+});

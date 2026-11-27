@@ -123,6 +123,10 @@ namespace OpenSketch.Sw.Bridge
         public string Cloud = "Starting";
         public bool CloudConnected;
         public bool Paused;
+        /// <summary>Disconnected by the person (Connect turns it back on).</summary>
+        public bool Disconnected;
+        /// <summary>Disconnect was chosen while a command still ran: it takes effect when the command is done.</summary>
+        public bool DisconnectPending;
         public int SolidWorksProcesses;
         public List<Dictionary<string, object>> Instances = new List<Dictionary<string, object>>();
         public int CommandsRun;
@@ -296,8 +300,39 @@ namespace OpenSketch.Sw.Bridge
             cloud?.Dispose();
         }
 
-        /// <summary>Retry the cloud link now (network came back, the PC woke up).</summary>
+        /// <summary>Retry the cloud link now (network came back, the PC woke up). It polls with the session it has: a
+        /// service that sleeps answers that poll without starting, and only a service that restarted asks for a hello.</summary>
         public void Kick() => kick.Set();
+
+        /// <summary>Connect (true) or Disconnect (false) this computer from the service. Disconnect stops every request
+        /// (no polls, no heartbeats, no hello), so the service is never woken for this computer; a command already running
+        /// in SOLIDWORKS finishes and its result is delivered first. Kept across restarts.</summary>
+        public void SetConnected(bool connect)
+        {
+            if (Config.Disconnected == !connect) return;
+            Config.Disconnected = !connect;
+            if (Config.Paired || !connect) Config.Save(cfgPath);
+            log(connect ? "connected by the user" : WorkLeft() ? "disconnect asked: after the running command" : "disconnected by the user");
+            BroadcastState();
+            Changed?.Invoke();
+            kick.Set();
+        }
+
+        public bool Disconnected => Config.Disconnected;
+
+        /// <summary>A command still runs in SOLIDWORKS, or a result waits to be delivered.</summary>
+        bool WorkLeft()
+        {
+            lock (gate) if (inflight.Count > 0) return true;
+            try
+            {
+                return Directory.GetFiles(outboxDir, "*.json").Length > 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
 
         public void SetPaused(bool paused)
         {
@@ -329,7 +364,8 @@ namespace OpenSketch.Sw.Bridge
             var s = new CompanionStatus
             {
                 Paired = Config.Paired, DeviceName = Config.DeviceName, DeviceId = Config.DeviceId, Account = Config.Account, Gateway = Config.GatewayUrl,
-                Cloud = cloudState, CloudConnected = cloudConnected, Paused = Paused, CommandsRun = commandsRun, LastCommand = lastCommand, LastError = lastError
+                Cloud = cloudState, CloudConnected = cloudConnected, Paused = Paused, CommandsRun = commandsRun, LastCommand = lastCommand, LastError = lastError,
+                Disconnected = Config.Disconnected && !WorkLeft(), DisconnectPending = Config.Disconnected && WorkLeft()
             };
             try
             {
@@ -496,17 +532,34 @@ namespace OpenSketch.Sw.Bridge
                     kick.WaitOne(TimeSpan.FromSeconds(5));
                     continue;
                 }
+                if (Config.Disconnected && !WorkLeft())
+                {
+                    // nothing at all goes to the service until Connect (it wakes the loop with kick)
+                    SetCloud("Disconnected: choose Connect to use JOGIN CAD on this computer", false);
+                    kick.WaitOne(TimeSpan.FromMinutes(10));
+                    continue;
+                }
                 try
                 {
                     var c = MakeCloud();
-                    Hello(c, stop);
-                    backoff = 1.0;
-                    SetCloud("Connected to " + c.Gateway, true);
+                    // After a network error, a sleep or a wake the link polls again with the session it has, without a
+                    // hello: a sleeping service answers that poll without starting (cloudflare/mcp/src/gate.ts), and a
+                    // service that restarted answers 409, and only then this computer says hello.
+                    if (session == null)
+                    {
+                        Hello(c, stop);
+                        SetCloud("Connected to " + c.Gateway, true);
+                    }
                     FlushOutbox(c, stop);
-                    while (!stop.IsCancellationRequested && session != null)
+                    while (!stop.IsCancellationRequested && session != null && !(Config.Disconnected && !WorkLeft()))
                     {
                         if (statusDirty || DateTime.UtcNow - lastStatusPost > TimeSpan.FromSeconds(60)) PostStatus(c, stop);
                         var r = c.Get($"/v2/device/next?session={Uri.EscapeDataString(session)}&wait=25", 40, stop);
+                        if (r.Status == 204 || r.Status == 200)
+                        {
+                            backoff = 1.0;
+                            if (!cloudConnected) SetCloud("Connected to " + c.Gateway, true);
+                        }
                         if (r.Status == 204) continue;
                         if (r.Status == 200)
                         {
@@ -537,7 +590,7 @@ namespace OpenSketch.Sw.Bridge
                 }
                 catch (Exception ex) when (!stop.IsCancellationRequested)
                 {
-                    session = null;
+                    // the session is kept: the next try polls with it (no hello, so a sleeping service stays asleep)
                     lastError = ex.Message;
                     var wait = backoff * (0.5 + rnd.NextDouble());   // jitter, so many PCs do not retry in step
                     SetCloud($"Offline ({Short(ex)}); retrying in {(int)Math.Ceiling(wait)} s", false);

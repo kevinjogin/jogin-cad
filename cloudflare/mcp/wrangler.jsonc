@@ -11,20 +11,18 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // Cloudflare's `durable_object` scheduling policy (the `default` policy is deprecated; a policy cannot change after the
+  // application exists): CadHost (src/host.ts) starts the Container with the image below and its size from
+  // src/sizing.ts (1 vCPU, 3072 MiB, 6144 MB), billed only while it runs.
   "containers": [
     {
-      "class_name": "CadServer",
-      "image": "../../Dockerfile",
-      "image_build_context": "../..",
-      // 1 vCPU, 6 GiB, 12 GB disk. Billed only while the server runs (src/gate.ts stops it when idle); CPU is billed by
-      // use, memory and disk by the time it runs.
-      "instance_type": "standard-2",
-      // one instance: live sessions with the computers are in memory, and the server is its data's only writer
-      "max_instances": 1
+      "class_name": "CadHost",
+      "scheduling_policy": "durable_object",
+      "images": { "server": { "dockerfile": "../../Dockerfile", "build_context": "../.." } }
     }
   ],
-  "durable_objects": { "bindings": [{ "name": "CAD", "class_name": "CadServer" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CadServer"] }],
+  "durable_objects": { "bindings": [{ "name": "CAD", "class_name": "CadHost" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CadHost"] }],
   // the server's data folder (accounts, OAuth, paired computers, keys) and the files it keeps (exports for download):
   // opensketch/persist.py through src/persist.ts
   "r2_buckets": [{ "binding": "DATA", "bucket_name": "msp-data" }],

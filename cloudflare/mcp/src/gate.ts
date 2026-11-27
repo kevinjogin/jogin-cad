@@ -13,8 +13,11 @@
 //   reaches the new server, is told its session ended ("restarted", 409) and says hello again within about a second.
 //   The server's wake grace (OPENSKETCH_WAKE_GRACE) lets the first tool call wait for that.
 // - Server running: polls and heartbeats go through, but they do not count as activity. After `idleMs` without work
-//   (no work request in flight, none finished in that time) the next poll or heartbeat stops the server (SIGTERM: it
-//   copies its last changes to R2 first). Polls cut off by the stop are answered 204 here.
+//   (no work request in flight, none finished in that time) the next poll, heartbeat or idle check (an alarm) asks the
+//   server whether a CAD command is still running on a computer (`busy`); only when none is, it stops the server
+//   (SIGTERM: it copies its last changes to R2 first). Polls cut off by the stop are answered 204 here.
+// - The time of the last work is kept with `save` and read back with `load` (the Durable Object's storage), so an
+//   evicted and re-created Durable Object does not count the idle time again from zero.
 //
 // Kept free of the Workers runtime so the tests run on Node (test/gate.test.ts).
 
@@ -60,11 +63,16 @@ export interface Server {
   stop(): Promise<void>;
   /** Keeps a promise alive after the response (the Durable Object's waitUntil). */
   waitUntil(p: Promise<unknown>): void;
+  /** True while a CAD command still runs on a computer (the server's /healthz `busy`). Unknown counts as busy. */
+  busy?(): Promise<boolean>;
 }
 
 export interface GateOptions {
   idleMs: number;
   now?: () => number;
+  /** The last work's time kept across Durable Object evictions. */
+  load?: () => number | undefined;
+  save?: (t: number) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
 }
@@ -73,6 +81,8 @@ export class Gate {
   private lastWork: number;
   private working = 0;
   private stopping: Promise<void> | null = null;
+  private checking = false;
+  private savedAt = 0;
   private readonly held = new Set<() => void>();
   private readonly now: () => number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
@@ -82,7 +92,8 @@ export class Gate {
     this.now = opts.now ?? Date.now;
     this.setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
     this.clearTimer = opts.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
-    this.lastWork = this.now();
+    const kept = opts.load?.();
+    this.lastWork = typeof kept === 'number' && Number.isFinite(kept) ? kept : this.now();
   }
 
   get heldCount(): number { return this.held.size; }
@@ -93,9 +104,47 @@ export class Gate {
     return this.working === 0 && this.now() - this.lastWork >= this.opts.idleMs;
   }
 
+  /** The time of the last work (for tests and the alarm). */
+  get lastWorkAt(): number { return this.lastWork; }
+
+  private touch(): void {
+    this.lastWork = this.now();
+    // kept at most every 30 s (and always at the end of work, done())
+    if (this.opts.save && this.lastWork - this.savedAt >= 30_000) this.persist();
+  }
+
+  private persist(): void {
+    this.savedAt = this.lastWork;
+    try { this.opts.save?.(this.lastWork); } catch (e) { console.error('JOGIN CAD: could not keep the last work time', e); }
+  }
+
+  /**
+   * Stops the server when it is idle and no CAD command runs (called by polls, heartbeats and the alarm). Returns
+   * true when it began a stop. The busy check runs beside the request: polls keep going through meanwhile.
+   */
+  async idleCheck(): Promise<boolean> {
+    if (!this.server.running() || this.stopping || this.checking || !this.idle()) return false;
+    this.checking = true;
+    try {
+      let busy = true;
+      try { busy = this.server.busy ? await this.server.busy() : false; } catch { busy = true; }
+      if (busy) {
+        // a command still runs on a computer: count from now, so the next check comes a full idle time later
+        this.touch();
+        this.persist();
+        return false;
+      }
+      if (!this.idle() || this.stopping) return false;  // work arrived while asking
+      this.beginStop();
+      return true;
+    } finally {
+      this.checking = false;
+    }
+  }
+
   async handle(request: Request, kind: Kind, start: () => Promise<Response | null>): Promise<Response> {
     if (kind === 'work') return this.work(request, start);
-    if (this.server.running() && !this.stopping && this.idle()) this.beginStop();
+    if (this.server.running() && !this.stopping && this.idle() && !this.checking) this.server.waitUntil(this.idleCheck());
     if (!this.server.running() || this.stopping) return kind === 'poll' ? this.hold(request) : heartbeatTaken(this.now());
     try {
       const r = await this.server.forward(request);
@@ -127,7 +176,7 @@ export class Gate {
 
   private async work(request: Request, start: () => Promise<Response | null>): Promise<Response> {
     this.working++;
-    this.lastWork = this.now();
+    this.touch();
     let passed = false;
     try {
       if (this.stopping) await this.stopping;
@@ -152,6 +201,7 @@ export class Gate {
   private done(): void {
     this.working = Math.max(0, this.working - 1);
     this.lastWork = this.now();
+    this.persist();
   }
 
   /** Answers every held poll at once (the server has just started: the computers should reach it now). */

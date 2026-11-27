@@ -7,19 +7,26 @@
 //
 // One instance only ("main"): the server keeps live sessions with the computers in memory and is the only writer of
 // its data. On demand (src/gate.ts): the Durable Object answers the computers' long polls and heartbeats itself while
-// the server sleeps, starts it for real work, and stops it after CAD_IDLE_MINUTES (default 20) without work.
+// the server sleeps, starts it for real work, and stops it after CAD_IDLE_MINUTES (default 20) without work and with no
+// CAD command running.
+//
+// Two hosts for the Container, one per Cloudflare scheduling policy (the policy cannot change after the first deploy):
+// CadHost (src/host.ts, `durable_object`, wrangler.jsonc) and CadServer (src/legacy.ts, `default`, deprecated,
+// wrangler.default-policy.jsonc). Both use the same gate, settings and data store.
 
-import { Container, ContainerProxy, getContainer } from '@cloudflare/containers';
-import { handlePersist, PERSIST_HOST } from './persist';
+import { ContainerProxy } from '@cloudflare/containers';
 import { handleDownload } from './downloads';
-import { classify, Gate } from './gate';
 import { guardSetup } from './setup';
-import { forServer, idleMinutes, isPaused, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from './settings';
+import { forServer, isPaused, PAUSED_DETAIL, unavailable, WORKER_HEALTH } from './settings';
+import type { CadHost } from './host';
+import type { CadServer } from './legacy';
 
-export { ContainerProxy }; // outbound interception (the data store) needs it exported
+export { CadHost, PersistProxy } from './host';
+export { CadServer } from './legacy';
+export { ContainerProxy }; // the legacy class's outbound interception needs it exported
 
 export interface Env {
-  CAD: DurableObjectNamespace<CadServer>;
+  CAD: DurableObjectNamespace<CadHost | CadServer>;
   DATA: R2Bucket;
   OPENSKETCH_PUBLIC_URL?: string;
   OPENSKETCH_MCP_URL?: string;
@@ -37,69 +44,10 @@ export interface Env {
   SETUP_KEY?: string;
 }
 
-const PORT = 8080;
-// Restoring the data folder from R2 and starting Python with the CAD kernel takes longer than the class's default
-// 20 s port wait.
-const START_WAIT_MS = 180_000;
-
-export class CadServer extends Container<Env> {
-  defaultPort = PORT;
-  sleepAfter = '20m';
-  enableInternet = true; // Google sign-in, AI apps' client metadata documents, sign-in providers
-  pingEndpoint = 'localhost/healthz';
-  private readonly gate: Gate;
-
-  constructor(ctx: ConstructorParameters<typeof Container>[0], env: Env) {
-    super(ctx, env);
-    this.envVars = serverEnv(env as unknown as Record<string, unknown>);
-    const minutes = idleMinutes(env as unknown as Record<string, unknown>);
-    this.sleepAfter = `${minutes}m`;
-    this.gate = new Gate({
-      running: () => Boolean(this.ctx.container?.running),
-      forward: (request) => this.containerFetch(request, PORT),
-      stop: () => this.stop(),
-      waitUntil: (p) => this.ctx.waitUntil(p),
-    }, { idleMs: minutes * 60_000 });
-  }
-
-  override async fetch(request: Request): Promise<Response> {
-    const kind = classify(request.method, new URL(request.url).pathname);
-    return this.gate.handle(request, kind, async () => {
-      try {
-        await this.startAndWaitForPorts({ ports: PORT, cancellationOptions: { portReadyTimeoutMS: START_WAIT_MS } });
-        return null;
-      } catch (e) {
-        console.error('JOGIN CAD did not start', e);
-        return unavailable('the server did not start; its log is in the Worker logs');
-      }
-    });
-  }
-
-  /** The library's own idle timer: it stops nothing while the gate still counts work (a long MCP answer). */
-  override async onActivityExpired(): Promise<void> {
-    if (!this.gate.idle()) {
-      this.renewActivityTimeout();
-      return;
-    }
-    await super.onActivityExpired();
-  }
-
-  /** Stops a running server (SIGTERM: it copies its last changes to R2 first) and starts nothing. */
-  async pause(): Promise<boolean> {
-    if (!this.ctx.container?.running) return false;
-    await this.stop();
-    return true;
-  }
-
-  override onStop({ exitCode, reason }: { exitCode: number; reason: string }) {
-    // exit code 2: the supervisor refused to start without its data in R2 (opensketch/persist.py)
-    console.log('JOGIN CAD stopped', { exitCode, reason });
-  }
+/** The one instance: the server keeps live sessions in memory and is its data's only writer. */
+function main(env: Env): DurableObjectStub<CadHost | CadServer> {
+  return env.CAD.get(env.CAD.idFromName('main'));
 }
-
-CadServer.outboundByHost = {
-  [PERSIST_HOST]: (request: Request, env: Env) => handlePersist(request, env.DATA),
-};
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -112,7 +60,7 @@ export default {
     if (download) return download;
     if (isPaused(env)) {
       try {
-        if (await getContainer(env.CAD, 'main').pause()) console.log('JOGIN CAD paused: the server was stopped');
+        if (await main(env).pause()) console.log('JOGIN CAD paused: the server was stopped');
       } catch (e) {
         console.error('msp could not stop the container', e);
       }
@@ -121,7 +69,7 @@ export default {
     const setup = await guardSetup(request, env.SETUP_KEY);
     if (setup.refuse) return setup.refuse;
     try {
-      const r = await getContainer(env.CAD, 'main').fetch(forServer(request));
+      const r = await main(env).fetch(forServer(request));
       if (!setup.setCookie) return r;
       const out = new Response(r.body, r);
       out.headers.append('set-cookie', setup.setCookie);

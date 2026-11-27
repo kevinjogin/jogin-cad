@@ -7,7 +7,7 @@ sessions with the computers. Address: https://msp.kevinjogincom.workers.dev.
 ```
 AI apps    /mcp  ─┐                                    ┌─ gate (src/gate.ts): computers' polls and heartbeats are
 Pages      /...  ─┼─> Worker msp ─> Durable Object ────┤  answered here while the server sleeps
-Computers  /v2/  ─┘   │             CadServer          └─> Container (port 8080): the Python server
+Computers  /v2/  ─┘   │             CadHost            └─> Container (port 8080): the Python server
                       │                                          │
                       └─ /downloads/ from R2 (src/downloads.ts)  └─ http://persist.jogin.internal ─> R2 msp-data (data/<file>)
 ```
@@ -23,7 +23,18 @@ server answers when it has no command; 200 for a heartbeat), so a computer stays
   then answered at once, the computers reach the new server, are told their session ended and say hello again within
   about a second. The server waits up to 30 s for them on the first tool call after a start (`OPENSKETCH_WAKE_GRACE`).
 - While the server runs, polls go through but do not count as activity. After `CAD_IDLE_MINUTES` (default 20) without
-  work the next poll stops it with SIGTERM, so it copies its last changes to R2 first.
+  work the next poll, or the Durable Object's alarm (every minute while the server runs), stops it with SIGTERM, so it
+  copies its last changes to R2 first; destroyed if still there after 30 s. Before stopping, the gate asks the
+  server's `/healthz`: while `busy` (a CAD command still running on a computer) it does not stop.
+- Cloudflare's own inactivity timeout (idle time + 10 minutes) is the safety net.
+
+## Host and size
+
+`CadHost` (`src/host.ts`, `src/lifecycle.ts`) runs on Cloudflare's `durable_object` scheduling policy and starts the
+Container itself with the size in `src/sizing.ts`: 1 vCPU, 3072 MiB, 6144 MB, two CAD workers
+(docs/CLOUDFLARE-SIZING.md). The policy cannot change after the first deploy; `CadServer` (`src/legacy.ts`,
+`wrangler.default-policy.jsonc`) is the tested fallback on the deprecated `default` policy
+(docs/CLOUDFLARE-SCHEDULING.md).
 - A cold start (restore from R2, start Python with the CAD kernel) takes a few seconds to about a minute; MCP answers
   are event streams, so an AI app waits without a time-out.
 
@@ -41,9 +52,7 @@ Bodies stream; R2 checks each upload against its SHA-256. The server writes only
 
 ## First start
 
-Either a fresh JOGIN CAD, set up by its owner, or a copy of an earlier server's data (next section).
-
-A fresh store: set a one-time key, open the setup address with it, create the owner account, then delete the key.
+A fresh store, set up by its owner (the only approved start, see "Accounts" below): set a one-time key, open the setup address with it, create the owner account, then delete the key.
 
 ```bash
 npx wrangler secret put SETUP_KEY            # a long random value, 16 characters or more
@@ -54,24 +63,13 @@ npx wrangler secret delete SETUP_KEY
 While `SETUP_KEY` is set, `/setup` answers only the browser that opened it with the key (`src/setup.ts`) and the server
 may start with an empty store. Once the owner exists the server never shows `/setup` again.
 
-## Copying an earlier server's data
+## Accounts: a fresh store only
 
-`scripts/move-from-fly.mjs` copies a server's data folder from a Fly.io Machine into the bucket: accounts and their
-passwords (as hashes), OAuth registrations and grants, add-in keys, paired computers and their history, and the keys
-these depend on. It only reads Fly. Run it on your own computer with flyctl and wrangler signed in (Node 22.19 or
-later); it prints names, sizes and checksums only. The folder it writes holds every key: keep it private and delete it
-when done.
-
-```bash
-node scripts/move-from-fly.mjs prepare <new folder> --app <the Fly app>
-node scripts/move-from-fly.mjs apply <folder>            # to the bucket msp-data
-```
-
-Then set the same values of any of these the earlier server had as Worker secrets, or its keys change:
-`OPENSKETCH_PASSWORD` or `OPENSKETCH_MCP_TOKEN` (seed of private addresses and link signatures), `OPENSKETCH_KEY_SECRET`
-(key of a stored Google client secret), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. AI apps connect again at the new
-address once (their sign-in is per address); a private address `/mcp/<key>` keeps working with the same key; computers
-pair again or change their address in the Companion's pairing window.
+JOGIN CAD has its own accounts and its own sign-in (password, optional Google). The only approved way to start is a
+fresh store set up by the owner (`SETUP_KEY`, "First start" above). There is no tool here that copies another
+server's data folder: an earlier copy tool was removed on 27 Nov 2026 so that no other product's accounts, OAuth
+registrations or keys can be brought in wholesale. A future, opt-in move of a person's own CAD data is only a proposal
+(`docs/ACCOUNT-MIGRATION-PROPOSAL.md`) and needs the owner's approval before any code is written.
 
 ## Publish the installer
 
@@ -112,10 +110,12 @@ local R2 gives 503, as in production: seed it file by file (`npx wrangler r2 obj
 
 ## Tests
 
-`npm run check`: typecheck and vitest. `test/gate.test.ts` (on-demand gate), `test/setup.test.ts`,
+`npm run check`: typecheck and vitest. `test/gate.test.ts` (on-demand gate, the busy check that keeps a running CAD
+command alive, the last work time kept in the Durable Object), `test/lifecycle.test.ts` (start, readiness, SIGTERM and
+destroy, taking over a running server on the `durable_object` policy), `test/sizing.test.ts` (the instance size against
+Cloudflare's limits and the measured workload, both Wrangler configurations), `test/setup.test.ts`,
 `test/downloads.test.ts`, `test/settings.test.ts`; `test/contract.test.ts` runs the server's own client
-(`opensketch/persist.py`) against `src/persist.ts`; `test/move-from-fly.test.ts` runs the copy against a stand-in
-flyctl and wrangler's local R2.
+(`opensketch/persist.py`) against `src/persist.ts`.
 
 ## Limits
 

@@ -19,6 +19,8 @@ namespace OpenSketch.Sw.Bridge
         public Dictionary<string, object> GatewayJwk;
         public string PairedAt;
         public bool Revoked;
+        /// <summary>The person chose Disconnect: no requests to the service until they choose Connect.</summary>
+        public bool Disconnected;
 
         public bool Paired => !string.IsNullOrEmpty(DeviceId) && GatewayJwk != null && !Revoked;
 
@@ -41,7 +43,7 @@ namespace OpenSketch.Sw.Bridge
                 {
                     GatewayUrl = J.Str(o, "gateway_url"), DeviceId = J.Str(o, "device_id"), DeviceName = J.Str(o, "device_name"),
                     Account = J.Str(o, "account"), GatewayJwk = J.Obj(o, "gateway_jwk"), PairedAt = J.Str(o, "paired_at"),
-                    Revoked = J.Bool(o, "revoked")
+                    Revoked = J.Bool(o, "revoked"), Disconnected = J.Bool(o, "disconnected")
                 };
             }
             catch (Exception)
@@ -55,7 +57,8 @@ namespace OpenSketch.Sw.Bridge
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, Json.Write(J.O("gateway_url", GatewayUrl, "device_id", DeviceId, "device_name", DeviceName, "account", Account,
-                                                  "gateway_jwk", GatewayJwk, "paired_at", PairedAt, "revoked", Revoked)));
+                                                  "gateway_jwk", GatewayJwk, "paired_at", PairedAt, "revoked", Revoked,
+                                                  "disconnected", Disconnected)));
             if (File.Exists(path)) File.Delete(path);
             File.Move(tmp, path);
         }

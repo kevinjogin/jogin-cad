@@ -24,6 +24,7 @@ namespace Kevos.Companion
         readonly ToolStripMenuItem header = new ToolStripMenuItem { Enabled = false };
         readonly ToolStripMenuItem pairItem = new ToolStripMenuItem("Pair this computer...");
         readonly ToolStripMenuItem pauseItem = new ToolStripMenuItem("Pause JOGIN CAD");
+        readonly ToolStripMenuItem connectItem = new ToolStripMenuItem("Disconnect");
         readonly ToolStripMenuItem startupItem = new ToolStripMenuItem("Start with Windows");
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };
         readonly SynchronizationContext ui;
@@ -161,6 +162,8 @@ namespace Kevos.Companion
             var statusItem = new ToolStripMenuItem("Status...", null, (s, e) => ShowStatus()) { Font = new Font(SystemFonts.MenuFont, FontStyle.Bold) };
             pairItem.Click += (s, e) => ShowPairing();
             pauseItem.Click += (s, e) => engine.SetPaused(!engine.Paused);
+            // Disconnect: no requests to JOGIN CAD at all until Connect (a running command finishes first)
+            connectItem.Click += (s, e) => engine.SetConnected(engine.Disconnected);
             startupItem.Click += (s, e) =>
             {
                 Startup.Set(!Startup.Enabled);
@@ -178,7 +181,7 @@ namespace Kevos.Companion
                 if (MessageBox.Show("Stop the JOGIN CAD Companion? Your AI assistant cannot reach SOLIDWORKS on this computer until it starts again (next sign-in, or from the Start menu).",
                                     BrandArt.Companion, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) Quit();
             });
-            menu.Items.AddRange(new ToolStripItem[] { header, new ToolStripSeparator(), statusItem, pairItem, pauseItem, new ToolStripSeparator(), startupItem, update, logs, diag, new ToolStripSeparator(), exit });
+            menu.Items.AddRange(new ToolStripItem[] { header, new ToolStripSeparator(), statusItem, pairItem, pauseItem, connectItem, new ToolStripSeparator(), startupItem, update, logs, diag, new ToolStripSeparator(), exit });
             icon.ContextMenuStrip = menu;
         }
 
@@ -231,6 +234,8 @@ namespace Kevos.Companion
             pairItem.Text = st.Paired ? "Pair again..." : "Pair this computer...";
             pauseItem.Text = st.Paused ? "Resume JOGIN CAD" : "Pause JOGIN CAD";
             pauseItem.Enabled = st.Paired;
+            connectItem.Text = st.DisconnectPending ? "Disconnecting after the running command..." : st.Disconnected ? "Connect" : "Disconnect";
+            connectItem.Enabled = st.Paired;
             startupItem.Checked = Startup.Enabled;
             FallbackAttach(st);
             status?.Refresh2();

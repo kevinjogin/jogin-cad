@@ -246,7 +246,23 @@ async def healthz():
     """Asked every few seconds by the supervisor (python -m opensketch --supervise), which restarts the server when
     this stops answering. It needs the event loop and one free worker thread, like every other request."""
     await run_in_threadpool(lambda: None)
-    return {"ok": True, "version": VERSION}
+    return {"ok": True, "version": VERSION, "busy": busy_count()}
+
+
+def busy_count() -> int:
+    """CAD commands sent to a computer that have not come back yet (paired computers and the add-in's direct link).
+    The Cloudflare Worker asks before it stops an idle server, so a long SOLIDWORKS command is never cut off."""
+    from . import devicebridge, swbridge
+    n = 0
+    try:
+        n += sum(1 for p in list(devicebridge._pending.values()) if not p.fut.done())
+    except Exception:
+        n += 1  # unknown: count as busy
+    try:
+        n += sum(1 for s in list(swbridge._sessions.values()) for f in list(s.pending.values()) if not f.done())
+    except Exception:
+        n += 1
+    return n
 
 
 
