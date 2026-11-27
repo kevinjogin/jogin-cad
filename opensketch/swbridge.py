@@ -201,7 +201,7 @@ def _session(user: dict | None, sid: str) -> Session:
         ended = _ended.get(person_id(user))
         if ended and time.time() - ended[1] < 300:  # a poll that raced the close: say why, not "restarted"
             raise Gone(ended[0], "closed")
-        raise Gone("The JOGIN CAD server restarted; connecting again.", "restarted")
+        raise Gone("The KEVOS CAD server restarted; connecting again.", "restarted")
     if s.id != sid:
         raise Gone("Another SOLIDWORKS connected with this key, so this one stopped.", "replaced")
     if s.closed:
@@ -305,9 +305,9 @@ def status(user: dict | None, device: str | None = None) -> dict:
                "solidworks": sel.get("solidworks") or [], "devices": d["devices"]}
         if not sel.get("solidworks"):
             out["note"] = (f"SOLIDWORKS is not running on {sel['name']} (or the add-in is not loaded). Open "
-                           "SOLIDWORKS there; JOGIN CAD connects by itself.")
+                           "SOLIDWORKS there; KEVOS CAD connects by itself.")
         if sel.get("paused"):
-            out["note"] = f"JOGIN CAD is paused on {sel['name']} by the person at that computer."
+            out["note"] = f"KEVOS CAD is paused on {sel['name']} by the person at that computer."
         return out
     if d.get("code") == "DEVICE_AMBIGUOUS":
         return {"connected": True, "via": "companion", "ambiguous": True, "note": d["error"], "devices": d["devices"],
@@ -369,8 +369,8 @@ def addin_too_old(user: dict | None, needed: str, what: str, device: str | None 
         have = (inst or {}).get("addin_version")
         if inst is None or version_tuple(have) >= version_tuple(needed):
             return None
-        return (f"{what} needs the JOGIN CAD add-in {needed} or newer; SOLIDWORKS on {target['name']} runs {have}. "
-                "Install the latest JOGIN CAD for SOLIDWORKS on that computer (it updates the add-in), then reopen "
+        return (f"{what} needs the KEVOS CAD add-in {needed} or newer; SOLIDWORKS on {target['name']} runs {have}. "
+                "Install the latest KEVOS CAD for SOLIDWORKS on that computer (it updates the add-in), then reopen "
                 "SOLIDWORKS.")
     s = _sessions.get(person_id(user))
     if s is None or not s.alive():
@@ -379,7 +379,7 @@ def addin_too_old(user: dict | None, needed: str, what: str, device: str | None 
     if version_tuple(have) >= version_tuple(needed):
         return None
     where = s.info.get("path")
-    return (f"{what} needs the JOGIN CAD add-in {needed} or newer; SOLIDWORKS is running {have or 'an unknown version'}"
+    return (f"{what} needs the KEVOS CAD add-in {needed} or newer; SOLIDWORKS is running {have or 'an unknown version'}"
             + (f" from {where}" if where else "") + ". To update: close SOLIDWORKS (check Task Manager for SLDWORKS.exe), "
             f"download the add-in package from {addin_download()}, unzip it over the old add-in folder (replace "
             "all files), run the setup program in that folder and click Install for me, then reopen SOLIDWORKS and "
@@ -388,7 +388,7 @@ def addin_too_old(user: dict | None, needed: str, what: str, device: str | None 
 
 NOT_CONNECTED = ("SOLIDWORKS is not connected. On the computer: check that the Companion is running and that "
                  "SOLIDWORKS is open with the add-in loaded (its tab and task pane). Without the Companion, "
-                 "open JOGIN CAD > Status in SOLIDWORKS and connect. The setup steps are on the JOGIN CAD dashboard.")
+                 "open KEVOS CAD > Status in SOLIDWORKS and connect. The setup steps are on the KEVOS CAD dashboard.")
 
 
 def target_key(user: dict | None, device: str | None = None) -> str:

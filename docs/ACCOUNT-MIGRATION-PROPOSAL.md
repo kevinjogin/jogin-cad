@@ -1,16 +1,16 @@
-# Proposal: moving a person's own CAD data into JOGIN CAD (not approved, not built)
+# Proposal: moving a person's own CAD data into KEVOS CAD (not approved, not built)
 
 Status: proposal only. Nothing here is implemented. It needs the owner's written approval before any code is
 written.
 
 ## Today
 
-- JOGIN CAD starts with a fresh store. The owner sets it up with `SETUP_KEY`.
-- JOGIN CAD has its own accounts: a password, or optionally Google. It has its own OAuth server; the issuer is its own
+- KEVOS CAD starts with a fresh store. The owner sets it up with `SETUP_KEY`.
+- KEVOS CAD has its own accounts: a password, or optionally Google. It has its own OAuth server; the issuer is its own
   address.
 - No other product's accounts, password hashes, OAuth registrations or grants, keys, paired computers or history are
   copied. The tool that copied a whole data folder from a Fly server was removed on 27 Nov 2026.
-- People make a JOGIN CAD account and pair their computer again. AI apps connect once to the new address.
+- People make a KEVOS CAD account and pair their computer again. AI apps connect once to the new address.
 
 ## The possible future step
 
@@ -24,8 +24,8 @@ A person may want to keep their own CAD history from an earlier server. If ever 
    - add-in keys, device keys or server keys;
    - company, ERP or billing data;
    - other people's data.
-3. **Export, then import.** The earlier server gives the person a signed export file of their own data. JOGIN CAD
-   imports it into the person's existing JOGIN CAD account and checks:
+3. **Export, then import.** The earlier server gives the person a signed export file of their own data. KEVOS CAD
+   imports it into the person's existing KEVOS CAD account and checks:
    - the signature;
    - that the email is the same and confirmed on both sides;
    - the size limits.
@@ -34,7 +34,7 @@ A person may want to keep their own CAD history from an earlier server. If ever 
 
 ## Not part of this proposal
 
-- any access to another product's production systems from JOGIN CAD;
+- any access to another product's production systems from KEVOS CAD;
 - any bulk copy of accounts;
 - any change to another product's code or infrastructure. An export function on the earlier server would be that
   product's own decision and work.

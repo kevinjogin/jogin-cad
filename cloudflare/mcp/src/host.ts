@@ -1,4 +1,4 @@
-// CadHost: JOGIN CAD's server on Cloudflare's Durable Object Container API (the `durable_object` scheduling policy).
+// CadHost: KEVOS CAD's server on Cloudflare's Durable Object Container API (the `durable_object` scheduling policy).
 //
 // The Durable Object starts the Container itself (`ctx.container.start` with the image and the instance size of
 // src/sizing.ts), waits until the server answers, routes requests to it, stops it with SIGTERM when idle, and hands the
@@ -28,7 +28,7 @@ export const STOP_GRACE_MS = 30_000;
 export const ALARM_EVERY_MS = 60_000;
 const LAST_WORK = 'lastWork';
 
-/** The data store the server reaches at http://persist.jogin.internal (src/persist.ts), handed in as an outbound. */
+/** The data store the server reaches at http://persist.kevos.internal (src/persist.ts), handed in as an outbound. */
 export class PersistProxy extends WorkerEntrypoint<Env> {
   override fetch(request: Request): Promise<Response> {
     return handlePersist(request, this.env.DATA);
@@ -83,7 +83,7 @@ export class CadHost extends DurableObject<Env> {
         if (this.box.exit) this.ctx.waitUntil(this.box.exit);
         return null;
       } catch (e) {
-        console.error('JOGIN CAD did not start', e);
+        console.error('KEVOS CAD did not start', e);
         return unavailable('the server did not start; its log is in the Worker logs');
       }
     });
@@ -94,7 +94,7 @@ export class CadHost extends DurableObject<Env> {
     try {
       await this.gate.idleCheck();
     } catch (e) {
-      console.error('JOGIN CAD idle check', e);
+      console.error('KEVOS CAD idle check', e);
     }
     if (this.box.running) await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
   }

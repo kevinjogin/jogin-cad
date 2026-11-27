@@ -261,7 +261,7 @@ namespace OpenSketch.Sw.Tests
             Directory.CreateDirectory(dir);
             var cfg = Path.Combine(dir, "device.json");
             new DeviceConfig { GatewayUrl = "https://bizomat.ai/cad", DeviceId = DeviceId, DeviceName = "TESTPC", GatewayJwk = gw.Jwk_ }.Save(cfg);
-            var opts = new CompanionOptions { DataDir = dir, GatewayUrl = "https://msp.kevinjogincom.workers.dev", HttpHandler = () => gw, VerifyPeer = _ => null };
+            var opts = new CompanionOptions { DataDir = dir, GatewayUrl = "https://kevos.com", HttpHandler = () => gw, VerifyPeer = _ => null };
             using (var e = new CompanionEngine(opts, device, new TestListener(pipe) { Pid = 4242 }, Log))
             {
                 Assert.Equal("https://bizomat.ai/cad", e.Config.GatewayUrl);

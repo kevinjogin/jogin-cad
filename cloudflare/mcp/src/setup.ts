@@ -1,11 +1,11 @@
-// A fresh JOGIN CAD (an empty data store) is set up by its owner only. The server lets the first person who submits
+// A fresh KEVOS CAD (an empty data store) is set up by its owner only. The server lets the first person who submits
 // /setup own it, and the Worker's address is public, so while SETUP_KEY (a Worker secret) is set:
 // - the server may start with an empty store (OPENSKETCH_PERSIST_EMPTY_OK, settings.ts serverEnv);
 // - /setup answers only a browser that opened /setup?key=<SETUP_KEY> once (it gets a short-lived cookie for the form).
 // Once the owner account exists the server never shows /setup again; delete the secret then
 // (`wrangler secret delete SETUP_KEY`): without it an empty store keeps the server closed (503), as before.
 
-const COOKIE = 'jogin_setup';
+const COOKIE = 'kevos_setup';
 const MAX_AGE = 1800; // s: time to fill in the form
 
 async function digest(s: string): Promise<string> {
@@ -49,7 +49,7 @@ export async function guardSetup(request: Request, key: unknown): Promise<{ refu
 }
 
 function refused(): Response {
-  return new Response('JOGIN CAD is being set up by its owner. Open the setup address you were given.', {
+  return new Response('KEVOS CAD is being set up by its owner. Open the setup address you were given.', {
     status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
   });
 }

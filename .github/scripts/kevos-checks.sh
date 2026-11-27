@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Checks the live JOGIN CAD after a deploy (.github/workflows/msp-deploy.yml), from outside, as an AI app and a computer
+# Checks the live KEVOS CAD after a deploy (.github/workflows/kevos-deploy.yml), from outside, as an AI app and a computer
 # would reach it: the Worker answers by itself, the server starts and reports the deployed commit, MCP refuses a request
 # without a token with a Bearer challenge, the OAuth metadata names the MCP resource, and a computer's long poll is taken
 # without a session (401: the Worker passes it on while the server runs, or holds it as 204 while it sleeps).
 #
-#   bash .github/scripts/msp-checks.sh <public URL> <expected version>
+#   bash .github/scripts/kevos-checks.sh <public URL> <expected version>
 set -uo pipefail
 base="${1:?public url}"
 want="${2:?version}"
@@ -12,8 +12,8 @@ fails=0
 check() { local what="$1"; shift; if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; fails=$((fails + 1)); fi; }
 
 worker="$(curl -fsS --max-time 15 "$base/__worker/health" 2>/dev/null || true)"
-worker_ok() { [ "$(jq -r '.worker // empty' <<<"$worker" 2>/dev/null)" = msp ] && [ "$(jq -r '.version // empty' <<<"$worker")" = "$want" ]; }
-check "the Worker msp answers with version $want (got: ${worker:-nothing})" worker_ok
+worker_ok() { [ "$(jq -r '.worker // empty' <<<"$worker" 2>/dev/null)" = kevos-cad ] && [ "$(jq -r '.version // empty' <<<"$worker")" = "$want" ]; }
+check "the Worker kevos-cad answers with version $want (got: ${worker:-nothing})" worker_ok
 
 version=""
 for _ in $(seq 1 60); do  # a cold start restores the data from R2 and starts Python: up to a few minutes

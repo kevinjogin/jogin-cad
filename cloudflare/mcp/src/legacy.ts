@@ -45,7 +45,7 @@ export class CadServer extends Container<Env> {
         await this.startAndWaitForPorts({ ports: PORT, cancellationOptions: { portReadyTimeoutMS: START_WAIT_MS } });
         return null;
       } catch (e) {
-        console.error('JOGIN CAD did not start', e);
+        console.error('KEVOS CAD did not start', e);
         return unavailable('the server did not start; its log is in the Worker logs');
       }
     });
@@ -65,7 +65,7 @@ export class CadServer extends Container<Env> {
 
   override onStop({ exitCode, reason }: { exitCode: number; reason: string }) {
     // exit code 2: the supervisor refused to start without its data in R2 (opensketch/persist.py)
-    console.log('JOGIN CAD stopped', { exitCode, reason });
+    console.log('KEVOS CAD stopped', { exitCode, reason });
   }
 }
 

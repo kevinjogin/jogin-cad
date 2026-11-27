@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classify, Gate, MAX_HELD, type Server } from '../src/gate';
 
-const BASE = 'https://msp.example.workers.dev';
+const BASE = 'https://kevos-cad.example.workers.dev';
 
 /** A stand-in for the Container: running or not, and what it answers. */
 function fakeServer(running = false) {

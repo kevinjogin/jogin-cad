@@ -1,13 +1,13 @@
-"""JOGIN CAD: the names, links and shared page parts (head, header, footer, logo) every page uses. The look itself is in
-static/ui/jogin-tokens.css (the design tokens) and static/ui/cados.css (this app's components, mapped to those tokens).
+"""KEVOS CAD: the names, links and shared page parts (head, header, footer, logo) every page uses. The look itself is in
+static/ui/kevos-tokens.css (the design tokens) and static/ui/cados.css (this app's components, mapped to those tokens).
 
-The product was JOGIN CAD until November 2026, then JOGIN CAD, and is JOGIN CAD since 27 Nov 2026
-(owner). Internal names stay as they were for compatibility (the Python package, OPENSKETCH_* settings, cookies, the
+The product is KEVOS CAD since 27 Nov 2026 (owner; its earlier names are in CLAUDE.md). The look is kevos.com's: its
+paper, ink and accent, one font (Inter Tight), the KEVOS logo's orange K and wordmark. Internal names stay as they were for compatibility (the Python package, OPENSKETCH_* settings, cookies, the
 add-in's COM ids, ProgIDs and file names, the MCP tool names, the bridge protocol's KEVOS-* headers, cados.css): only what
 people read changed.
 
-JOGIN CAD is an independent product: its legal page, support and downloads are its own (this server's /privacy, /docs
-and /download/solidworks, JOGIN_SUPPORT_URL, JOGIN_DOWNLOADS_URL).
+KEVOS CAD is an independent product: its legal page, support and downloads are its own (this server's /privacy, /docs
+and /download/solidworks, KEVOS_SUPPORT_URL, KEVOS_DOWNLOADS_URL).
 """
 
 from __future__ import annotations
@@ -16,12 +16,12 @@ import os
 import time
 from html import escape
 
-PLATFORM = "JOGIN"
-PRODUCT = "JOGIN CAD"
-FULL = "JOGIN CAD"
+PLATFORM = "KEVOS"
+PRODUCT = "KEVOS CAD"
+FULL = "KEVOS CAD"
 TAGLINE = "AI-powered CAD automation"
 HEADLINE = "Turn engineering intent into CAD."
-DESCRIPTION = ("JOGIN CAD is an independent AI-powered CAD automation and SOLIDWORKS MCP service. Create, change and "
+DESCRIPTION = ("KEVOS CAD is an independent AI-powered CAD automation and SOLIDWORKS MCP service. Create, change and "
                "check native parts, assemblies and drawings in plain language.")
 
 
@@ -30,9 +30,9 @@ def copyright_line() -> str:
     return f"\u00a9 {time.gmtime().tm_year} {FULL}. All rights reserved."
 # The code is in private GitHub repositories (the owner's decision, 7 Nov 2026): nothing public links there. The
 # installer and its checksum are published under the service's own address (/downloads/, served from R2 by the Worker
-# msp: cloudflare/mcp/src/downloads.ts).
-INSTALLER_NAME = "JOGIN-CAD-x64.msi"
-SERVICE_URL = "https://msp.kevinjogincom.workers.dev"  # JOGIN CAD's own service (the Worker msp)
+# kevos-cad: cloudflare/mcp/src/downloads.ts).
+INSTALLER_NAME = "KEVOS-CAD-x64.msi"
+SERVICE_URL = "https://kevos.com"  # KEVOS CAD's own service (the Worker kevos-cad)
 
 
 def _url(name: str, default: str) -> str:
@@ -42,14 +42,14 @@ def _url(name: str, default: str) -> str:
 
 
 def support_url() -> str:
-    """Where people ask for help: JOGIN_SUPPORT_URL, else this service's troubleshooting guide."""
-    return _url("JOGIN_SUPPORT_URL", "/docs#troubleshooting")
+    """Where people ask for help: KEVOS_SUPPORT_URL, else this service's troubleshooting guide."""
+    return _url("KEVOS_SUPPORT_URL", "/docs#troubleshooting")
 
 
 def downloads_url() -> str:
-    """Where the published installer and its checksum are: JOGIN_DOWNLOADS_URL, else the JOGIN CAD service's own
-    /downloads (served by the Worker msp from R2)."""
-    return _url("JOGIN_DOWNLOADS_URL", SERVICE_URL + "/downloads")
+    """Where the published installer and its checksum are: KEVOS_DOWNLOADS_URL, else the KEVOS CAD service's own
+    /downloads (served by the Worker kevos-cad from R2)."""
+    return _url("KEVOS_DOWNLOADS_URL", SERVICE_URL + "/downloads")
 
 
 def installer_url() -> str:
@@ -58,31 +58,53 @@ def installer_url() -> str:
 
 
 def checksum_url() -> str:
-    """The installer's published SHA-256 (<downloads>/JOGIN-CAD-x64.msi.sha256). Pages link
+    """The installer's published SHA-256 (<downloads>/KEVOS-CAD-x64.msi.sha256). Pages link
     /download/solidworks.sha256, which answers for the installer this server gives and else comes here."""
     return f"{downloads_url()}/{INSTALLER_NAME}.sha256"
 
 
-MARK_INK = "#0a1f33"   # the tile (the design tokens' navy)
-MARK_ACCENT = "#14b8a6"  # the cut in the J (the tokens' accent)
+MARK_TILE = "#f6f5f1"    # the tile (kevos.com's favicon)
+MARK_ORANGE = "#d24400"  # the KEVOS logo's orange
+# The KEVOS K (kevos.com's favicon outline), straight lines only, in the tile's 32 x 32 units. The add-in and the
+# Companion draw the same polygons (solidworks/src/Core/BrandArt.cs KPath).
+K_PATH = ("M4.61 20.66L9.31 25.33L27.40 6.67L23.04 6.67L7.95 22.54L7.93 6.67L4.61 6.67Z"
+          "M19.53 19.90L23.07 23.55L27.40 23.55L21.62 17.76Z")
+# The KEVOS wordmark (kevos.com's official file, with its registered mark), in its own 2069 x 284 units.
+WORDMARK_PATH = (
+    "M222 199 L222 201 L276 254 L340 254 L254 169 L252 169Z M486 109 L486 155 L725 155 L724 108Z M390 57 L390 197 "
+    "L447 253 L749 253 L749 207 L444 206 L443 57Z M11 209 L76 272 L85 272 L343 14 L275 14 L66 223 L65 15 L11 15Z "
+    "M1600 13 L1600 99 L1642 140 L1659 154 L1885 155 L1884 205 L1666 205 L1652 209 L1638 216 L1623 227 L1600 252 "
+    "L1938 252 L1937 161 L1882 107 L1875 105 L1653 105 L1652 61 L1654 59 L1870 59 L1892 53 L1908 45 L1924 34 L1944 13Z "
+    "M1193 57 L1193 197 L1243 246 L1251 252 L1537 252 L1537 67 L1485 15 L1477 12 L1228 12 L1230 16 L1249 35 L1260 43 "
+    "L1280 53 L1301 59 L1484 60 L1485 205 L1483 207 L1247 207 L1245 57Z M1175 13 L1124 13 L1111 16 L1094 38 L982 200 "
+    "L997 201 L1020 197 L1032 193 L1054 180 L1072 161Z M795 12 L941 272 L1000 273 L854 13 L848 12Z M425 12 L425 14 "
+    "L439 29 L457 43 L469 50 L497 59 L749 59 L748 12Z M2000 10 L1980 18 L1968 30 L1962 40 L1959 50 L1959 71 L1966 89 "
+    "L1981 104 L2000 112 L2017 112 L2035 105 L2049 92 L2057 75 L2058 53 L2052 34 L2038 19 L2027 13 L2017 10Z M2008 19 "
+    "L2020 21 L2032 27 L2042 38 L2048 54 L2048 68 L2042 84 L2030 96 L2015 102 L1998 101 L1986 95 L1974 82 L1969 68 "
+    "L1970 49 L1978 34 L1990 24Z M1989 35 L1988 87 L2000 87 L2000 70 L2002 68 L2008 68 L2021 88 L2033 88 L2021 67 "
+    "L2029 60 L2031 55 L2031 47 L2029 42 L2025 38 L2016 35Z M2000 45 L2013 44 L2018 48 L2019 53 L2014 59 L2001 60Z")
 
 
-def mark_svg(cls: str = "jc-mark", size: int = 32) -> str:
-    """The JOGIN CAD mark drawn inline (no font needed): a J on a dark tile, with an accent bar for the drawing line."""
+def mark_svg(cls: str = "kv-mark", size: int = 32) -> str:
+    """The KEVOS K on its light tile, drawn inline (the favicon and app icons are the same drawing)."""
     return (f'<svg class="{cls}" width="{size}" height="{size}" viewBox="0 0 32 32" aria-hidden="true" focusable="false">'
-            f'<rect width="32" height="32" rx="7" fill="{MARK_INK}"/>'
-            f'<path d="M19.5 8v10.2a5 5 0 0 1-10 0" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>'
-            f'<path d="M15.5 8h8" stroke="{MARK_ACCENT}" stroke-width="3.4" stroke-linecap="round"/></svg>')
+            f'<rect width="32" height="32" rx="7" fill="{MARK_TILE}"/><path d="{K_PATH}" fill="{MARK_ORANGE}"/></svg>')
+
+
+def wordmark_svg(cls: str = "kv-wordmark") -> str:
+    """The KEVOS wordmark in the logo's orange."""
+    return (f'<svg class="{cls}" viewBox="0 0 2069 284" aria-hidden="true" focusable="false">'
+            f'<path fill="{MARK_ORANGE}" fill-rule="evenodd" d="{WORDMARK_PATH}"/></svg>')
 
 
 def wordmark(href: str = "/") -> str:
-    """The JOGIN CAD mark and name. One link: the product home."""
-    return (f'<a class="wordmark" href="{href}" aria-label="{FULL}, home">{mark_svg()}'
-            f'<span class="jc-name" aria-hidden="true">JOGIN<span class="jc-cad"> CAD</span></span></a>')
+    """The KEVOS wordmark and CAD. One link: the product home."""
+    return (f'<a class="wordmark" href="{href}" aria-label="{FULL}, home">{wordmark_svg()}'
+            f'<span class="kv-cad" aria-hidden="true">CAD</span></a>')
 
 
 def head(title: str, description: str = DESCRIPTION, *, path: str = "/", index: bool = False, extra: str = "", base: str = "") -> str:
-    """<head> for every page: title ("<Page> | JOGIN CAD"), description, sharing cards (absolute when the
+    """<head> for every page: title ("<Page> | KEVOS CAD"), description, sharing cards (absolute when the
     site address is known), icon, fonts and the design system. The canonical address is OPENSKETCH_PUBLIC_URL when it is
     set, so a page served on two host names (OPENSKETCH_ALIAS_HOSTS) names one of them to search engines."""
     base = (os.environ.get("OPENSKETCH_PUBLIC_URL", "").strip() or base or "").rstrip("/")
@@ -93,7 +115,7 @@ def head(title: str, description: str = DESCRIPTION, *, path: str = "/", index: 
     canon = f'<link rel="canonical" href="{escape(base + path)}">' if base and index else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{t}</title>
-<meta name="description" content="{d}"><meta name="robots" content="{robots}"><meta name="theme-color" content="#f7f9fb">
+<meta name="description" content="{d}"><meta name="robots" content="{robots}"><meta name="theme-color" content="#fbfaf7">
 <meta name="application-name" content="{FULL}"><meta name="author" content="{FULL}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="{FULL}"><meta property="og:title" content="{t}">
 <meta property="og:description" content="{d}"><meta property="og:url" content="{escape(base + path)}"><meta property="og:image" content="{img}">
@@ -103,8 +125,7 @@ def head(title: str, description: str = DESCRIPTION, *, path: str = "/", index: 
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/ui/icon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/ui/icon-180.png">
 <link rel="preload" href="/fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/oxanium-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/ui/jogin-tokens.css"><link rel="stylesheet" href="/ui/cados.css">{canon}{extra}</head>"""
+<link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/ui/kevos-tokens.css"><link rel="stylesheet" href="/ui/cados.css">{canon}{extra}</head>"""
 
 
 _MENU_ICON = ('<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" '
@@ -145,7 +166,7 @@ def header(active: str = "", signed_in: bool = False, *, app: bool = False, user
 
 
 def legal_links() -> str:
-    """JOGIN CAD's privacy notice (this server's /privacy)."""
+    """KEVOS CAD's privacy notice (this server's /privacy)."""
     return '<a href="/privacy">Privacy</a>'
 
 

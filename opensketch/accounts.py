@@ -249,7 +249,7 @@ def create_owner(email: str, name: str, password: str, by: str = "self") -> dict
     with _lock:
         data = _edit()
         if data["users"]:
-            raise AccountError("JOGIN CAD is already set up. Sign in instead.")
+            raise AccountError("KEVOS CAD is already set up. Sign in instead.")
         email, name = _check_new(email, name, password, data)
         u = _new_user(email, name, password, "owner", verified=True, by=by)
         data["users"].append(u)

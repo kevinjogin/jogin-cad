@@ -248,8 +248,8 @@ def logged_in(scope) -> bool:
 
 # ---------------------------------------------------------------- pages
 
-# Sign-in pages: the design system (static/ui/jogin-tokens.css, static/ui/cados.css): a product panel on the left,
-# the form on the right, with "JOGIN CAD" over each form so people know what they sign in to.
+# Sign-in pages: the design system (static/ui/kevos-tokens.css, static/ui/cados.css): a product panel on the left,
+# the form on the right, with "KEVOS CAD" over each form so people know what they sign in to.
 def _auth_html(form: str) -> str:
     """The page around a sign-in form; a str.format template ({doctitle}, {title}, {pitch} and the form's own fields)."""
     from . import brand
@@ -264,7 +264,7 @@ def _auth_html(form: str) -> str:
     return f'{head}<body><div class="auth">{aside}{top}<main class="auth-main" id="main">{form}</main></div></body></html>'
 
 
-FORM = ('<form class="auth-card" method="post" action="{action}" autocomplete="on"><span class="eyebrow">JOGIN CAD</span>'
+FORM = ('<form class="auth-card" method="post" action="{action}" autocomplete="on"><span class="eyebrow">KEVOS CAD</span>'
         '<h1>{title}</h1><p class="sub">{sub}</p>{top}<input type="hidden" name="next" value="{next}">{fields}{error}'
         '<button type="submit">{button}</button>{links}</form>')
 _templates: dict[tuple, str] = {}  # (OPENSKETCH_PUBLIC_URL,) -> the page template
@@ -281,7 +281,7 @@ def page_template() -> str:
 
 
 def consent_page(app_name: str, redirect_uri: str, user: dict | None, req: str, app_host: str = "") -> bytes:
-    """Allow / Cancel for an AI app that wants to use this person's JOGIN CAD (mcpauth.py)."""
+    """Allow / Cancel for an AI app that wants to use this person's KEVOS CAD (mcpauth.py)."""
     from urllib.parse import urlsplit
     u = urlsplit(redirect_uri)
     host = u.hostname or (u.scheme + "://")
@@ -289,7 +289,7 @@ def consent_page(app_name: str, redirect_uri: str, user: dict | None, req: str, 
     name = _esc(app_name)
     who = (f'<b>{_esc(user.get("name") or "")}</b> ({_esc(user.get("email") or "")})' if user and not user.get("legacy")
            else "<b>this server</b>")
-    can = ('Work in SOLIDWORKS on your computers through JOGIN CAD', 'Create and change parts, assemblies and drawings',
+    can = ('Work in SOLIDWORKS on your computers through KEVOS CAD', 'Create and change parts, assemblies and drawings',
            'Import, measure, preview and export your models')
     top = (f'<ul class="can">{"".join(f"<li>{c}</li>" for c in can)}</ul>'
            f'<div class="note">Signed in as {who}. Not you? <a href="/logout">Sign out</a></div>'
@@ -298,13 +298,13 @@ def consent_page(app_name: str, redirect_uri: str, user: dict | None, req: str, 
            + '</div>')
     fields = [f'<input type="hidden" name="req" value="{_esc(req)}">']
     links = ('<button type="submit" name="action" value="deny" class="ghost">Cancel</button>'
-             '<div class="note center">You can disconnect it at any time on your JOGIN CAD dashboard.</div>')
-    sub = f"{name} wants to use JOGIN CAD to work in SOLIDWORKS for you." + (f" Its details come from <b>{_esc(app_host)}</b>." if app_host else "")
+             '<div class="note center">You can disconnect it at any time on your KEVOS CAD dashboard.</div>')
+    sub = f"{name} wants to use KEVOS CAD to work in SOLIDWORKS for you." + (f" Its details come from <b>{_esc(app_host)}</b>." if app_host else "")
     return _page(f"Connect {name}", sub, "/oauth/authorize", fields,
                  "Allow", "/", "", links, top)
 
 
-def notice_page(title: str, sub: str, message: str = "", button: str = "Go to JOGIN CAD", href: str = "/") -> bytes:
+def notice_page(title: str, sub: str, message: str = "", button: str = "Go to KEVOS CAD", href: str = "/") -> bytes:
     """A page with one message and a way on (no form to fill)."""
     page = _page(title, sub, "/", [], button, "/", message)
     return page.replace(b'method="post" action="/"', f'method="get" action="{_esc(href)}"'.encode()).replace(
@@ -312,20 +312,20 @@ def notice_page(title: str, sub: str, message: str = "", button: str = "Go to JO
 
 
 def oauth_problem_page(message: str) -> bytes:
-    page = _page("Could not connect", "Your AI assistant sent a sign-in request that JOGIN CAD cannot accept.", "/", [],
-                 "Go to JOGIN CAD", "/", message)
+    page = _page("Could not connect", "Your AI assistant sent a sign-in request that KEVOS CAD cannot accept.", "/", [],
+                 "Go to KEVOS CAD", "/", message)
     return page.replace(b'method="post" action="/"', b'method="get" action="/"').replace(b'<input type="hidden" name="next" value="/">', b"")
 
 
 # Privacy notice: public (Google requires one before a sign-in app can be used by anyone), about this service.
 PRIVACY_BODY = """<main id="main"><div class="doc-hero"><div class="container"><span class="eyebrow">Legal</span><h1>Privacy</h1>
-<p>What JOGIN CAD keeps about you, why, and who else sees it. Last updated 20 November 2026.</p></div></div>
+<p>What KEVOS CAD keeps about you, why, and who else sees it. Last updated 20 November 2026.</p></div></div>
 <div class="container doc-layout"><nav class="toc" aria-label="On this page"><h4>On this page</h4><ol>
 <li><a href="#summary">Summary</a></li><li><a href="#kept">What is kept</a></li><li><a href="#google">Sign in with Google</a></li>
 <li><a href="#ai">AI assistants</a></li><li><a href="#who">Who can see your work</a></li><li><a href="#delete">Deleting your data</a></li>
 <li><a href="#changes">Changes</a></li></ol></nav><article class="prose">
 <section id="summary"><h2>Summary</h2>
-<p>JOGIN CAD connects your AI assistant (Claude, ChatGPT and others) to
+<p>KEVOS CAD connects your AI assistant (Claude, ChatGPT and others) to
 SOLIDWORKS on your own computer, through its add-in and the Companion app. This service keeps only what it needs to sign
 you in, know your computers and pass work between your assistant and SOLIDWORKS. Nothing is sold, used for advertising or
 tracked across other sites. This notice covers this service only.</p>
@@ -357,7 +357,7 @@ your Gmail, Drive, contacts or anything else in your Google account.</p>
 account. It is not sold, not shared, not used for advertising and not used to train AI models. You can remove the link at any time in
 your Google account settings (Security, Third-party connections).</p></section>
 <section id="ai"><h2>AI assistants</h2>
-<p>JOGIN CAD runs no AI of its own. The assistant you connect sees what its tools return to it (feature lists,
+<p>KEVOS CAD runs no AI of its own. The assistant you connect sees what its tools return to it (feature lists,
 measurements, preview images of your SOLIDWORKS model), under that assistant's own privacy terms. It can only do what the
 tools allow, only while you keep it connected, and only with the computers paired to your account.</p></section>
 <section id="who"><h2>Who can see your work</h2>
@@ -373,7 +373,7 @@ your sign-in details, ask your administrator or the person who invited you.</p><
 def privacy_page(signed_in: bool = False, base: str = "") -> bytes:
     from . import brand
     body = PRIVACY_BODY
-    return (brand.head("Privacy", "How JOGIN CAD handles your account, your computers and your work.",
+    return (brand.head("Privacy", "How KEVOS CAD handles your account, your computers and your work.",
                        path="/privacy", index=True, base=base)
             + "<body>" + brand.header("", signed_in) + body + brand.footer() + brand.MENU_SCRIPT + "</body></html>").encode()
 
@@ -424,7 +424,7 @@ def _login_page(nxt, error="", email=""):
     if accounts.access_code():  # keeps `next`, so an AI app's sign-in (/oauth/authorize) carries on after the code
         q = "?" + urlencode({"next": nxt}) if nxt and nxt != "/" else ""
         links += f'<div class="links"><a href="/access{_esc(q)}">Have an early access code?</a></div>'
-    return _page("Sign in to JOGIN CAD", "Welcome back. Sign in to JOGIN CAD with your email and password.", "/login",
+    return _page("Sign in to KEVOS CAD", "Welcome back. Sign in to KEVOS CAD with your email and password.", "/login",
                  [_field("email", "Email", "email", "username", not email, email),
                   _field("password", "Password", "password", "current-password", bool(email), invalid=bool(error))],
                  "Sign in", nxt, error, links, _google_block(nxt), doctitle="Sign in")
@@ -432,7 +432,7 @@ def _login_page(nxt, error="", email=""):
 
 def _access_page(nxt="/", error="", code=""):
     """Early access: type the owner's code, skip sign-up, work as an Internal tester (accounts.create_tester)."""
-    return _page("Early access", "Enter your access code to try JOGIN CAD. No account needed.", "/access",
+    return _page("Early access", "Enter your access code to try KEVOS CAD. No account needed.", "/access",
                  [_field("code", "Access code", "text", "off", True, code, invalid=bool(error)).replace(
                      'autocomplete="off"', 'autocomplete="off" spellcheck="false" autocapitalize="off"')], "Start", nxt, error,
                  f'<div class="links"><a href="/login{_esc("?" + urlencode({"next": nxt}) if nxt and nxt != "/" else "")}">I have an account</a></div>')
@@ -505,7 +505,7 @@ def new_password_for(scope, drop: bool = False) -> str | None:
 
 def _signup_page(nxt="/", error="", form=None):
     form = form or {}
-    return _page("Create an account", "Create your account for JOGIN CAD.", "/signup",
+    return _page("Create an account", "Create your account for KEVOS CAD.", "/signup",
                  [_field("name", "Your name", "text", "name", True, form.get("name", "")),
                   _field("email", "Email", "email", "username", False, form.get("email", "")),
                   _new_password_field()],
@@ -521,15 +521,15 @@ def _setup_page(nxt, error="", form=None):
     on = form.get("open_signup", "on" if not form else "") == "on"
     f.append('<label class="check"><input type="checkbox" name="open_signup" value="on"' + (" checked" if on else "")
              + '> Anyone can create their own account. You can change this on the Admin page.</label>')
-    return _page("Set up JOGIN CAD", "Create the administrator account. This page shows only once: after this, everyone signs in with their email and password.", "/setup", f,
+    return _page("Set up KEVOS CAD", "Create the administrator account. This page shows only once: after this, everyone signs in with their email and password.", "/setup", f,
                  "Create account", nxt, error,
-                 '<div class="note center">Not the administrator? JOGIN CAD is not set up here yet. Ask the person who runs it, '
+                 '<div class="note center">Not the administrator? KEVOS CAD is not set up here yet. Ask the person who runs it, '
                  'then come back to create your account.</div>' + SHOW_SCRIPT)
 
 
 def _join_page(token, error="", form=None):
     form = form or {}
-    return _page("Join JOGIN CAD", "You were invited to JOGIN CAD. Create your account.",
+    return _page("Join KEVOS CAD", "You were invited to KEVOS CAD. Create your account.",
                  f"/join/{quote(token)}", [_field("name", "Your name", "text", "name", True, form.get("name", "")),
                                            _field("email", "Email", "email", "username", False, form.get("email", "")),
                                            _new_password_field()],
@@ -635,7 +635,7 @@ def _from_cloudflare(ip: str) -> bool:
 def _client(scope) -> str:
     h = _headers(scope)
     if os.environ.get("OPENSKETCH_CLIENT_IP_HEADER", "").strip().lower() == "cf-connecting-ip":
-        # Cloudflare Containers: the server is reachable only through its Worker (msp), and Cloudflare's edge
+        # Cloudflare Containers: the server is reachable only through its Worker (kevos-cad), and Cloudflare's edge
         # sets CF-Connecting-IP on every request that reaches the Worker, so the header is the visitor's address.
         cf = (h.get("cf-connecting-ip") or "").strip()
         if cf:
@@ -744,7 +744,7 @@ class PasswordGate:
             # "/mcp/../x" would count as a machine path here and then reach a file: never pass such a path on
             return await _send(send, 400, b'{"error":"Bad path."}', [(b"content-type", b"application/json")])
         if scope.get("method") not in ("GET", "HEAD", "OPTIONS") and not _machine_path(path) and not _same_origin(scope):
-            return await _send(send, 403, b'{"error":"This request did not come from a JOGIN CAD page."}', [(b"content-type", b"application/json")])
+            return await _send(send, 403, b'{"error":"This request did not come from a KEVOS CAD page."}', [(b"content-type", b"application/json")])
         if path == "/healthz" and scope.get("method") in ("GET", "HEAD"):  # the supervisor's check: no data, no sign-in
             return await self.app(scope, receive, send)
         if path == "/privacy" and scope.get("method") in ("GET", "HEAD"):
@@ -770,7 +770,7 @@ class PasswordGate:
                 return await self.app(scope, receive, send)
             if scope.get("method") == "GET" and not path.startswith("/api/"):
                 return await _send(send, 303, b"", [(b"location", b"/setup")])
-            return await _send(send, 401, b'{"error":"JOGIN CAD is not set up yet."}', [(b"content-type", b"application/json")])
+            return await _send(send, 401, b'{"error":"KEVOS CAD is not set up yet."}', [(b"content-type", b"application/json")])
         user = current_user(scope, m)
         scope.setdefault("state", {})["user"] = user
         if m == "open" or user is not None:
@@ -781,7 +781,7 @@ class PasswordGate:
         if scope.get("method") == "GET" and not path.startswith("/api/"):
             nxt = path + ("?" + scope["query_string"].decode() if scope.get("query_string") else "")
             return await _send(send, 303, b"", [(b"location", f"/login?next={quote(nxt)}".encode())])
-        return await _send(send, 401, b'{"error":"Sign in to JOGIN CAD first."}', [(b"content-type", b"application/json")])
+        return await _send(send, 401, b'{"error":"Sign in to KEVOS CAD first."}', [(b"content-type", b"application/json")])
 
     async def _google(self, path, scope, q, go, send):
         return await _google_flow(path, scope, q, go, send)
@@ -867,8 +867,8 @@ class PasswordGate:
             if not reachable_by_others() and not is_local(scope):
                 # a server set up for its own machine only (no public address) is set up from that machine, never
                 # from elsewhere, nor by a page of another site open in its browser
-                return await _send(send, 403, notice_page("Set up JOGIN CAD on its own computer",
-                                                          "Open JOGIN CAD on the computer it runs on to create the administrator account."), HTML)
+                return await _send(send, 403, notice_page("Set up KEVOS CAD on its own computer",
+                                                          "Open KEVOS CAD on the computer it runs on to create the administrator account."), HTML)
             if not post:
                 return await _send(send, 200, _setup_page(nxt), HTML)
             try:  # once only: create_owner refuses as soon as any account exists (under the accounts lock)
@@ -950,7 +950,7 @@ async def _google_flow(path, scope, q, go, send):
         me = current_user(scope)
         back = _safe_next(st.get("n") or "/")
         if not me or me["id"] != st["k"]:
-            return await _send(send, 403, notice_page("Could not keep your account", "Open JOGIN CAD in the browser you "
+            return await _send(send, 403, notice_page("Could not keep your account", "Open KEVOS CAD in the browser you "
                                                       "used with the access code, then try again.", "This browser is signed in "
                                                       "to a different account.", href=back), HTML + [(b"set-cookie", clear)])
         try:
@@ -959,7 +959,7 @@ async def _google_flow(path, scope, q, go, send):
             await asyncio.to_thread(accounts.keep_tester, me["id"], info["email"], info.get("name") or "", None, info["sub"])
         except accounts.AccountError as e:
             return await _send(send, 409, notice_page("Could not keep your account", "You are still signed in, in this "
-                                                      "browser.", str(e), "Back to JOGIN CAD", back), HTML + [(b"set-cookie", clear)])
+                                                      "browser.", str(e), "Back to KEVOS CAD", back), HTML + [(b"set-cookie", clear)])
         return await go(back, clear)
     domain = (info.get("email") or "").rsplit("@", 1)[-1].lower()
     managed = domain in ("gmail.com", "googlemail.com") or (info.get("hd") or "").lower() == domain

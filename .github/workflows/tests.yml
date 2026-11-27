@@ -1,6 +1,6 @@
 # Runs the test suite: pytest on Python 3.12 with the pinned requirements-dev.txt (the versions the server image
 # installs), npm test on Node 20, and the Cloudflare Worker (cloudflare/mcp) on Node 22. On pull requests and on
-# pushes to branches other than main; pushes to main are tested by msp-deploy.yml, which calls this workflow and deploys
+# pushes to branches other than main; pushes to main are tested by kevos-deploy.yml, which calls this workflow and deploys
 # only when every job here passes.
 # The end-to-end worker tests (`@pytest.mark.slow`: real servers and worker processes, timing checks) run in a job
 # of their own, so they have the runner to themselves.

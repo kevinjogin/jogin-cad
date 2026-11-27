@@ -4,7 +4,7 @@ and the add-in compiled against the SOLIDWORKS 2022 interop by solidworks.yml on
 - the MSI registers the add-in class SOLIDWORKS loads (same CLSID and ProgID as the code), lists it in Tools > Add-Ins
   under the add-in's own title and description, and keeps the UpgradeCode so it upgrades KEVOS Bridge (up to 0.11) and
   CADOS for SOLIDWORKS (0.12.0 to 0.12.2) in place;
-- what people read in Windows (the product, its publisher, the Start menu) says JOGIN CAD, while every id stays;
+- what people read in Windows (the product, its publisher, the Start menu) says KEVOS CAD, while every id stays;
 - the MSI's file name, the stable download name and the server's download link agree;
 - the add-in's version can upgrade (higher than the last released 0.13.2);
 - the mark the add-in and the Companion draw is the one the pages show (brand.py mark_svg);
@@ -35,8 +35,8 @@ def test_msi_registers_the_add_in_solidworks_loads():
     keys = {k.get("Key"): k for k in tree.iter("{%s}RegistryKey" % NS["w"])}
     addin = keys[r"SOFTWARE\SolidWorks\Addins\{" + clsid + "}"]
     vals = {v.get("Name"): v.get("Value") for v in addin.iter("{%s}RegistryValue" % NS["w"])}
-    assert vals["Title"] == _const("Title") == "JOGIN CAD"
-    assert vals["Description"] == _const("Description") and vals["Description"].startswith("JOGIN CAD:")
+    assert vals["Title"] == _const("Title") == "KEVOS CAD"
+    assert vals["Description"] == _const("Description") and vals["Description"].startswith("KEVOS CAD:")
     assert vals[None] == "1"  # listed for every SOLIDWORKS version installed
     # the COM class SOLIDWORKS creates: CLSID -> InprocServer32 (mscoree) with the class, assembly and code base
     text = WXS.read_text()
@@ -44,10 +44,10 @@ def test_msi_registers_the_add_in_solidworks_loads():
     assert 'Name="CodeBase" Type="string" Value="file:///[#AddinDll]"' in text and "mscoree.dll" in text.lower()
 
 
-def test_msi_is_jogin_cad_and_upgrades_every_earlier_version():
+def test_msi_is_kevos_cad_and_upgrades_every_earlier_version():
     root = ET.parse(WXS).getroot()
     pkg = root.find("w:Package", NS)
-    assert pkg.get("Name") == "JOGIN CAD for SOLIDWORKS" and pkg.get("Manufacturer") == "JOGIN CAD"
+    assert pkg.get("Name") == "KEVOS CAD for SOLIDWORKS" and pkg.get("Manufacturer") == "KEVOS CAD"
     assert pkg.get("UpgradeCode") == "cef90528-e91b-42ae-9556-f70a612cb58f"  # never change: upgrades depend on it
     assert pkg.get("Scope") == "perMachine"
     assert "KEVOS Bridge" not in re.sub(r"<!--.*?-->", "", WXS.read_text(), flags=re.S)
@@ -60,13 +60,13 @@ def test_msi_is_jogin_cad_and_upgrades_every_earlier_version():
     shown += [props["ARPCOMMENTS"], props["ARPURLINFOABOUT"]]
     menu = next(d for d in root.iter("{%s}Directory" % NS["w"]) if d.get("Id") == "KevosMenu")
     shown.append(menu.get("Name"))
-    assert menu.get("Name") == "JOGIN CAD" and props["ARPURLINFOABOUT"] == "https://msp.kevinjogincom.workers.dev/"
+    assert menu.get("Name") == "KEVOS CAD" and props["ARPURLINFOABOUT"] == "https://kevos.com/"
     for text in shown:
-        for old in ("CADOS", "KEVOS", "kevos.com", "BIZOMAT", "bizomat", "CAD Automation"):
+        for old in ("CADOS", "JOGIN", "BIZOMAT", "bizomat", "CAD Automation", "OpenSketch"):
             assert old not in text, text
     names = {s.get("Id"): s.get("Name") for s in root.iter("{%s}Shortcut" % NS["w"])}
-    assert names == {"StartCompanion": "JOGIN CAD Companion", "PairComputer": "Pair this computer with JOGIN CAD",
-                     "Diagnostics": "JOGIN CAD diagnostics", "Unpair": "Remove this computer from JOGIN CAD"}
+    assert names == {"StartCompanion": "KEVOS CAD Companion", "PairComputer": "Pair this computer with KEVOS CAD",
+                     "Diagnostics": "KEVOS CAD diagnostics", "Unpair": "Remove this computer from KEVOS CAD"}
 
 
 def test_the_ids_existing_installs_depend_on_are_unchanged():
@@ -86,48 +86,49 @@ def test_version_can_upgrade():
     props = (ROOT / "solidworks" / "Directory.Build.props").read_text()
     v = re.search(r"<Version>([\d.]+)</Version>", props).group(1)
     assert tuple(map(int, v.split("."))) > (0, 13, 2)  # the last BIZOMAT CAD Automation for SOLIDWORKS release
-    assert "<Company>JOGIN CAD</Company>" in props and "<Product>JOGIN CAD for SOLIDWORKS</Product>" in props
+    assert "<Company>KEVOS CAD</Company>" in props and "<Product>KEVOS CAD for SOLIDWORKS</Product>" in props
     # the server still asks only for the versions each feature needs
     from opensketch import swbridge
     assert swbridge.version_tuple(v) >= (0, 10, 0)
 
 
 def test_the_add_in_draws_the_mark_the_pages_show():
-    """The add-in's J (straight-line polygons, Core/BrandArt.cs) is the outline of the pages' J (a stroke, brand.py)."""
+    """The add-in's and the Companion's K (Core/BrandArt.cs) is the pages' K (brand.py), and both are the favicon."""
     from opensketch import brand
     art = (ROOT / "solidworks" / "src" / "Core" / "BrandArt.cs").read_text()
-    svg = brand.mark_svg()
-    assert 'd="M19.5 8v10.2a5 5 0 0 1-10 0"' in svg and 'stroke-width="3.4"' in svg and 'rx="7"' in svg
     assert "Tile = 32f, TileRadius = 7f" in art
-    for name in ("JPath", "BarPath"):
-        d = re.search(rf'public const string {name} = "([^"]+)";', art).group(1)
-        xs = [float(v) for v in re.findall(r"[-\d.]+", d)]
-        assert xs and all(0 <= v <= 32 for v in xs), name
-    j = [float(v) for v in re.findall(r"[-\d.]+", re.search(r'JPath = "([^"]+)"', art).group(1))]
-    # the outline is the stroke widened by 1.7 each side: from x 7.8 to 21.2, y 6.3 to 24.9
-    assert (min(j[0::2]), max(j[0::2]), min(j[1::2]), max(j[1::2])) == (7.8, 21.2, 6.3, 24.9)
+    k = "".join(re.findall(r'"([^"]+)"', re.search(r"KPath = (.+?);", art, re.S).group(1)))
+    assert k == brand.K_PATH
+    svg = brand.mark_svg()
+    assert f'd="{brand.K_PATH}"' in svg and 'rx="7"' in svg and brand.MARK_ORANGE in svg
+    assert f'd="{brand.K_PATH}"' in (ROOT / "opensketch" / "static" / "favicon.svg").read_text()
+    xs = [float(v) for v in re.findall(r"[-\d.]+", k)]
+    assert xs and all(0 <= v <= 32 for v in xs)
+    # the K is centred on the tile
+    assert abs((min(xs[0::2]) + max(xs[0::2])) / 2 - 16) < 0.1 and abs((min(xs[1::2]) + max(xs[1::2])) / 2 - 16) < 0.1
+    assert "210, 68, 0" in art  # the KEVOS logo's orange, #d24400
 
 
 def test_download_names_agree(tmp_path, monkeypatch):
     build = (ROOT / "installer" / "build.ps1").read_text()
-    assert '"JOGIN-CAD-$Version-x64"' in build and "'JOGIN-CAD-x64.msi'" in build
+    assert '"KEVOS-CAD-$Version-x64"' in build and "'KEVOS-CAD-x64.msi'" in build
     assert "BIZOMAT-CAD-Automation-x64.msi'" not in build and "CADOS-for-SOLIDWORKS" not in build
     # development signing looks for the file build.ps1 makes (the Windows installer test runs it)
     sign = (ROOT / "installer" / "sign-development.ps1").read_text()
-    assert '$msiName = "JOGIN-CAD-$Version-x64$suffix.msi"' in sign and "'JOGIN-CAD-x64.msi'" in sign
-    assert '$name = "JOGIN-CAD-$Version-x64"' in build
+    assert '$msiName = "KEVOS-CAD-$Version-x64$suffix.msi"' in sign and "'KEVOS-CAD-x64.msi'" in sign
+    assert '$name = "KEVOS-CAD-$Version-x64"' in build
     monkeypatch.setenv("OPENSKETCH_DATA", str(tmp_path / "data"))
     monkeypatch.delenv("OPENSKETCH_INSTALLER_URL", raising=False)
     from opensketch import server
     r = TestClient(server.app).get("/download/solidworks", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "https://msp.kevinjogincom.workers.dev/downloads/JOGIN-CAD-x64.msi"
-    assert 'msi_url = "https://msp.kevinjogincom.workers.dev/downloads/$name"' in build, "the release record points where the file is published"
+    assert r.status_code == 302 and r.headers["location"] == "https://kevos.com/downloads/KEVOS-CAD-x64.msi"
+    assert 'msi_url = "https://kevos.com/downloads/$name"' in build, "the release record points where the file is published"
     # a release the operator published wins
     (tmp_path / "data").mkdir(exist_ok=True)
     (tmp_path / "data" / "bridge-release.json").write_text(
-        '{"version": "0.14.0", "msi_url": "https://example.com/JOGIN-CAD-0.14.0-x64.msi", "sha256": "sha256:00"}')
+        '{"version": "0.14.0", "msi_url": "https://example.com/KEVOS-CAD-0.14.0-x64.msi", "sha256": "sha256:00"}')
     assert TestClient(server.app).get("/download/solidworks", follow_redirects=False).headers["location"] == \
-        "https://example.com/JOGIN-CAD-0.14.0-x64.msi"
+        "https://example.com/KEVOS-CAD-0.14.0-x64.msi"
 
 
 def test_the_download_needs_sign_in(tmp_path, monkeypatch):
@@ -142,19 +143,19 @@ def test_the_download_needs_sign_in(tmp_path, monkeypatch):
     assert anon.post("/login", data={"email": "pat@example.com", "password": "given-pass-1", "next": "/download/solidworks"},
                      follow_redirects=False).headers["location"] == "/download/solidworks"
     r = anon.get("/download/solidworks", follow_redirects=False)
-    assert r.status_code == 302 and "JOGIN-CAD" in r.headers["location"]
+    assert r.status_code == 302 and "KEVOS-CAD" in r.headers["location"]
 
 
-def test_the_jogin_cad_icons_ship():
-    """The JOGIN CAD mark: in the programs (Start menu, Apps list, taskbar, Explorer) and next to the add-in in Tools > Add-Ins."""
+def test_the_kevos_cad_icons_ship():
+    """The KEVOS CAD mark: in the programs (Start menu, Apps list, taskbar, Explorer) and next to the add-in in Tools > Add-Ins."""
     import struct
-    ico = (ROOT / "solidworks" / "src" / "Shared" / "jogin.ico").read_bytes()
+    ico = (ROOT / "solidworks" / "src" / "Shared" / "kevos.ico").read_bytes()
     reserved, kind, count = struct.unpack("<HHH", ico[:6])
     assert (reserved, kind) == (0, 1)
     sizes = {(ico[6 + 16 * i] or 256) for i in range(count)}
     assert {16, 24, 32, 48, 256} <= sizes, sizes
     for proj in ("Companion/KEVOS.Companion.csproj", "App/OpenSketch.Sw.App.csproj"):
-        assert "<ApplicationIcon>../Shared/jogin.ico</ApplicationIcon>" in (ROOT / "solidworks" / "src" / proj).read_text(), proj
+        assert "<ApplicationIcon>../Shared/kevos.ico</ApplicationIcon>" in (ROOT / "solidworks" / "src" / proj).read_text(), proj
     bmp = (ROOT / "solidworks" / "package" / "BIZOMAT.bmp").read_bytes()
     assert bmp[:2] == b"BM" and struct.unpack("<ii", bmp[18:26]) == (16, 16)
     assert "package/BIZOMAT.bmp" in (ROOT / "solidworks" / "build.sh").read_text()
@@ -243,20 +244,20 @@ def test_the_server_serves_an_installer_put_in_its_data_folder(tmp_path, monkeyp
     assert anon.post("/login", data={"email": "pat@example.com", "password": "given-pass-1", "next": "/"},
                      follow_redirects=False).status_code == 303
     r = anon.get("/download/solidworks", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "https://msp.kevinjogincom.workers.dev/downloads/JOGIN-CAD-x64.msi"
+    assert r.status_code == 302 and r.headers["location"] == "https://kevos.com/downloads/KEVOS-CAD-x64.msi"
     r = anon.get("/download/solidworks.sha256", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "https://msp.kevinjogincom.workers.dev/downloads/JOGIN-CAD-x64.msi.sha256"
+    assert r.status_code == 302 and r.headers["location"] == "https://kevos.com/downloads/KEVOS-CAD-x64.msi.sha256"
     # the file on the volume
     msi = bytes(range(256)) * 5000  # binary, not text: nothing may rewrite or decode it
     (data / "downloads").mkdir(parents=True)
-    (data / "downloads" / "JOGIN-CAD-x64.msi").write_bytes(msi)
+    (data / "downloads" / "KEVOS-CAD-x64.msi").write_bytes(msi)
     digest = hashlib.sha256(msi).hexdigest()
     r = anon.get("/download/solidworks", follow_redirects=False)
     assert r.status_code == 200 and r.content == msi
     assert r.headers["content-type"] == "application/x-msi" and r.headers["x-content-sha256"] == digest
-    assert 'filename="JOGIN-CAD-x64.msi"' in r.headers["content-disposition"]
+    assert 'filename="KEVOS-CAD-x64.msi"' in r.headers["content-disposition"]
     r = anon.get("/download/solidworks.sha256", follow_redirects=False)
-    assert r.status_code == 200 and r.text == f"{digest}  JOGIN-CAD-x64.msi\n"
+    assert r.status_code == 200 and r.text == f"{digest}  KEVOS-CAD-x64.msi\n"
     # still only for people who are signed in
     for path in ("/download/solidworks", "/download/solidworks.sha256"):
         r = TestClient(server.app).get(path, follow_redirects=False)
@@ -278,7 +279,7 @@ def test_the_installer_on_the_volume_is_served_whole_under_cad(tmp_path, monkeyp
     accounts.create_owner("owner@example.com", "Owner", "owner-pass-1")
     msi = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b'<a href="/x">' + bytes(range(256)) * 100
     (data / "downloads").mkdir(parents=True)
-    (data / "downloads" / "JOGIN-CAD-x64.msi").write_bytes(msi)
+    (data / "downloads" / "KEVOS-CAD-x64.msi").write_bytes(msi)
     c = TestClient(server.app, base_url="https://example.com")
     assert c.post("/cad/login", data={"email": "owner@example.com", "password": "owner-pass-1", "next": "/"},
                   headers={"host": "example.com"}, follow_redirects=False).status_code == 303
@@ -286,4 +287,4 @@ def test_the_installer_on_the_volume_is_served_whole_under_cad(tmp_path, monkeyp
     assert r.status_code == 200 and r.content == msi
     # the pages link the checksum this server answers for, under /cad
     page = c.get("/cad/docs", headers={"host": "example.com"}).text
-    assert 'href="/cad/download/solidworks.sha256"' in page and "downloads/JOGIN-CAD-x64.msi.sha256" not in page
+    assert 'href="/cad/download/solidworks.sha256"' in page and "downloads/KEVOS-CAD-x64.msi.sha256" not in page

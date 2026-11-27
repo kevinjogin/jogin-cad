@@ -43,10 +43,10 @@ jobs:
           version=$(grep -o '<Version>[^<]*' solidworks/Directory.Build.props | cut -d'>' -f2)
           gh release delete addin-latest --yes --cleanup-tag || true
           gh release create addin-latest OpenSketch-SOLIDWORKS.zip --target "$GITHUB_SHA" \
-            --title "JOGIN CAD for SOLIDWORKS: manual add-in package (latest)" \
-            --notes "JOGIN CAD add-in $version for manual installation, built from ${GITHUB_SHA::7}. Most people should use the installer instead: https://bizomat.ai/cad/download/solidworks. Manual route: close SOLIDWORKS, unzip into your add-in folder (replace all files), run OpenSketchSW.exe and click Install for me, then reopen SOLIDWORKS."
+            --title "KEVOS CAD for SOLIDWORKS: manual add-in package (latest)" \
+            --notes "KEVOS CAD add-in $version for manual installation, built from ${GITHUB_SHA::7}. Most people should use the installer instead: https://bizomat.ai/cad/download/solidworks. Manual route: close SOLIDWORKS, unzip into your add-in folder (replace all files), run OpenSketchSW.exe and click Install for me, then reopen SOLIDWORKS."
 
-  # JOGIN CAD for SOLIDWORKS installer (installer/; JOGIN-CAD-*.msi, and the stable name JOGIN-CAD-x64.msi): the MSI needs Windows (WiX Toolset 5). Signed when the repository has the
+  # KEVOS CAD for SOLIDWORKS installer (installer/; KEVOS-CAD-*.msi, and the stable name KEVOS-CAD-x64.msi): the MSI needs Windows (WiX Toolset 5). Signed when the repository has the
   # secrets KEVOS_SIGN_PFX_BASE64 (a code-signing .pfx, base64) and KEVOS_SIGN_PASSWORD; otherwise an UNSIGNED test MSI.
   # Every run keeps it as an artifact; main replaces the bridge-latest release; a tag bridge-v<version> makes a release.
   installer:
@@ -85,7 +85,7 @@ jobs:
         run: if ($env:KEVOS_SIGN_PFX) { Remove-Item $env:KEVOS_SIGN_PFX -Force -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: JOGIN-CAD-MSI
+          name: KEVOS-CAD-MSI
           path: installer/out
       - name: Publish (bridge-latest on main, bridge-v<version> on a tag)
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/bridge-v'))
@@ -98,5 +98,5 @@ jobs:
           case "$GITHUB_REF" in refs/tags/bridge-v*) tag=${GITHUB_REF#refs/tags/};; esac
           if [ "$tag" = bridge-latest ]; then gh release delete bridge-latest --yes --cleanup-tag || true; fi
           gh release create "$tag" installer/out/*.msi installer/out/*.sha256 installer/out/release.json --target "$GITHUB_SHA" \
-            --title "JOGIN CAD for SOLIDWORKS $version" $( [ "$tag" = bridge-latest ] && echo --prerelease ) \
-            --notes "JOGIN CAD for SOLIDWORKS $version, built from ${GITHUB_SHA::7}. Install once per Windows computer that runs SOLIDWORKS; see https://bizomat.ai/cad/docs#install. Check the SHA-256 against the .sha256 file. A file named UNSIGNED is an unsigned test build."
+            --title "KEVOS CAD for SOLIDWORKS $version" $( [ "$tag" = bridge-latest ] && echo --prerelease ) \
+            --notes "KEVOS CAD for SOLIDWORKS $version, built from ${GITHUB_SHA::7}. Install once per Windows computer that runs SOLIDWORKS; see https://bizomat.ai/cad/docs#install. Check the SHA-256 against the .sha256 file. A file named UNSIGNED is an unsigned test build."

@@ -1,6 +1,6 @@
-# A JOGIN CAD server on one Windows PC (development and self-hosting)
+# A KEVOS CAD server on one Windows PC (development and self-hosting)
 
-Production JOGIN CAD is the cloud service at https://msp.kevinjogincom.workers.dev: people install JOGIN CAD for
+Production KEVOS CAD is the cloud service at https://kevos.com: people install KEVOS CAD for
 SOLIDWORKS and pair their computer (docs/INSTALL.md); no local server, tunnel or ngrok is needed. This folder is for
 development, or for someone who hosts the server themselves.
 
@@ -9,7 +9,7 @@ address in the add-in's status window: its default is the cloud service). AI app
 secure tunnel.
 
 ```
-AI app  --https-->  tunnel  -->  JOGIN CAD server (this PC, port 8000)  <--  SOLIDWORKS add-in (this PC)
+AI app  --https-->  tunnel  -->  KEVOS CAD server (this PC, port 8000)  <--  SOLIDWORKS add-in (this PC)
 ```
 
 You need SOLIDWORKS 2022 or newer, 64-bit Windows 10 or 11, and about 2 GB of free disk space.
@@ -49,7 +49,7 @@ This creates `.venv` in the folder and installs the pinned Python packages.
 GitHub builds it on every change and keeps the newest one on one page:
 
 1. Close SOLIDWORKS. In Task Manager, end any `SLDWORKS.exe` that is still running.
-2. Open the repository on github.com (signed in: it is private), then **Releases > JOGIN CAD for SOLIDWORKS: manual add-in package
+2. Open the repository on github.com (signed in: it is private), then **Releases > KEVOS CAD for SOLIDWORKS: manual add-in package
    (latest)** (`https://github.com/kevinjogin/jogin-cad/releases/tag/addin-latest`), and download
    **OpenSketch-SOLIDWORKS.zip**. The release notes show the add-in version. A running server also gives its own
    copy, signed in, at `<server>/api/sw/download`.

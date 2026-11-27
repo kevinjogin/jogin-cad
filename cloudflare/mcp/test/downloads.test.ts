@@ -18,19 +18,19 @@ function bucket(files: Record<string, string>) {
   };
 }
 
-const B = 'https://msp.example.workers.dev';
+const B = 'https://kevos-cad.example.workers.dev';
 
 describe('downloads', () => {
   it('serves the installer and its checksum from downloads/ in R2', async () => {
-    const b = bucket({ 'downloads/JOGIN-CAD-x64.msi': 'MSI', 'downloads/JOGIN-CAD-x64.msi.sha256': 'abc  JOGIN-CAD-x64.msi\n' });
-    const r = (await handleDownload(new Request(`${B}/downloads/JOGIN-CAD-x64.msi`), b))!;
+    const b = bucket({ 'downloads/KEVOS-CAD-x64.msi': 'MSI', 'downloads/KEVOS-CAD-x64.msi.sha256': 'abc  KEVOS-CAD-x64.msi\n' });
+    const r = (await handleDownload(new Request(`${B}/downloads/KEVOS-CAD-x64.msi`), b))!;
     expect(r.status).toBe(200);
     expect(await r.text()).toBe('MSI');
     expect(r.headers.get('content-type')).toBe('application/x-msi');
-    expect(r.headers.get('content-disposition')).toBe('attachment; filename="JOGIN-CAD-x64.msi"');
-    const s = (await handleDownload(new Request(`${B}/downloads/JOGIN-CAD-x64.msi.sha256`), b))!;
+    expect(r.headers.get('content-disposition')).toBe('attachment; filename="KEVOS-CAD-x64.msi"');
+    const s = (await handleDownload(new Request(`${B}/downloads/KEVOS-CAD-x64.msi.sha256`), b))!;
     expect(s.headers.get('content-type')).toBe('text/plain; charset=utf-8');
-    const h = (await handleDownload(new Request(`${B}/downloads/JOGIN-CAD-x64.msi`, { method: 'HEAD' }), b))!;
+    const h = (await handleDownload(new Request(`${B}/downloads/KEVOS-CAD-x64.msi`, { method: 'HEAD' }), b))!;
     expect(h.status).toBe(200);
     expect(h.headers.get('content-length')).toBe('3');
   });

@@ -8,9 +8,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <Version>0.14.0</Version>
-    <Company>JOGIN CAD</Company>
-    <Product>JOGIN CAD for SOLIDWORKS</Product>
-    <Copyright>JOGIN CAD</Copyright>
+    <Version>0.15.0</Version>
+    <Company>KEVOS CAD</Company>
+    <Product>KEVOS CAD for SOLIDWORKS</Product>
+    <Copyright>KEVOS CAD</Copyright>
   </PropertyGroup>
 </Project>

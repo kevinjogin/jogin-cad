@@ -477,7 +477,7 @@ def pick(user: dict | None, device: str | None):
         return default[0]
     names = ", ".join(r["name"] for r in (with_sw or online))
     raise BridgeError(f"Several computers are connected ({names}). Pass device=\"<name>\" to choose one, or set a "
-                      "default computer on the JOGIN CAD dashboard.", code="DEVICE_AMBIGUOUS")
+                      "default computer on the KEVOS CAD dashboard.", code="DEVICE_AMBIGUOUS")
 
 
 def status_for(user: dict | None, device: str | None = None) -> dict:
@@ -529,7 +529,7 @@ def set_device(user: dict | None, device_id: str, name: str | None = None, defau
     return _device_out(_q("SELECT * FROM devices WHERE id=?", (device_id,), one=True))
 
 
-def revoke_device(user: dict | None, device_id: str, why: str = "This computer was removed from your JOGIN CAD account.") -> bool:
+def revoke_device(user: dict | None, device_id: str, why: str = "This computer was removed from your KEVOS CAD account.") -> bool:
     n = _exec("UPDATE devices SET revoked=? WHERE id=? AND owner=? AND revoked IS NULL", (time.time(), device_id, person_id(user)))
     if not n:
         return False
@@ -555,7 +555,7 @@ def suspend_person(user_id: str) -> None:
     reason "suspended") and their waiting commands fail. The computers stay paired; their next request gets
     ACCOUNT_SUSPENDED until the account is resumed."""
     for d in devices_for({"id": user_id}):
-        _end_session(d["id"], "suspended", "This JOGIN CAD account is suspended. Ask your administrator.")
+        _end_session(d["id"], "suspended", "This KEVOS CAD account is suspended. Ask your administrator.")
 
 
 def _clean_name(name) -> str:
@@ -682,12 +682,12 @@ def authenticate(request: Request, body: bytes, pairing: bool = False) -> dict:
         if not rec:
             raise BridgeAuthError(401, "DEVICE_UNKNOWN", "This computer is not registered. Pair it again in the Companion.")
         if rec["revoked"]:
-            raise BridgeAuthError(401, "DEVICE_REVOKED", "This computer was removed from your JOGIN CAD account. Pair it again.")
+            raise BridgeAuthError(401, "DEVICE_REVOKED", "This computer was removed from your KEVOS CAD account. Pair it again.")
         if rec["owner"] != "local":
             from . import accounts
             who = accounts.get_any(rec["owner"])
             if who and who.get("suspended"):
-                raise BridgeAuthError(401, "ACCOUNT_SUSPENDED", "This JOGIN CAD account is suspended. Ask your administrator.")
+                raise BridgeAuthError(401, "ACCOUNT_SUSPENDED", "This KEVOS CAD account is suspended. Ask your administrator.")
     try:
         _, payload = jws_verify(compact, jwk_public_key(json.loads(rec["jwk"])))
         claims = json.loads(payload)
@@ -799,7 +799,7 @@ async def call(user: dict | None, device: dict, op: str, args: dict, timeout: fl
         raise BridgeError(f"The command carries what looks like a password, key or token ({bad}); it was not sent. "
                           "SOLIDWORKS commands never need credentials.", code="INPUT_FORBIDDEN_FIELD")
     if s.paused:
-        raise BridgeError(f"JOGIN CAD is paused on {device['name']} (by the person at that computer). Ask them to "
+        raise BridgeError(f"KEVOS CAD is paused on {device['name']} (by the person at that computer). Ask them to "
                           "resume it from the Companion's icon in the Windows taskbar.", code="PAUSED")
     try:
         files_in = [dict(_blob_ref(bid), name=name) for name, bid in (blobs or {}).items()]
@@ -941,7 +941,7 @@ def recent_commands(user: dict | None, limit: int = 50) -> list[dict]:
 def _session_for(rec: dict, sid: str) -> DeviceSession:
     s = _sessions.get(rec["id"])
     if s is None:
-        raise BridgeAuthError(409, "SESSION_RESTARTED", "The JOGIN CAD server restarted; say hello again.")
+        raise BridgeAuthError(409, "SESSION_RESTARTED", "The KEVOS CAD server restarted; say hello again.")
     if s.id != sid:
         raise BridgeAuthError(409, "SESSION_REPLACED", "This computer connected again from another session; this one stopped.")
     if s.closed:
@@ -1251,7 +1251,7 @@ async def pair_start(request: Request):
     try:
         raw, body = await _json(request)
         if _open_and_remote(request):
-            raise BridgeAuthError(403, "FORBIDDEN", "This JOGIN CAD server is not set up yet. Create the administrator "
+            raise BridgeAuthError(403, "FORBIDDEN", "This KEVOS CAD server is not set up yet. Create the administrator "
                                                     "account on its website, then pair this computer.")
         if not mcpauth._rate_ok("pair:" + _client_ip(request), PAIR_LIMIT, 3600, _pair_hits):
             raise BridgeAuthError(429, "RATE_LIMITED", "Too many pairing attempts from this network. Try again in an hour.")
@@ -1287,7 +1287,7 @@ async def pair_password(request: Request):
         raw, body = await _json(request)
         pair = authenticate(request, raw, pairing=True)
         if auth.mode() != "accounts":
-            raise BridgeAuthError(403, "FORBIDDEN", "This JOGIN CAD server has no accounts yet. Its owner creates the first one on the website.")
+            raise BridgeAuthError(403, "FORBIDDEN", "This KEVOS CAD server has no accounts yet. Its owner creates the first one on the website.")
         email = str(body.get("email") or "").strip().lower()[:200]
         password = str(body.get("password") or "")[:500]
         keys = ("ip:" + _client_ip(request), "email:" + email)
@@ -1299,7 +1299,7 @@ async def pair_password(request: Request):
             await asyncio.sleep(1)  # slow down guessing, as the sign-in page does
             raise BridgeAuthError(401, "INVALID_CREDENTIALS", "The email or password is wrong.")
         if user.get("suspended"):
-            raise BridgeAuthError(403, "ACCOUNT_SUSPENDED", "This JOGIN CAD account is suspended. Ask your administrator.")
+            raise BridgeAuthError(403, "ACCOUNT_SUSPENDED", "This KEVOS CAD account is suspended. Ask your administrator.")
         if pair["status"] != "pending" or pair["expires"] < time.time():
             raise BridgeAuthError(410, "PAIRING_CLOSED", "This pairing expired or was already decided. Click Pair again.")
         try:
@@ -1407,7 +1407,7 @@ async def device_blob(request: Request, blob_id: str):
 
 @router.get("/v2/bridge/update.json")
 async def bridge_update(request: Request):
-    """The current release of JOGIN CAD for SOLIDWORKS for registered computers, signed with this server's command key (which each
+    """The current release of KEVOS CAD for SOLIDWORKS for registered computers, signed with this server's command key (which each
     companion pinned at pairing). The operator writes bridge-release.json in the data folder:
     {"version", "msi_url" (https), "sha256", "size", "signer_thumbprints": [...], "notes"}. The companion still checks
     the MSI's hash, its Authenticode signature and signer, and asks the person before installing."""
@@ -1420,7 +1420,7 @@ async def bridge_update(request: Request):
     except ValueError:
         return _err(BridgeAuthError(500, "INTERNAL", "The published release record is not valid."))
     if keep is None:
-        return _err(BridgeAuthError(404, "INPUT_INVALID", "No JOGIN CAD for SOLIDWORKS release is published on this server."))
+        return _err(BridgeAuthError(404, "INPUT_INVALID", "No KEVOS CAD for SOLIDWORKS release is published on this server."))
     return _ok({"manifest_jws": sign_message(dict(keep, type="kevos.update"), "kevos-update")})
 
 
@@ -1505,7 +1505,7 @@ def pair_page(request: Request, code: str = ""):
 async def pair_page_post(request: Request):
     from urllib.parse import parse_qs
     if _open_and_remote(request):
-        raise HTTPException(403, "JOGIN CAD is not set up yet. Create the administrator account first.")
+        raise HTTPException(403, "KEVOS CAD is not set up yet. Create the administrator account first.")
     raw = await request.body()
     form = {k: v[0] for k, v in parse_qs(raw.decode(errors="ignore")).items()} if len(raw) < 20000 else {}
     code = form.get("code", "")

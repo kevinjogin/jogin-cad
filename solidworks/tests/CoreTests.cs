@@ -325,7 +325,7 @@ namespace OpenSketch.Sw.Tests
         }
     }
 
-    /// <summary>The JOGIN CAD names and mark the add-in and the Companion show (Core/BrandArt.cs).</summary>
+    /// <summary>The KEVOS CAD names and mark the add-in and the Companion show (Core/BrandArt.cs).</summary>
     public class BrandArtTests
     {
         [Fact]
@@ -334,17 +334,15 @@ namespace OpenSketch.Sw.Tests
             foreach (var keep in new[] { "https://bizomat.ai/cad", "https://cados.kevos.com", "https://cad.example.com", "http://localhost:8080", "" })
                 Assert.Equal(keep, OpenSketch.Sw.Bridge.DeviceConfig.CurrentAddress(keep));
             Assert.Null(OpenSketch.Sw.Bridge.DeviceConfig.CurrentAddress(null));
-            Assert.Equal("https://msp.kevinjogincom.workers.dev", OpenSketch.Sw.Bridge.DeviceConfig.Address);
+            Assert.Equal("https://kevos.com", OpenSketch.Sw.Bridge.DeviceConfig.Address);
         }
 
         [Fact]
         public void TheMarkPathsAreClosedPolygonsInsideTheTile()
         {
-            var j = BrandArt.Polygons(BrandArt.JPath);
-            var bar = BrandArt.Polygons(BrandArt.BarPath);
-            Assert.Single(j);
-            Assert.Single(bar);
-            foreach (var poly in new[] { j[0], bar[0] })
+            var k = BrandArt.Polygons(BrandArt.KPath);
+            Assert.Equal(2, k.Count);   // the arm and stem, and the leg
+            foreach (var poly in k)
             {
                 Assert.True(poly.Length % 2 == 0 && poly.Length >= 6);
                 for (var i = 0; i < poly.Length; i += 2)
@@ -363,14 +361,14 @@ namespace OpenSketch.Sw.Tests
         }
 
         [Fact]
-        public void TheTabIsJoginCadAndTheOldTabsGo()
+        public void TheTabIsKevosCadAndTheOldTabsGo()
         {
-            Assert.Equal("JOGIN CAD", BrandArt.TabName);
-            Assert.Equal(new[] { "KEVOS", "CADOS", "BIZOMAT", "JOGIN CAD" }, BrandArt.TabsToReplace());
-            Assert.Equal("JOGIN CAD", BrandArt.Product);
-            Assert.Equal("JOGIN CAD Companion", BrandArt.Companion);
-            Assert.Equal("JOGIN CAD for SOLIDWORKS", BrandArt.Package);
-            foreach (var old in new[] { "KEVOS", "BIZOMAT", "CADOS", "CAD Automation" })
+            Assert.Equal("KEVOS CAD", BrandArt.TabName);
+            Assert.Equal(new[] { "KEVOS", "CADOS", "BIZOMAT", "JOGIN CAD", "KEVOS CAD" }, BrandArt.TabsToReplace());
+            Assert.Equal("KEVOS CAD", BrandArt.Product);
+            Assert.Equal("KEVOS CAD Companion", BrandArt.Companion);
+            Assert.Equal("KEVOS CAD for SOLIDWORKS", BrandArt.Package);
+            foreach (var old in new[] { "JOGIN", "BIZOMAT", "CADOS", "CAD Automation", "OpenSketch" })
                 Assert.DoesNotContain(old, BrandArt.Package + BrandArt.Product + BrandArt.Companion);
         }
     }

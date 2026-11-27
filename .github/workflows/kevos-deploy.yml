@@ -1,25 +1,25 @@
-# Deploy JOGIN CAD: the Cloudflare Worker msp (cloudflare/mcp) and the Container it runs (the repository's Dockerfile),
-# at https://msp.kevinjogincom.workers.dev. The only way to production. It deploys nothing of any other product.
+# Deploy KEVOS CAD: the Cloudflare Worker kevos-cad (cloudflare/mcp) and the Container it runs (the repository's Dockerfile),
+# at https://kevos.com. The only way to production. It deploys nothing of any other product.
 #
 # When:
 # - on a push to main (a merged pull request) that changes what the Worker or the image is built from;
-# - by hand (Actions > Deploy JOGIN CAD (msp) > Run workflow, confirm = DEPLOY), for example after the secrets were set.
+# - by hand (Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, confirm = DEPLOY), for example after the secrets were set.
 #
 # Order: the tests (tests.yml) and, beside them, the image is built once and smoke-tested as a container
-# (.github/scripts/image-smoke.sh). Only when both pass: the R2 bucket msp-data is made when it is missing, the optional
+# (.github/scripts/image-smoke.sh). Only when both pass: the R2 bucket kevos-cad-data is made when it is missing, the optional
 # server secrets are set, `wrangler deploy` builds and pushes the image and deploys the Worker, and the checks run against
 # the live address. A failed check fails the run (Cloudflare keeps the earlier version's code until a deploy succeeds;
 # roll back with `npx wrangler rollback` in cloudflare/mcp).
 #
 # Repository secrets (Settings > Secrets and variables > Actions), this repository's own:
-#   CLOUDFLARE_API_TOKEN   an API token for the account of msp (Workers Scripts, Containers, Durable Objects and R2:
+#   CLOUDFLARE_API_TOKEN   an API token for the account of kevos-cad (Workers Scripts, Containers, Durable Objects and R2:
 #                          edit; Account Settings: read). Without it nothing is deployed and the run says so.
 #   CLOUDFLARE_ACCOUNT_ID  that account's id.
 # Optional, passed to the server only when set (cloudflare/mcp/src/settings.ts PASSED): OPENSKETCH_PASSWORD or
 # OPENSKETCH_MCP_TOKEN, OPENSKETCH_KEY_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OPENSKETCH_ACCESS_CODE. SETUP_KEY
 # (a fresh store) is set by hand with wrangler, never here: cloudflare/mcp/README.md, "First start".
 # Containers need the Workers Paid plan on the account: the owner turns it on; this workflow never changes a plan.
-name: Deploy JOGIN CAD (msp)
+name: Deploy KEVOS CAD (kevos-cad)
 
 on:
   push:
@@ -33,22 +33,22 @@ on:
       - "!solidworks/tests/**"
       - "cloudflare/mcp/**"
       - "!cloudflare/mcp/test/**"
-      - ".github/workflows/msp-deploy.yml"
+      - ".github/workflows/kevos-deploy.yml"
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type DEPLOY to deploy main to https://msp.kevinjogincom.workers.dev
+        description: Type DEPLOY to deploy main to https://kevos.com
         required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-msp
+  group: deploy-kevos-cad
   cancel-in-progress: false
 
 env:
-  PUBLIC_URL: https://msp.kevinjogincom.workers.dev
+  PUBLIC_URL: https://kevos.com
 
 jobs:
   gate:
@@ -81,7 +81,7 @@ jobs:
         run: bash .github/scripts/image-smoke.sh jogin-cad:check "${GITHUB_SHA::7}"
 
   deploy:
-    name: deploy msp
+    name: deploy kevos-cad
     needs: [tests, image]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -111,11 +111,11 @@ jobs:
       - name: Install and check the Worker
         if: steps.creds.outputs.ok == 'true'
         run: npm ci && npm run check
-      - name: The R2 bucket msp-data (made once)
+      - name: The R2 bucket kevos-cad-data (made once)
         if: steps.creds.outputs.ok == 'true'
         run: |
-          if npx wrangler r2 bucket info msp-data > /dev/null 2>&1; then echo "msp-data: found"
-          else npx wrangler r2 bucket create msp-data; fi
+          if npx wrangler r2 bucket info kevos-cad-data > /dev/null 2>&1; then echo "kevos-cad-data: found"
+          else npx wrangler r2 bucket create kevos-cad-data; fi
       - name: Optional server secrets (only those set in this repository)
         if: steps.creds.outputs.ok == 'true'
         env:
@@ -145,4 +145,4 @@ jobs:
       - name: Live checks
         if: steps.creds.outputs.ok == 'true'
         working-directory: .
-        run: bash .github/scripts/msp-checks.sh "$PUBLIC_URL" "${GITHUB_SHA::7}"
+        run: bash .github/scripts/kevos-checks.sh "$PUBLIC_URL" "${GITHUB_SHA::7}"

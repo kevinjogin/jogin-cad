@@ -1,4 +1,4 @@
-// The on-demand gate in front of JOGIN CAD's server (the Container).
+// The on-demand gate in front of KEVOS CAD's server (the Container).
 //
 // The computers keep one long poll open all the time (the Companion's GET /v2/device/next, the add-in's direct-link GET
 // /mcp/sw/next, each held 25 s) and post a heartbeat every minute (POST /v2/device/status). Forwarded to the server,
@@ -115,7 +115,7 @@ export class Gate {
 
   private persist(): void {
     this.savedAt = this.lastWork;
-    try { this.opts.save?.(this.lastWork); } catch (e) { console.error('JOGIN CAD: could not keep the last work time', e); }
+    try { this.opts.save?.(this.lastWork); } catch (e) { console.error('KEVOS CAD: could not keep the last work time', e); }
   }
 
   /**
@@ -165,7 +165,7 @@ export class Gate {
       try {
         await this.server.stop();
       } catch (e) {
-        console.error('JOGIN CAD: the idle server did not stop', e);
+        console.error('KEVOS CAD: the idle server did not stop', e);
       } finally {
         this.stopping = null;
       }

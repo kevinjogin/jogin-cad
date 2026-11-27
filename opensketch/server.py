@@ -211,7 +211,7 @@ class PagePolicy:
         return await self.app(scope, receive, with_policy)
 
 
-app = FastAPI(title="JOGIN CAD", lifespan=lifespan, docs_url=None, redoc_url=None)  # /docs is the documentation page
+app = FastAPI(title="KEVOS CAD", lifespan=lifespan, docs_url=None, redoc_url=None)  # /docs is the documentation page
 app.add_middleware(auth.PasswordGate)
 app.add_middleware(RequestLog)
 app.add_middleware(BodyLimit)  # before the sign-in gate reads anything
@@ -272,7 +272,7 @@ def _base(request: Request) -> str:
 
 def _mcp_base(request: Request) -> str:
     """The connector address AI apps are given: OPENSKETCH_MCP_URL when it is an https address ending in /mcp (on
-    Cloudflare, https://msp.kevinjogincom.workers.dev/mcp: the MCP server's own host), else the public address followed by /mcp.
+    Cloudflare, https://kevos.com/mcp: the MCP server's own host), else the public address followed by /mcp.
     The other addresses keep working for apps connected with them (canonical.py)."""
     v = os.environ.get("OPENSKETCH_MCP_URL", "").strip().rstrip("/")
     if v.startswith("https://") and v.endswith(mcp_server.PATHS[0]) and " " not in v:
@@ -490,7 +490,7 @@ def api_remove_user(user_id: str, request: Request):
     mcpauth.drop_user(user_id)  # their connected AI apps stop working too
     _forget(user_id)
     for d in devicebridge.devices_for({"id": user_id}):  # and their paired computers are cut off at once
-        devicebridge.revoke_device({"id": user_id}, d["id"], "This computer's account was removed from JOGIN CAD.")
+        devicebridge.revoke_device({"id": user_id}, d["id"], "This computer's account was removed from KEVOS CAD.")
     return {"removed": user_id}
 
 
@@ -679,7 +679,7 @@ def _sw_person(request: Request):
     tok = authz[7:].strip() if authz[:7].lower() == "bearer " else ""
     ok, user = swbridge.resolve(tok)
     if not ok:
-        page = f"your JOGIN CAD dashboard, {auth.public_url(dict(request.headers))}"
+        page = f"your KEVOS CAD dashboard, {auth.public_url(dict(request.headers))}"
         if swbridge.retired(tok):
             raise HTTPException(401, f"A new SOLIDWORKS key was made, so this one stopped working. Paste the new key from {page}")
         raise HTTPException(401, f"This SOLIDWORKS key is not valid. Copy the key again from {page}")
@@ -806,17 +806,17 @@ def api_sw_key(request: Request):
 def api_sw_download():
     if not SW_DOWNLOAD.is_file():
         raise HTTPException(404, "The SOLIDWORKS add-in package is not on this server.")
-    return FileResponse(SW_DOWNLOAD, filename="JOGIN-CAD-SOLIDWORKS-addin.zip", media_type="application/zip",
+    return FileResponse(SW_DOWNLOAD, filename="KEVOS-CAD-SOLIDWORKS-addin.zip", media_type="application/zip",
                         headers={"Cache-Control": "no-cache"})
 
 
-# The Windows installer (JOGIN CAD for SOLIDWORKS, an MSI built by solidworks.yml on Windows). Public: it holds no data.
-# Published under the service's own address: the Worker msp serves /downloads/ from R2 (cloudflare/mcp/src/downloads.ts;
+# The Windows installer (KEVOS CAD for SOLIDWORKS, an MSI built by solidworks.yml on Windows). Public: it holds no data.
+# Published under the service's own address: the Worker kevos-cad serves /downloads/ from R2 (cloudflare/mcp/src/downloads.ts;
 # the GitHub repositories and releases are private).
 
 
 def local_installer() -> Path | None:
-    """An installer the operator put in this server's own data folder (<data>/downloads/JOGIN-CAD-x64.msi, on a
+    """An installer the operator put in this server's own data folder (<data>/downloads/KEVOS-CAD-x64.msi, on a
     self-hosted server): served by the server itself. Never a file the server writes."""
     p = store.data_dir() / "downloads" / brand.INSTALLER_NAME
     return p if p.is_file() else None
@@ -1063,7 +1063,7 @@ async def oauth_token(request: Request):
     try:
         out = await _oauth_client_call(request, mcpauth.token)
     except mcpauth.OAuthError as e:
-        extra = {"WWW-Authenticate": 'Basic realm="JOGIN CAD"'} if e.status == 401 else {}
+        extra = {"WWW-Authenticate": 'Basic realm="KEVOS CAD"'} if e.status == 401 else {}
         return JSONResponse(e.body(), status_code=e.status, headers={**OAUTH_CORS, **extra})
     return JSONResponse(out, headers={**OAUTH_CORS, "Pragma": "no-cache"})
 

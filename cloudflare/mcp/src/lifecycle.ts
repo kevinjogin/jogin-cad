@@ -80,8 +80,8 @@ export class ContainerLifecycle {
 
   private watch(): void {
     this.exited = this.c.monitor().then(
-      () => this.log('JOGIN CAD stopped', { exitCode: 0 }),
-      (e: { exitCode?: number }) => this.log('JOGIN CAD stopped', { exitCode: e?.exitCode ?? null, error: String(e) }),
+      () => this.log('KEVOS CAD stopped', { exitCode: 0 }),
+      (e: { exitCode?: number }) => this.log('KEVOS CAD stopped', { exitCode: e?.exitCode ?? null, error: String(e) }),
     );
   }
 

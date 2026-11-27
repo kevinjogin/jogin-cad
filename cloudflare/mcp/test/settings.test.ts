@@ -43,7 +43,7 @@ describe('server environment', () => {
     expect(env).not.toHaveProperty('OPENSKETCH_DEBUG_ANYTHING');
     expect(env).not.toHaveProperty('OPENSKETCH_PASSWORD'); // not set here: a fresh server has none
     expect(env).not.toHaveProperty('DATA');
-    expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_') || k.startsWith('JOGIN_'))).toBe(true);
+    expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_') || k.startsWith('KEVOS_'))).toBe(true);
   });
 
   it('passes nothing of another product: no BIZOMAT setting reaches the server', () => {

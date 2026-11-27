@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  JOGIN CAD for SOLIDWORKS (called BIZOMAT CAD Automation for SOLIDWORKS in 0.13, CADOS for SOLIDWORKS in 0.12.0 to
+  KEVOS CAD for SOLIDWORKS (called BIZOMAT CAD Automation for SOLIDWORKS in 0.13, CADOS for SOLIDWORKS in 0.12.0 to
   0.12.2, and KEVOS Bridge up to 0.11): one MSI (WiX Toolset 5, per machine, x64) for each Windows computer that runs
   SOLIDWORKS. The UpgradeCode, the component key paths (so their generated GUIDs), the COM class ids, the install folder,
   the registry keys and the Run value's name are unchanged, so it upgrades every earlier version in place. The MSI is
-  JOGIN-CAD-<version>-x64.msi, also published as JOGIN-CAD-x64.msi. Only the names people read changed.
+  KEVOS-CAD-<version>-x64.msi, also published as KEVOS-CAD-x64.msi. Only the names people read changed.
 
   Installs into C:\Program Files\KEVOS\Bridge (the folder keeps its earlier name):
-    OpenSketch.Sw.dll          the add-in (COM; Tools > Add-Ins > JOGIN CAD; loaded at start-up)
-    KEVOS.Companion.exe        the JOGIN CAD Companion, the per-user background app (tray), started at every sign-in
+    OpenSketch.Sw.dll          the add-in (COM; Tools > Add-Ins > KEVOS CAD; loaded at start-up)
+    KEVOS.Companion.exe        the KEVOS CAD Companion, the per-user background app (tray), started at every sign-in
     OpenSketchSW.exe, OpenSketch.swb   the earlier per-user installer and launcher macro (fallback)
   Registers (HKLM, 64-bit view): the two COM classes as regasm /codebase would, the SOLIDWORKS add-in entry (one entry
   serves every SOLIDWORKS version installed), the install record, and the companion in Run for every user.
@@ -16,25 +16,25 @@
   Upgrades: a newer MSI replaces the older one (MajorUpgrade); the companion is closed and the person is asked to close
   SOLIDWORKS while files are replaced. Settings and each user's registration live outside the install folder
   (HKCU\Software\KEVOS, %LOCALAPPDATA%\KEVOS, the Windows key store) and are kept across upgrades, repairs and
-  uninstalls. CAD files are never touched. Repair: msiexec /fa <the .msi> (or Apps > JOGIN CAD for SOLIDWORKS > Modify >
+  uninstalls. CAD files are never touched. Repair: msiexec /fa <the .msi> (or Apps > KEVOS CAD for SOLIDWORKS > Modify >
   Repair).
 
-  Properties: GATEWAY_URL=https://msp.kevinjogincom.workers.dev (the JOGIN CAD service the companion pairs with;
+  Properties: GATEWAY_URL=https://kevos.com (the KEVOS CAD service the companion pairs with;
   optional, the pairing window suggests it otherwise).
   Build: installer/build.ps1 (Windows, after solidworks/build.sh). Variables: Version, Source (the built files).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="JOGIN CAD for SOLIDWORKS" Manufacturer="JOGIN CAD" Version="$(var.Version)" UpgradeCode="cef90528-e91b-42ae-9556-f70a612cb58f"
+  <Package Name="KEVOS CAD for SOLIDWORKS" Manufacturer="KEVOS CAD" Version="$(var.Version)" UpgradeCode="cef90528-e91b-42ae-9556-f70a612cb58f"
            Scope="perMachine" Compressed="yes" InstallerVersion="500" Language="1033">
-    <SummaryInformation Description="JOGIN CAD for SOLIDWORKS: your AI assistant works in SOLIDWORKS on this computer" Manufacturer="JOGIN CAD" />
-    <MajorUpgrade DowngradeErrorMessage="A newer JOGIN CAD for SOLIDWORKS is already installed. To go back to an older one, uninstall the newer one first (your settings and this computer's registration are kept)."
+    <SummaryInformation Description="KEVOS CAD for SOLIDWORKS: your AI assistant works in SOLIDWORKS on this computer" Manufacturer="KEVOS CAD" />
+    <MajorUpgrade DowngradeErrorMessage="A newer KEVOS CAD for SOLIDWORKS is already installed. To go back to an older one, uninstall the newer one first (your settings and this computer's registration are kept)."
                   Schedule="afterInstallInitialize" AllowSameVersionUpgrades="no" />
     <MediaTemplate EmbedCab="yes" />
 
-    <Launch Condition="Installed OR VersionNT64" Message="JOGIN CAD for SOLIDWORKS needs 64-bit Windows 10 or 11." />
-    <Launch Condition="Installed OR NETFRAMEWORK48" Message="JOGIN CAD for SOLIDWORKS needs .NET Framework 4.8 (part of Windows 10 version 1903 and later, and Windows 11). Install it from Microsoft, then run this again." />
+    <Launch Condition="Installed OR VersionNT64" Message="KEVOS CAD for SOLIDWORKS needs 64-bit Windows 10 or 11." />
+    <Launch Condition="Installed OR NETFRAMEWORK48" Message="KEVOS CAD for SOLIDWORKS needs .NET Framework 4.8 (part of Windows 10 version 1903 and later, and Windows 11). Install it from Microsoft, then run this again." />
     <!-- any .NET Framework 4.x Release value passes here; Windows 10 1903+ and Windows 11 have 4.8, older ones fail at start with a clear message -->
     <Property Id="NETFRAMEWORK48">
       <RegistrySearch Id="NetFx48" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Bitness="always64" />
@@ -42,14 +42,14 @@
 
     <Property Id="GATEWAY_URL" Secure="yes" />
     <Property Id="ARPPRODUCTICON" Value="KevosIcon" />
-    <Property Id="ARPHELPLINK" Value="https://msp.kevinjogincom.workers.dev/docs" />
-    <Property Id="ARPURLINFOABOUT" Value="https://msp.kevinjogincom.workers.dev/" />
-    <Property Id="ARPCOMMENTS" Value="Settings and this computer's registration are kept when it is removed. Use the Start menu entry Remove this computer from JOGIN CAD first if the computer leaves your account." />
+    <Property Id="ARPHELPLINK" Value="https://kevos.com/docs" />
+    <Property Id="ARPURLINFOABOUT" Value="https://kevos.com/" />
+    <Property Id="ARPCOMMENTS" Value="Settings and this computer's registration are kept when it is removed. Use the Start menu entry Remove this computer from KEVOS CAD first if the computer leaves your account." />
     <Icon Id="KevosIcon" SourceFile="$(var.Source)/KEVOS.Companion.exe" />
 
     <util:CloseApplication Id="CloseCompanion" Target="KEVOS.Companion.exe" CloseMessage="yes" TerminateProcess="1" RebootPrompt="no" />
     <util:CloseApplication Id="AskToCloseSolidWorks" Target="SLDWORKS.exe" PromptToContinue="yes" RebootPrompt="no"
-                           Description="Please close SOLIDWORKS (save your work first) so the JOGIN CAD add-in can be installed, then click Retry." />
+                           Description="Please close SOLIDWORKS (save your work first) so the KEVOS CAD add-in can be installed, then click Retry." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="KevosDir" Name="KEVOS">
@@ -58,10 +58,10 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <!-- the Start menu folder people see; its Id and the component's key path (so its GUID) are unchanged -->
-      <Directory Id="KevosMenu" Name="JOGIN CAD" />
+      <Directory Id="KevosMenu" Name="KEVOS CAD" />
     </StandardDirectory>
 
-    <Feature Id="Main" Title="JOGIN CAD for SOLIDWORKS" Level="1">
+    <Feature Id="Main" Title="KEVOS CAD for SOLIDWORKS" Level="1">
       <ComponentGroupRef Id="Files" />
       <ComponentGroupRef Id="Registration" />
       <ComponentRef Id="MenuShortcuts" />
@@ -83,7 +83,7 @@
       <Component Id="LegacyConfig" Bitness="always64">
         <File Id="LegacyConfig" Source="$(var.Source)/OpenSketchSW.exe.config" KeyPath="yes" />
       </Component>
-      <!-- the JOGIN CAD mark (the file keeps its earlier name) next to the add-in in Tools > Add-Ins (Icon Path below) -->
+      <!-- the KEVOS CAD mark (the file keeps its earlier name) next to the add-in in Tools > Add-Ins (Icon Path below) -->
       <Component Id="AddinIcon" Bitness="always64">
         <File Id="AddinIcon" Source="$(var.Source)/BIZOMAT.bmp" KeyPath="yes" />
       </Component>
@@ -152,9 +152,9 @@
       <Component Id="SolidWorksAddin" Bitness="always64">
         <RegistryKey Root="HKLM" Key="SOFTWARE\SolidWorks\Addins\{275256ff-b73a-4e4f-9ea8-842b6626d471}">
           <RegistryValue Type="integer" Value="1" KeyPath="yes" />
-          <RegistryValue Name="Title" Type="string" Value="JOGIN CAD" />
+          <RegistryValue Name="Title" Type="string" Value="KEVOS CAD" />
           <RegistryValue Name="Icon Path" Type="string" Value="[#AddinIcon]" />
-          <RegistryValue Name="Description" Type="string" Value="JOGIN CAD: your AI assistant (Claude, ChatGPT...) builds parts, assemblies and drawings in SOLIDWORKS" />
+          <RegistryValue Name="Description" Type="string" Value="KEVOS CAD: your AI assistant (Claude, ChatGPT...) builds parts, assemblies and drawings in SOLIDWORKS" />
         </RegistryKey>
       </Component>
       <Component Id="InstallRecord" Bitness="always64">
@@ -174,10 +174,10 @@
     </ComponentGroup>
 
     <Component Id="MenuShortcuts" Directory="KevosMenu" Bitness="always64">
-      <Shortcut Id="StartCompanion" Name="JOGIN CAD Companion" Target="[#CompanionExe]" WorkingDirectory="INSTALLFOLDER" Description="Status, pairing, pause" />
-      <Shortcut Id="PairComputer" Name="Pair this computer with JOGIN CAD" Target="[#CompanionExe]" Arguments="--pair" WorkingDirectory="INSTALLFOLDER" />
-      <Shortcut Id="Diagnostics" Name="JOGIN CAD diagnostics" Target="[#CompanionExe]" Arguments="--diagnose" WorkingDirectory="INSTALLFOLDER" />
-      <Shortcut Id="Unpair" Name="Remove this computer from JOGIN CAD" Target="[#CompanionExe]" Arguments="--unpair" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="StartCompanion" Name="KEVOS CAD Companion" Target="[#CompanionExe]" WorkingDirectory="INSTALLFOLDER" Description="Status, pairing, pause" />
+      <Shortcut Id="PairComputer" Name="Pair this computer with KEVOS CAD" Target="[#CompanionExe]" Arguments="--pair" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="Diagnostics" Name="KEVOS CAD diagnostics" Target="[#CompanionExe]" Arguments="--diagnose" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="Unpair" Name="Remove this computer from KEVOS CAD" Target="[#CompanionExe]" Arguments="--unpair" WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveKevosMenu" On="uninstall" />
       <RegistryValue Root="HKLM" Key="SOFTWARE\KEVOS\Bridge" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
     </Component>

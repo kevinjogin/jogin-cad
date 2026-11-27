@@ -3,7 +3,7 @@ import { guardSetup, setupOpen } from '../src/setup';
 import { serverEnv } from '../src/settings';
 
 const KEY = 'k'.repeat(24);
-const B = 'https://msp.example.workers.dev';
+const B = 'https://kevos-cad.example.workers.dev';
 
 describe('setup of a fresh store', () => {
   it('is closed without SETUP_KEY: nothing is guarded and the server keeps refusing an empty store', async () => {
@@ -22,11 +22,11 @@ describe('setup of a fresh store', () => {
     expect(wrong.refuse?.status).toBe(403);
     const ok = await guardSetup(new Request(`${B}/setup?key=${KEY}`), KEY);
     expect(ok.refuse).toBeNull();
-    expect(ok.setCookie).toMatch(/^jogin_setup=[0-9a-f]{64}; Path=\/setup; Max-Age=1800; HttpOnly; Secure; SameSite=Strict$/);
+    expect(ok.setCookie).toMatch(/^kevos_setup=[0-9a-f]{64}; Path=\/setup; Max-Age=1800; HttpOnly; Secure; SameSite=Strict$/);
     const value = ok.setCookie!.split(';')[0];
     const post = await guardSetup(new Request(`${B}/setup`, { method: 'POST', headers: { cookie: `a=b; ${value}` } }), KEY);
     expect(post.refuse).toBeNull();
-    const forged = await guardSetup(new Request(`${B}/setup`, { method: 'POST', headers: { cookie: 'jogin_setup=' + '0'.repeat(64) } }), KEY);
+    const forged = await guardSetup(new Request(`${B}/setup`, { method: 'POST', headers: { cookie: 'kevos_setup=' + '0'.repeat(64) } }), KEY);
     expect(forged.refuse?.status).toBe(403);
   });
 

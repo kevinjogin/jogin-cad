@@ -117,7 +117,7 @@ namespace OpenSketch.Sw.Core
             }
             if (!key.StartsWith("oss_"))
             {
-                Set("The key must start with oss_ (copy it from JOGIN CAD: Settings > Add-in key).", false);
+                Set("The key must start with oss_ (copy it from KEVOS CAD: Settings > Add-in key).", false);
                 return;
             }
             var backoff = 2;
@@ -179,9 +179,9 @@ namespace OpenSketch.Sw.Core
             {
                 var text = r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 if (r.StatusCode == HttpStatusCode.Unauthorized)
-                    throw new Fatal(J.Str(SafeParse(text), "detail") ?? "The server did not accept this key. Copy it again from JOGIN CAD: Settings > Add-in key.");
+                    throw new Fatal(J.Str(SafeParse(text), "detail") ?? "The server did not accept this key. Copy it again from KEVOS CAD: Settings > Add-in key.");
                 if (r.StatusCode == HttpStatusCode.NotFound)
-                    throw new Fatal("This server has no SOLIDWORKS link. Check the address (it is the JOGIN CAD service, e.g. https://msp.kevinjogincom.workers.dev).");
+                    throw new Fatal("This server has no SOLIDWORKS link. Check the address (it is the KEVOS CAD service, e.g. https://kevos.com).");
                 if (!r.IsSuccessStatusCode) throw new IOException("hello: HTTP " + (int)r.StatusCode + " " + Trim(text));
                 var d = Json.ParseObject(text);
                 session = J.Str(d, "session");
@@ -273,7 +273,7 @@ namespace OpenSketch.Sw.Core
                     using (var r = c.http.SendAsync(req).GetAwaiter().GetResult())
                     {
                         if (!r.IsSuccessStatusCode)
-                            throw new IOException("Could not send " + name + " to JOGIN CAD: HTTP " + (int)r.StatusCode + " " +
+                            throw new IOException("Could not send " + name + " to KEVOS CAD: HTTP " + (int)r.StatusCode + " " +
                                                   Trim(r.Content.ReadAsStringAsync().GetAwaiter().GetResult()));
                     }
                 }

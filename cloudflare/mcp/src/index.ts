@@ -1,4 +1,4 @@
-// msp: the Cloudflare Worker in front of JOGIN CAD's server (https://msp.kevinjogincom.workers.dev).
+// kevos-cad: the Cloudflare Worker in front of KEVOS CAD's server (https://kevos.com).
 //
 // The server (the Python app in this repository: MCP over Streamable HTTP with OAuth 2.1, the pages, the SOLIDWORKS
 // computers' link) needs an OpenCascade CAD kernel, worker processes and files on disk, so it runs unchanged as a
@@ -35,7 +35,7 @@ export interface Env {
   OPENSKETCH_ACCESS_CODE?: string;
   OPENSKETCH_INSTALLER_URL?: string;
   OPENSKETCH_VERSION?: string;
-  JOGIN_DOWNLOADS_URL?: string;
+  KEVOS_DOWNLOADS_URL?: string;
   /** "1": paused for maintenance (settings.ts isPaused). A secret, so it changes without a new image. */
   CAD_PAUSED?: string;
   /** Minutes without work before the server is stopped (default 20). */
@@ -53,16 +53,16 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === WORKER_HEALTH) {
-      return Response.json({ ok: true, worker: 'msp', version: env.OPENSKETCH_VERSION ?? 'dev', paused: isPaused(env) },
+      return Response.json({ ok: true, worker: 'kevos-cad', version: env.OPENSKETCH_VERSION ?? 'dev', paused: isPaused(env) },
         { headers: { 'cache-control': 'no-store' } });
     }
     const download = await handleDownload(request, env.DATA);
     if (download) return download;
     if (isPaused(env)) {
       try {
-        if (await main(env).pause()) console.log('JOGIN CAD paused: the server was stopped');
+        if (await main(env).pause()) console.log('KEVOS CAD paused: the server was stopped');
       } catch (e) {
-        console.error('msp could not stop the container', e);
+        console.error('kevos-cad could not stop the container', e);
       }
       return unavailable(PAUSED_DETAIL);
     }
@@ -75,7 +75,7 @@ export default {
       out.headers.append('set-cookie', setup.setCookie);
       return out;
     } catch (e) {
-      console.error('msp could not reach the container', e);
+      console.error('kevos-cad could not reach the container', e);
       return unavailable('the container could not be reached');
     }
   },

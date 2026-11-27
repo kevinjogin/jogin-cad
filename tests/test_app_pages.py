@@ -1,4 +1,4 @@
-"""The signed-in JOGIN CAD app (app_pages.py): six sections behind sign-in, the BIZOMAT brand on each (the
+"""The signed-in KEVOS CAD app (app_pages.py): six sections behind sign-in, the BIZOMAT brand on each (the
 wordmark, the platform menu, the legal links), no old product name, a Tools list that matches exactly what the AI
 assistant can call, and a History backed by the real command record."""
 import asyncio
@@ -15,7 +15,7 @@ SECTIONS = {
     "/dashboard": "Engineering, made intelligent.",
     "/assistant": "Work in SOLIDWORKS by asking.",
     "/solidworks": "Your SOLIDWORKS connection.",
-    "/tools": "Everything JOGIN CAD can do.",
+    "/tools": "Everything KEVOS CAD can do.",
     "/history": "What your assistant has done.",
     "/settings": "Account and access.",
 }
@@ -42,15 +42,15 @@ def test_every_section_needs_sign_in_and_carries_the_brand():
         page = owner.get(path)
         assert page.status_code == 200 and heading in page.text, path
         t = page.text
-        assert "/ui/app.js" in t and 'class="jc-name"' in t and 'class="jc-mark"' in t, path
+        assert "/ui/app.js" in t and 'class="kv-cad"' in t and 'class="kv-wordmark"' in t, path
         # an independent product: no link to, and no name of, another product
         assert "bizomat" not in t.lower() and "Project Management" not in t and "ERP" not in t, path
         assert 'href="/privacy"' in t, path
-        assert "\u00a9 " in t and " JOGIN CAD. All rights reserved." in t, path
-        assert "<title>" in t and " | JOGIN CAD</title>" in t, path
+        assert "\u00a9 " in t and " KEVOS CAD. All rights reserved." in t, path
+        assert "<title>" in t and " | KEVOS CAD</title>" in t, path
         # no old name (the repository's address and the stylesheet's file name are not names people read)
         visible = t.replace("jogkev-creator/CADOS", "").replace("cados.css", "")
-        assert "OpenSketch" not in t and "oss_" not in t and "CADOS" not in visible and "KEVOS" not in visible, path
+        assert "OpenSketch" not in t and "oss_" not in t and "CADOS" not in visible and "JOGIN" not in visible, path
         for href, label, _ in [(h, lbl, k) for h, lbl, k in __import__("opensketch.brand", fromlist=["APP_NAV"]).APP_NAV]:
             assert f'href="{href}"' in t and label in t, (path, label)
     # no section without a real feature behind it (there are no stored automations to show)
@@ -59,9 +59,9 @@ def test_every_section_needs_sign_in_and_carries_the_brand():
     # the signed-in home page is the app's Home
     assert "Engineering, made intelligent." in owner.get("/").text
     # the app script, the design tokens and the marks are public files with no data; retired marks are gone
-    for f in ("/ui/app.js", "/ui/jogin-tokens.css", "/favicon.svg", "/favicon.ico"):
+    for f in ("/ui/app.js", "/ui/kevos-tokens.css", "/favicon.svg", "/favicon.ico"):
         assert anon.get(f).status_code == 200, f
-    assert "JOGIN CAD" in anon.get("/favicon.svg").text
+    assert "KEVOS CAD" in anon.get("/favicon.svg").text
     for gone in ("/ui/kevos-wordmark.svg", "/ui/bizomat-logo-light.svg", "/ui/bizomat-tokens.css"):
         assert anon.get(gone).status_code == 404, gone
 
@@ -69,7 +69,7 @@ def test_every_section_needs_sign_in_and_carries_the_brand():
 def test_a_missing_page_is_branded_for_browsers_and_json_for_programs():
     owner = _owner()
     r = owner.get("/no-such-page", headers={"Accept": "text/html"})
-    assert r.status_code == 404 and "This page does not exist." in r.text and "JOGIN CAD" in r.text
+    assert r.status_code == 404 and "This page does not exist." in r.text and "KEVOS CAD" in r.text
     j = owner.get("/api/no-such-thing", headers={"Accept": "text/html"})
     assert j.status_code == 404 and j.headers["content-type"].startswith("application/json")
 
@@ -94,7 +94,7 @@ def test_history_shows_the_real_command_record(base, companions):
 def test_the_owner_adds_people_with_a_password_and_resets_it():
     owner = _owner()
     page = owner.get("/admin")
-    assert page.status_code == 200 and "People on this JOGIN CAD server." in page.text and 'href="/admin"' in page.text
+    assert page.status_code == 200 and "People on this KEVOS CAD server." in page.text and 'href="/admin"' in page.text
     r = owner.post("/api/account/users", json={"email": "Pat@Example.com", "name": "Pat", "password": "given-pass-1"})
     assert r.status_code == 200 and r.json()["user"]["role"] == "member" and r.json()["user"]["email"] == "pat@example.com"
     assert owner.post("/api/account/users", json={"email": "pat@example.com", "password": "given-pass-1"}).status_code == 400
@@ -151,22 +151,22 @@ def test_a_computer_pairs_with_the_persons_own_password(base, companions):
     assert again.status_code == 410  # a pairing is decided once
 
 
-def test_sign_in_pages_say_jogin_cad_and_returning_people_go_straight_back(monkeypatch):
+def test_sign_in_pages_say_kevos_cad_and_returning_people_go_straight_back(monkeypatch):
     """No internal name on the setup or sign-in pages, and a person already signed in on this browser who opens
     /login is sent on to where they were going (sessions last 90 days)."""
     monkeypatch.setenv("OPENSKETCH_PASSWORD", "server-secret")
     anon = TestClient(server.app)
     setup = anon.get("/login").text
-    assert "Set up JOGIN CAD" in setup and "shows only once" in setup
+    assert "Set up KEVOS CAD" in setup and "shows only once" in setup
     owner = TestClient(server.app)
     owner.post("/setup", data={"name": "Owner", "email": "owner@example.com", "new_password": "correct horse",
                                "server_password": "server-secret", "next": "/"})
     login = anon.get("/login").text
-    assert "Welcome back" in login and "Set up JOGIN CAD" not in login  # every later visit gets Sign in
-    assert "<h1>Sign in to JOGIN CAD</h1>" in login and ">JOGIN CAD</span>" in login  # the product they sign in to
-    assert "<title>Sign in | JOGIN CAD</title>" in login
+    assert "Welcome back" in login and "Set up KEVOS CAD" not in login  # every later visit gets Sign in
+    assert "<h1>Sign in to KEVOS CAD</h1>" in login and ">KEVOS CAD</span>" in login  # the product they sign in to
+    assert "<title>Sign in | KEVOS CAD</title>" in login
     for page in (setup, login):
-        assert "OpenSketch" not in page and "OPENSKETCH" not in page and "CADOS" not in page and "KEVOS" not in page
+        assert "OpenSketch" not in page and "OPENSKETCH" not in page and "CADOS" not in page and "JOGIN" not in page
         assert "bizomat" not in page.lower()
     r = owner.get("/login?next=/history", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/history"
@@ -285,24 +285,24 @@ def test_a_suspended_persons_computer_is_refused_until_they_are_resumed(base, co
 
 
 def test_support_and_downloads_follow_the_settings(monkeypatch):
-    """Support and the published installer are JOGIN CAD's own: settings, else the service's own pages; anything that
+    """Support and the published installer are KEVOS CAD's own: settings, else the service's own pages; anything that
     is not an http(s) address falls back to the default."""
     from opensketch import brand
-    monkeypatch.setenv("JOGIN_SUPPORT_URL", "https://help.example.com/")
-    monkeypatch.setenv("JOGIN_DOWNLOADS_URL", "https://files.example.com/jogin")
+    monkeypatch.setenv("KEVOS_SUPPORT_URL", "https://help.example.com/")
+    monkeypatch.setenv("KEVOS_DOWNLOADS_URL", "https://files.example.com/kevos")
     owner = _owner()
     for page in (owner.get("/dashboard").text, TestClient(server.app).get("/overview").text):
         assert 'href="https://help.example.com"' in page
-    assert brand.installer_url() == "https://files.example.com/jogin/JOGIN-CAD-x64.msi"
-    assert brand.checksum_url() == "https://files.example.com/jogin/JOGIN-CAD-x64.msi.sha256"
-    monkeypatch.setenv("JOGIN_SUPPORT_URL", "javascript:alert(1)")
-    monkeypatch.delenv("JOGIN_DOWNLOADS_URL")
+    assert brand.installer_url() == "https://files.example.com/kevos/KEVOS-CAD-x64.msi"
+    assert brand.checksum_url() == "https://files.example.com/kevos/KEVOS-CAD-x64.msi.sha256"
+    monkeypatch.setenv("KEVOS_SUPPORT_URL", "javascript:alert(1)")
+    monkeypatch.delenv("KEVOS_DOWNLOADS_URL")
     page = owner.get("/dashboard").text
     assert "javascript:" not in page and 'href="/docs#troubleshooting"' in page
-    assert brand.installer_url() == "https://msp.kevinjogincom.workers.dev/downloads/JOGIN-CAD-x64.msi"
+    assert brand.installer_url() == "https://kevos.com/downloads/KEVOS-CAD-x64.msi"
 
 
-def test_public_pages_carry_the_jogin_cad_footer():
+def test_public_pages_carry_the_kevos_cad_footer():
     """The footer: the product, its description, its own pages and the copyright line; nothing of another product."""
     from opensketch import brand
     page = TestClient(server.app).get("/overview").text

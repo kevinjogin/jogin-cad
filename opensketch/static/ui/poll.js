@@ -5,7 +5,7 @@
 // - the first input after that: one request at once, then every `ms` again;
 // - after a failed request (network, 5xx, the service starting): `ms` doubled per failure, up to MAX_MS, with jitter,
 //   back to `ms` after a success.
-// Loaded before app.js (window.JoginPoll); also a CommonJS module for the tests (tests/js/poll.test.mjs).
+// Loaded before app.js (window.KevosPoll); also a CommonJS module for the tests (tests/js/poll.test.mjs).
 (function (root) {
   'use strict';
   var ACTIVE_MS = 120000;
@@ -85,6 +85,6 @@
     return p;
   }
 
-  root.JoginPoll = { makePoller: makePoller, attach: attach, ACTIVE_MS: ACTIVE_MS, MAX_MS: MAX_MS };
-  if (typeof module !== 'undefined' && module.exports) module.exports = root.JoginPoll;
+  root.KevosPoll = { makePoller: makePoller, attach: attach, ACTIVE_MS: ACTIVE_MS, MAX_MS: MAX_MS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.KevosPoll;
 })(typeof window !== 'undefined' ? window : globalThis);

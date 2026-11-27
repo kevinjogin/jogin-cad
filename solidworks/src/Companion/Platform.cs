@@ -186,7 +186,7 @@ namespace Kevos.Companion
                 {
                     var err = Marshal.GetLastWin32Error();
                     if (first && (err == 5 || err == 231))
-                        throw new UnauthorizedAccessException($"Another process already holds the Companion's pipe {name} (error {err}). The JOGIN CAD Companion will not share it. Restart Windows; if this stays, check for malware.");
+                        throw new UnauthorizedAccessException($"Another process already holds the Companion's pipe {name} (error {err}). The KEVOS CAD Companion will not share it. Restart Windows; if this stays, check for malware.");
                     throw new Win32Exception(err);
                 }
                 first = false;

@@ -1,4 +1,4 @@
-# JOGIN CAD server image (the Cloudflare Container behind the Worker msp; any Docker host works).
+# KEVOS CAD server image (the Cloudflare Container behind the Worker kevos-cad; any Docker host works).
 #
 #   docker build -t opensketch .
 #   docker run -p 8080:8080 -e OPENSKETCH_PASSWORD=... -v opensketch-data:/data opensketch

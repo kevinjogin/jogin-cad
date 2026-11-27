@@ -1,5 +1,5 @@
 /* Inter Tight (the body family, variable 100-900) and Inter, served by this server itself: no request to another
-   site, so a page view tells no one else you visited. The heading face, Oxanium, is in /ui/jogin-tokens.css.
+   site, so a page view tells no one else you visited.
    Latin and latin-ext subsets (a browser fetches latin-ext only for characters that need it). SIL OFL 1.1, see OFL.txt. */
 @font-face {
   font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap;

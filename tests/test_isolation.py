@@ -1,4 +1,4 @@
-"""JOGIN CAD stands alone: its own accounts and sign-in, no link to another product's services, and a /healthz that
+"""KEVOS CAD stands alone: its own accounts and sign-in, no link to another product's services, and a /healthz that
 tells the Cloudflare host whether a CAD command still runs (so an idle stop never cuts one off)."""
 import asyncio
 import importlib

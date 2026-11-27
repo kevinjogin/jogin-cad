@@ -1,4 +1,4 @@
-"""A JOGIN CAD Companion stand-in for tests: pairs with the server, signs every request with its own device key,
+"""A KEVOS CAD Companion stand-in for tests: pairs with the server, signs every request with its own device key,
 verifies every command's signature against the gateway key it pinned at pairing, refuses replays and commands for
 other computers, acknowledges, reports progress, uploads files in chunks and posts results, as
 solidworks/src/Core/Bridge2 does. Commands are answered by a handler (canned answers or SimSW)."""
@@ -150,7 +150,7 @@ class FakeCompanion:
             self._ackmsg(cid, "duplicate", status="running")
             return
         elif not self.instances:
-            problem = ("INSTANCE_NOT_RUNNING", f"SOLIDWORKS is not running on {self.name}. Open SOLIDWORKS there; JOGIN CAD "
+            problem = ("INSTANCE_NOT_RUNNING", f"SOLIDWORKS is not running on {self.name}. Open SOLIDWORKS there; KEVOS CAD "
                                                "connects by itself.")
         if problem:
             self.rejected.append((cid, problem[0]))

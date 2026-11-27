@@ -1,4 +1,4 @@
-// What the Worker tells JOGIN CAD's server when it starts the container, and how it hands requests on.
+// What the Worker tells KEVOS CAD's server when it starts the container, and how it hands requests on.
 // Kept apart from index.ts (which needs the Workers runtime) so the tests run on Node.
 
 import { PERSIST_HOST } from './persist';
@@ -13,9 +13,9 @@ import { CAD_LANES, WORKER_MAX_MB } from './sizing';
  *   private address and of the upload and download link signatures (opensketch/auth.py _base_secret, mcp_token);
  * - OPENSKETCH_KEY_SECRET: the key of the stored Google client secret (opensketch/secretbox.py);
  * - GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: Google sign-in set on the server rather than on the Admin page;
- * - JOGIN_SUPPORT_URL, JOGIN_DOWNLOADS_URL: where Support and the published installer are (opensketch/brand.py);
+ * - KEVOS_SUPPORT_URL, KEVOS_DOWNLOADS_URL: where Support and the published installer are (opensketch/brand.py);
  * - OPENSKETCH_ADDIN_URL: where the add-in update message points.
- * The workflow msp-deploy.yml sets the ones held as repository secrets.
+ * The workflow kevos-deploy.yml sets the ones held as repository secrets.
  */
 export const PASSED = [
   'OPENSKETCH_PUBLIC_URL',
@@ -31,8 +31,8 @@ export const PASSED = [
   'OPENSKETCH_KEY_SECRET',
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
-  'JOGIN_SUPPORT_URL',
-  'JOGIN_DOWNLOADS_URL',
+  'KEVOS_SUPPORT_URL',
+  'KEVOS_DOWNLOADS_URL',
 ] as const;
 
 /** The secrets above that the earlier Fly server may have had: set the same values here to keep its keys working. */
@@ -71,7 +71,7 @@ export function serverEnv(env: Record<string, unknown>): Record<string, string> 
 
 /**
  * The request as the server should see it. The Worker states the scheme and host the visitor used (the request's own
- * URL: https://msp.kevinjogincom.workers.dev/...), replacing whatever a client
+ * URL: https://kevos.com/...), replacing whatever a client
  * sent, because the server builds its OAuth addresses, cookie flags and same-site checks from them (opensketch/auth.py
  * public_url, _secure, _request_base, the Origin check; mcpauth.py base_url).
  */
@@ -98,7 +98,7 @@ export const WORKER_HEALTH = '/__worker/health';
 /** What a visitor gets while the container cannot be started (a deploy in progress, or no data in R2 yet). */
 export function unavailable(detail: string): Response {
   return new Response(
-    JSON.stringify({ error: 'JOGIN CAD is starting or unavailable. Try again in a minute.', detail }),
+    JSON.stringify({ error: 'KEVOS CAD is starting or unavailable. Try again in a minute.', detail }),
     { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '30', 'cache-control': 'no-store' } },
   );
 }

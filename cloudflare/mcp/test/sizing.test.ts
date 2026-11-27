@@ -64,8 +64,8 @@ describe('Wrangler configuration', () => {
   const main = jsonc('../wrangler.jsonc');
   const legacy = jsonc('../wrangler.default-policy.jsonc');
 
-  it('the Worker is msp on workers.dev, one CadHost on the durable_object policy', () => {
-    expect(main.name).toBe('msp');
+  it('the Worker is kevos-cad at kevos.com, one CadHost on the durable_object policy', () => {
+    expect(main.name).toBe('kevos-cad');
     expect(main.workers_dev).toBe(true);
     expect(main.containers).toHaveLength(1);
     const c = main.containers[0];
@@ -77,11 +77,11 @@ describe('Wrangler configuration', () => {
     expect(main.durable_objects.bindings).toEqual([{ name: 'CAD', class_name: 'CadHost' }]);
     expect(main.migrations[0].new_sqlite_classes).toEqual(['CadHost']);
     expect(main.r2_buckets.map((b: { binding: string; bucket_name: string }) => [b.binding, b.bucket_name]))
-      .toEqual([['DATA', 'msp-data']]);
+      .toEqual([['DATA', 'kevos-cad-data']]);
   });
 
   it('the fallback on the default policy has the same size and one instance', () => {
-    expect(legacy.name).toBe('msp');
+    expect(legacy.name).toBe('kevos-cad');
     const c = legacy.containers[0];
     expect(c.class_name).toBe('CadServer');
     expect(c.scheduling_policy ?? 'default').toBe('default');
@@ -93,7 +93,20 @@ describe('Wrangler configuration', () => {
   it('both keep the server asleep after 20 idle minutes and name no other product', () => {
     for (const cfg of [main, legacy]) {
       expect(cfg.vars.CAD_IDLE_MINUTES).toBe('20');
-      expect(JSON.stringify(cfg)).not.toMatch(/bizomat|kevos|cados/i);
+      expect(JSON.stringify(cfg)).not.toMatch(/bizomat|cados|\bjogin|\bmsp\b/i);
+    }
+  });
+
+  it('both serve KEVOS CAD at kevos.com (and www) and touch no other host of the zone', () => {
+    for (const cfg of [main, legacy]) {
+      expect(cfg.routes).toEqual([
+        { pattern: 'kevos.com', custom_domain: true },
+        { pattern: 'www.kevos.com', custom_domain: true },
+      ]);
+      expect(cfg.vars.OPENSKETCH_PUBLIC_URL).toBe('https://kevos.com');
+      expect(cfg.vars.OPENSKETCH_MCP_URL).toBe('https://kevos.com/mcp');
+      expect(cfg.vars.OPENSKETCH_REDIRECT_HOSTS.split(',')).toEqual(['www.kevos.com', 'kevos-cad.kevinjogincom.workers.dev']);
+      expect(cfg.r2_buckets).toEqual([{ binding: 'DATA', bucket_name: 'kevos-cad-data' }]);
     }
   });
 });

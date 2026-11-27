@@ -24,11 +24,11 @@ namespace OpenSketch.Sw.Bridge
 
         public bool Paired => !string.IsNullOrEmpty(DeviceId) && GatewayJwk != null && !Revoked;
 
-        /// <summary>JOGIN CAD's own service.</summary>
+        /// <summary>KEVOS CAD's own service.</summary>
         public const string Address = BrandArt.ServiceUrl;
 
         /// <summary>
-        /// The address to use for a saved one: always the saved one. JOGIN CAD never moves a computer from another
+        /// The address to use for a saved one: always the saved one. KEVOS CAD never moves a computer from another
         /// service by itself (a computer paired with an earlier service stays with it until the person pairs it here).
         /// </summary>
         public static string CurrentAddress(string url) => url;
@@ -74,7 +74,7 @@ namespace OpenSketch.Sw.Bridge
     }
 
     /// <summary>
-    /// The companion's signed HTTPS link to the JOGIN CAD gateway (devicebridge.py). Every request carries a device proof:
+    /// The companion's signed HTTPS link to the KEVOS CAD gateway (devicebridge.py). Every request carries a device proof:
     /// a JWS by this computer's key over the method, path and query, the time, a one-time id and the body's SHA-256,
     /// so no password, token or key is ever sent. The server's clock (KEVOS-Server-Time) corrects ours.
     /// </summary>
@@ -108,7 +108,7 @@ namespace OpenSketch.Sw.Bridge
         public HttpReply Send(string method, string pathQs, byte[] body, string contentType, TimeSpan timeout, CancellationToken stop = default(CancellationToken))
         {
             if (!Gateway.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !IsLoopback(Gateway))
-                throw new IOException("The JOGIN CAD service address must start with https:// (plain http only on this computer).");
+                throw new IOException("The KEVOS CAD service address must start with https:// (plain http only on this computer).");
             body = body ?? new byte[0];
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(stop))
             using (var req = new HttpRequestMessage(new HttpMethod(method), Gateway + pathQs))

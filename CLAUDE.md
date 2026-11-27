@@ -4,14 +4,17 @@ Guidance for AI coding agents (and people) working in this repository.
 
 ## What this repo is
 
-JOGIN CAD: an independent AI-powered CAD automation and SOLIDWORKS MCP service (owner, 27 Nov 2026). AI apps (Claude,
+KEVOS CAD: an independent AI-powered CAD automation and SOLIDWORKS MCP service (owner, 27 Nov 2026: first named JOGIN
+CAD that day, then KEVOS CAD in kevos.com's style, at https://kevos.com, the main KEVOS site). AI apps (Claude,
 ChatGPT and other MCP clients) call the `sw_` MCP tools; the server checks each sketch and feature with its own
-build123d/OpenCascade kernel and sketch solver, queues the work, and the JOGIN CAD add-in in SOLIDWORKS (`solidworks/`,
-C#) builds native SOLIDWORKS features on the person's own computer. Service: https://msp.kevinjogincom.workers.dev
-(Cloudflare Worker `msp`, `cloudflare/mcp`). License: AGPL-3.0-only.
+build123d/OpenCascade kernel and sketch solver, queues the work, and the KEVOS CAD add-in in SOLIDWORKS (`solidworks/`,
+C#) builds native SOLIDWORKS features on the person's own computer. Service: https://kevos.com
+(Cloudflare Worker `kevos-cad` with the Custom Domains kevos.com and www.kevos.com, `cloudflare/mcp`; the zone kevos.com
+is on the owner's Cloudflare account, which also holds other products' zones and Workers: touch none of them, and never
+the record `cados.kevos.com`, which points at BIZOMAT's Fly app). License: AGPL-3.0-only.
 
 This repository (kevinjogin/jogin-cad, private) started on 27 Nov 2026 from kevinjogin/bizomat-cad main (98b984f), the
-code of BIZOMAT CAD Automation (CADOS by KEVOS before). JOGIN CAD is a separate product: never access, change or deploy
+code of BIZOMAT CAD Automation (CADOS by KEVOS before). KEVOS CAD is a separate product: never access, change or deploy
 anything of BIZOMAT (its repositories, website, ERP, its Fly app `cados`, its Cloudflare resources), and never add ERP
 or BIZOMAT functions here. The BIZOMAT ERP link, its status reports, the document scan, Sign in with BIZOMAT, the Fly
 deployment and the BIZOMAT laptop scripts were removed on that day.
@@ -21,7 +24,7 @@ Internal names stay for compatibility (existing installs, keys and data depend o
 `OpenSketchSW.exe`, `KEVOS.Companion.exe`, `BIZOMAT.bmp`), registry keys (`HKCU\Software\OpenSketch`,
 `Software\KEVOS\Bridge`), the install folder `C:\Program Files\KEVOS\Bridge`, the Run value "KEVOS Companion", the
 pipe `KEVOS.Bridge.<SID>`, the bridge protocol's `KEVOS-*` headers, the MCP tool names, `cados.css`, and the MSI's
-UpgradeCode. Everything people read says JOGIN CAD.
+UpgradeCode. Everything people read says KEVOS CAD.
 
 ## Rules
 
@@ -31,13 +34,18 @@ UpgradeCode. Everything people read says JOGIN CAD.
   Worker with `cd cloudflare/mcp && npm ci && npm run check` (Node 22, python3). For page changes, check the page in
   Chromium with Playwright at desktop and phone width.
 - No emojis anywhere. Plain language, short sentences, little text on pages.
-- Brand: JOGIN CAD. Never "OpenSketch", "CADOS", "KEVOS", "BIZOMAT" or "CAD Automation" in anything people read (pages,
-  MCP server name, messages, the add-in, the Companion, the installer); real file paths and names stay. The mark is a
-  white J with a teal bar on a navy tile: `brand.mark_svg` for pages, `solidworks/src/Core/BrandArt.cs` (the same
-  outline as straight-line polygons) for the add-in and the Companion; the icons are rendered from it. Description:
+- Brand: KEVOS CAD (owner, 27 Nov 2026). Never "OpenSketch", "CADOS", "JOGIN", "BIZOMAT" or "CAD Automation" in
+  anything people read (pages, MCP server name, messages, the add-in, the Companion, the installer); real file paths and
+  names stay. The look is kevos.com's: paper #fbfaf7, ink #1c1b19, muted #69665f, accent #c2410c (hover #9a3412) for
+  buttons and links, 8 px buttons, 14 px cards, one font (Inter Tight), light theme; the KEVOS logo's colours: orange
+  #d24400 for the K and the wordmark, navy #002884 for dark panels, blue #3366ff for diagrams only. Header: the official
+  KEVOS wordmark (`brand.WORDMARK_PATH`, kevos.com's file, with the registered mark) and "CAD". The mark is the KEVOS K
+  in orange on a light tile: `brand.K_PATH` / `brand.mark_svg` for pages and the favicon,
+  `solidworks/src/Core/BrandArt.cs` `KPath` (the same polygons; `tests/test_installer.py` checks they are equal) for the
+  add-in and the Companion; the icons, the add-in's 16 px bitmap and the sharing image are rendered from them. Description:
   "Independent AI-powered CAD automation and SOLIDWORKS MCP service." Footer: `brand.copyright_line()` ("(c) <year>
-  JOGIN CAD. All rights reserved."), Documentation, Privacy, Support (`JOGIN_SUPPORT_URL`, else /docs#troubleshooting).
-  One design system: tokens in `static/ui/jogin-tokens.css`, components in `static/ui/cados.css`, shared
+  KEVOS CAD. All rights reserved."), Documentation, Privacy, Support (`KEVOS_SUPPORT_URL`, else /docs#troubleshooting).
+  One design system: tokens in `static/ui/kevos-tokens.css`, components in `static/ui/cados.css`, shared
   head/header/footer in `brand.py`; fonts served from `opensketch/static/fonts` (no third-party requests). Copy claims
   only what the code does.
 - The feature format (`docs/DOCUMENT.md`, the registry in `opensketch/features/`) is the contract between the AI,
@@ -52,16 +60,16 @@ UpgradeCode. Everything people read says JOGIN CAD.
 - No personal, client or confidential details in code, comments, tests or docs. No credentials anywhere in the
   repository. Nothing public links to GitHub (the repository is private). Downloads are served by the Worker from R2.
 - CI: `tests.yml` (pytest main and `-m slow`, npm test, the Worker's check) on pull requests and non-main pushes;
-  `msp-deploy.yml` is the only way to production (tests, image build and smoke test, then `wrangler deploy` and live
+  `kevos-deploy.yml` is the only way to production (tests, image build and smoke test, then `wrangler deploy` and live
   checks; repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it skips with a warning without them);
   `solidworks.yml` (add-in, MSI on Windows, releases); `installer-test.yml` (install, test-sign, upgrade from 0.13.0 on
   Windows). Ruleset for main: `.github/rulesets/main.json` (the owner applies it with `gh api`, README section 8).
   Python pins in requirements.txt (image) and requirements-dev.txt (CI), with hashes.
 - Never create paid infrastructure or change a plan; never deploy untested changes.
 
-## Current state (server 0.8, JOGIN CAD for SOLIDWORKS 0.14.0, 27 Nov 2026)
+## Current state (server 0.8, KEVOS CAD for SOLIDWORKS 0.15.0, 27 Nov 2026)
 
-- Cloudflare (`cloudflare/mcp`, Worker `msp`, https://msp.kevinjogincom.workers.dev, `workers_dev` on): every request
+- Cloudflare (`cloudflare/mcp`, Worker `kevos-cad`, https://kevos.com, `workers_dev` on): every request
   goes to one Durable Object `CadHost` (`src/host.ts`, instance "main") on Cloudflare's `durable_object` scheduling
   policy (beta; `@cloudflare/containers` supports only the deprecated `default` one): it starts the Container itself
   (`ctx.container.start`, `src/lifecycle.ts`) with the image built from the Dockerfile and the size in `src/sizing.ts`
@@ -80,15 +88,18 @@ UpgradeCode. Everything people read says JOGIN CAD.
   by `_routed` tools and `swbridge.call`). `/downloads/<name>` is served from R2 `downloads/` without the server
   (`src/downloads.ts`). A fresh store is set up only with the Worker secret `SETUP_KEY` (`src/setup.ts`: /setup only
   from the browser that opened `/setup?key=`; it also lets the server start empty). Data: `opensketch/persist.py`
-  restores the data folder from R2 `msp-data` (`data/<name>`) through the Worker's outbound handler
-  (`http://persist.jogin.internal`, `src/persist.ts`) and copies changes back every 2 s; it refuses to start on an
+  restores the data folder from R2 `kevos-cad-data` (`data/<name>`) through the Worker's outbound handler
+  (`http://persist.kevos.internal`, `src/persist.ts`) and copies changes back every 2 s; it refuses to start on an
   empty store unless `OPENSKETCH_PERSIST_EMPTY_OK`. A fresh store is the only approved start: the earlier Fly copy tool
   was removed (27 Nov 2026) so no other product's accounts or keys come in wholesale; a future per-person move is only a
   proposal (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`). Tests: `cloudflare/mcp/test` (vitest).
-  Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; a placeholder Worker `msp` (no bindings,
-  workers.dev off); no bucket `msp-data`; Workers Free plan (the Containers API answers that it needs Workers Paid).
-  Nothing deployed from here.
-- MCP (`mcp_server.py`): one MCPServer "JOGIN CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
+  Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; Workers Free plan (the Containers API answers that
+  it needs Workers Paid); no Worker `kevos-cad`, no bucket `kevos-cad-data`; the Workers `msp` (an earlier placeholder
+  for this product), `throbbing-block-6c61` and `workos-platform-preview` (the owner deletes the ones not needed); the
+  zone kevos.com has no Worker route, no Pages project, placeholder proxied `A` records for kevos.com and www (192.0.2.1)
+  that must go before the Custom Domains are added, mail (Proton), `shop` (Payhip) and `cados.kevos.com` (BIZOMAT's
+  Fly app: never touch). Nothing deployed from here.
+- MCP (`mcp_server.py`): one MCPServer "KEVOS CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
   and `sw_selftest.py`, plus `request_upload`), at `/mcp` and `/solidworks/mcp` (Bearer, OAuth) and `<path>/<key>` (the
   private address). Stateless Streamable HTTP, event-stream answers with a comment every 15 s.
 - OAuth (`mcpauth.py`): DCR, client metadata documents (`safefetch.py`), PKCE S256, refresh rotation, revoke; one
@@ -107,14 +118,14 @@ UpgradeCode. Everything people read says JOGIN CAD.
 - Pages: `/` (product page, or Home when signed in), `/overview`, `/docs`, `/privacy` (says the service runs on
   Cloudflare), the app (`app_pages.py`: Home, CAD Assistant, SOLIDWORKS, Tools, History, Settings, Admin for the owner),
   sign-in pages (`auth.PAGE`). The installer download `/download/solidworks` (signed in) redirects to
-  `OPENSKETCH_INSTALLER_URL`, else serves `<data>/downloads/JOGIN-CAD-x64.msi`, else the release record's `msi_url`,
-  else `brand.installer_url()` (`JOGIN_DOWNLOADS_URL`, default `<service>/downloads/JOGIN-CAD-x64.msi`).
-- Windows: add-in 0.14.0 (`solidworks/Directory.Build.props`): the JOGIN CAD tab, menu and task pane (the BIZOMAT,
-  CADOS and KEVOS tabs are removed at start), Tools > Add-Ins title JOGIN CAD, default service address
-  https://msp.kevinjogincom.workers.dev for the direct link and the Companion's pairing window. `DeviceConfig.CurrentAddress`
+  `OPENSKETCH_INSTALLER_URL`, else serves `<data>/downloads/KEVOS-CAD-x64.msi`, else the release record's `msi_url`,
+  else `brand.installer_url()` (`KEVOS_DOWNLOADS_URL`, default `<service>/downloads/KEVOS-CAD-x64.msi`).
+- Windows: add-in 0.15.0 (`solidworks/Directory.Build.props`; 0.14.0 was JOGIN CAD): the KEVOS CAD tab, menu and task
+  pane (the JOGIN CAD, BIZOMAT, CADOS and KEVOS tabs are removed at start), Tools > Add-Ins title KEVOS CAD, default service address
+  https://kevos.com for the direct link and the Companion's pairing window. `DeviceConfig.CurrentAddress`
   keeps every saved address: no computer is moved from another service by itself. Installer
-  (`installer/KEVOS-Bridge.wxs`): "JOGIN CAD for SOLIDWORKS" by JOGIN CAD, Start menu folder JOGIN CAD,
-  `JOGIN-CAD-<version>-x64.msi` and `JOGIN-CAD-x64.msi`; UpgradeCode, component GUIDs, COM ids, folders, registry keys
+  (`installer/KEVOS-Bridge.wxs`): "KEVOS CAD for SOLIDWORKS" by KEVOS CAD, Start menu folder KEVOS CAD,
+  `KEVOS-CAD-<version>-x64.msi` and `KEVOS-CAD-x64.msi`; UpgradeCode, component GUIDs, COM ids, folders, registry keys
   and the Run value unchanged (upgrades 0.13 and earlier in place). Development signing still uses the existing
   certificate `CN=BIZOMAT Development` (CB6DBE74...) on the owner's PC (`docs/BIZOMAT-DEV-SIGNING.md`).
 - Wake-ups (27 Nov 2026): the app pages poll through `static/ui/poll.js` (every 4 s only while the page is visible and
@@ -124,7 +135,7 @@ UpgradeCode. Everything people read says JOGIN CAD.
   The Companion's tray menu has Connect / Disconnect (`CompanionEngine.SetConnected`, saved as `disconnected` in its
   config): disconnected, it sends nothing at all; a running command finishes and its result is delivered first.
 - Verified on 27 Nov 2026 in the build session: pytest 413 passed, 1 skipped (the slow C# end-to-end test included);
-  `npm test` 16; the Worker's check (72 tests); `solidworks/build.sh test` (39 .NET tests); the image smoke test (every server check;
+  `npm test` 16; the Worker's check (73 tests); `solidworks/build.sh test` (39 .NET tests); the image smoke test (every server check;
   the local image had no add-in package). The whole stack under `wrangler dev` (Worker, Durable Object gate, local R2,
   the Container; the image built on Ubuntu 24.04 because that session's network allowed no Debian mirror), 27 of 27
   checks: polls and heartbeats answered without starting the server, guarded setup, MCP initialize and 31 tools, OAuth
@@ -132,7 +143,7 @@ UpgradeCode. Everything people read says JOGIN CAD.
   download), data in R2, the idle stop while the add-in kept polling, the wake on work with the add-in reconnecting
   (first call connected after 4.7 s), the account restored from R2; again on `CadHost` (`durable_object` policy, the
   final code): 27 of 27, cold start 4.9 s, first call after the wake 8.1 s. Not yet: a deploy (Workers Paid), the production
-  Debian image built and smoke-tested by msp-deploy.yml, a copy of any earlier data, a real SOLIDWORKS against the
+  Debian image built and smoke-tested by kevos-deploy.yml, a copy of any earlier data, a real SOLIDWORKS against the
   Cloudflare service.
 
 ## SOLIDWORKS add-in and tools
@@ -189,25 +200,25 @@ UpgradeCode. Everything people read says JOGIN CAD.
   Wire (ids, times, 4-byte-length frames), ReplayGuard, PipeLink (the add-in's pipe client: reader thread for pings and
   cancels, one worker for commands, outbox across reconnects, at-most-once by command id), CloudLink and
   CompanionEngine (the Companion's core: signed long poll, verification, routing to a SOLIDWORKS session, spool,
-  persistent outbox, heartbeats), Destructive), Addin (Entry: JOGIN CAD menu (title JOGIN CAD in Tools > Add-Ins), KevosUi CommandManager group and JOGIN CAD tab (removes the old KEVOS tab), CadosPane task pane (state, Connect/Disconnect, prompts to copy, confirmation setting, activity, links); Host:
+  persistent outbox, heartbeats), Destructive), Addin (Entry: KEVOS CAD menu (title KEVOS CAD in Tools > Add-Ins), KevosUi CommandManager group and KEVOS CAD tab (removes the old KEVOS tab), CadosPane task pane (state, Connect/Disconnect, prompts to copy, confirmation setting, activity, links); Host:
   the direct link and the Companion link, UI-thread snapshot of documents, document events, modal-dialog check,
   Safety confirmation of destructive ops; CompanionPipe: the pipe client that checks its server is the installed
   Companion; ConnectForm; Settings in HKCU\Software\OpenSketch and HKCU\Software\KEVOS\Bridge; Log in
   %LOCALAPPDATA%\OpenSketch\SolidWorks; Commands, Files, Pick, Sketches, Features, Edits with Journal rollback,
   Assembly), App `OpenSketchSW.exe` (Install for me = per-user COM registration + the launcher macro
   `Documents\OpenSketch\OpenSketch.swb`; Remove; "Connect to the open SOLIDWORKS" from outside, direct link only).
-  The COM ids are unchanged (existing registrations and the macro keep working); the add-in's title is JOGIN CAD.
-- JOGIN CAD Companion (`solidworks/src/Companion`, `KEVOS.Companion.exe`, net48, compiles Core, no SOLIDWORKS reference):
+  The COM ids are unchanged (existing registrations and the macro keep working); the add-in's title is KEVOS CAD.
+- KEVOS CAD Companion (`solidworks/src/Companion`, `KEVOS.Companion.exe`, net48, compiles Core, no SOLIDWORKS reference):
   tray app, one per Windows user, starts at sign-in (HKLM Run from the MSI; per-user opt-out flag), pairing window,
   device key in CNG (TPM first, not exportable), the pipe `\\.\pipe\KEVOS.Bridge.<SID>` (first instance, user-only
   DACL, remote clients rejected, clients must be SLDWORKS.exe with the installed add-in), SOLIDWORKS detection and the
   LoadAddIn fallback, removal of old per-user OpenSketch registrations, crash restart, logs in
   %LOCALAPPDATA%\KEVOS\Bridge\logs, diagnostics, updater (gateway-signed manifest, hash, Authenticode, same publisher,
   the person asked). `--pair`, `--diagnose`, `--unpair`, `--startup on|off`, `--exit`.
-- Installer (`installer/KEVOS-Bridge.wxs`, `installer/build.ps1`): WiX 5 per-machine x64 MSI "JOGIN CAD for
-  SOLIDWORKS" (UpgradeCode unchanged: upgrades every earlier version in place), `JOGIN-CAD-<version>-x64.msi` plus the
-  stable `JOGIN-CAD-x64.msi`; built and (with secrets) signed by the `installer` job in `solidworks.yml` on Windows;
-  releases `bridge-latest` and `bridge-v<version>` (private). Public copies: the owner puts them in R2 (`msp-data`,
+- Installer (`installer/KEVOS-Bridge.wxs`, `installer/build.ps1`): WiX 5 per-machine x64 MSI "KEVOS CAD for
+  SOLIDWORKS" (UpgradeCode unchanged: upgrades every earlier version in place), `KEVOS-CAD-<version>-x64.msi` plus the
+  stable `KEVOS-CAD-x64.msi`; built and (with secrets) signed by the `installer` job in `solidworks.yml` on Windows;
+  releases `bridge-latest` and `bridge-v<version>` (private). Public copies: the owner puts them in R2 (`kevos-cad-data`,
   `downloads/<name>`, cloudflare/mcp/README.md "Publish the installer"), served at `<service>/downloads/`. `build.ps1`'s
   `release.json` points there. `tests/test_installer.py` keeps the MSI, the add-in code and the download link in step.
   `build.ps1` signs with a store certificate by thumbprint (`-CertThumbprint`/KEVOS_SIGN_THUMBPRINT) or a `.pfx` (CI);

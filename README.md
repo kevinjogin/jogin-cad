@@ -1,13 +1,13 @@
-# JOGIN CAD
+# KEVOS CAD
 
 Independent AI-powered CAD automation and SOLIDWORKS MCP service.
 
-Your AI assistant (Claude, ChatGPT or another MCP client) calls JOGIN CAD's tools. The service checks each sketch and
-feature with its own CAD kernel (build123d on OpenCascade, and a sketch solver), and the JOGIN CAD add-in builds them as
+Your AI assistant (Claude, ChatGPT or another MCP client) calls KEVOS CAD's tools. The service checks each sketch and
+feature with its own CAD kernel (build123d on OpenCascade, and a sketch solver), and the KEVOS CAD add-in builds them as
 native, editable SOLIDWORKS features on the person's own computer.
 
-- Service: https://msp.kevinjogincom.workers.dev (Cloudflare Worker `msp`)
-- AI connector: https://msp.kevinjogincom.workers.dev/mcp (OAuth 2.1; a private address `/mcp/<key>` for clients that
+- Service: https://kevos.com (Cloudflare Worker `kevos-cad`)
+- AI connector: https://kevos.com/mcp (OAuth 2.1; a private address `/mcp/<key>` for clients that
   cannot sign in)
 - Installation guide: [docs/INSTALL.md](docs/INSTALL.md)
 - License: AGPL-3.0-only (LICENSE)
@@ -28,26 +28,26 @@ native, editable SOLIDWORKS features on the person's own computer.
 ## 1. Architecture
 
 ```
-AI app ──HTTPS /mcp──> Worker msp ──> Durable Object CadHost   ──> Container: the Python server (FastAPI, MCP, OAuth,
-                          │            (on-demand gate)              CAD kernel, CAD workers) ──> R2 msp-data (data)
+AI app ──HTTPS /mcp──> Worker kevos-cad ──> Durable Object CadHost   ──> Container: the Python server (FastAPI, MCP, OAuth,
+                          │            (on-demand gate)              CAD kernel, CAD workers) ──> R2 kevos-cad-data (data)
 Windows computer          │
-  JOGIN CAD Companion ──HTTPS /v2/ (signed, outgoing only)──┘
-  JOGIN CAD add-in in SOLIDWORKS <──local named pipe── Companion
+  KEVOS CAD Companion ──HTTPS /v2/ (signed, outgoing only)──┘
+  KEVOS CAD add-in in SOLIDWORKS <──local named pipe── Companion
 ```
 
-- **Worker `msp`** (`cloudflare/mcp`): the public gateway. It hands every request to one Durable Object, which runs the
+- **Worker `kevos-cad`** (`cloudflare/mcp`): the public gateway. It hands every request to one Durable Object, which runs the
   Container and answers the computers' long polls and heartbeats itself while the server sleeps, so the server runs
   only when there is work (`src/gate.ts`). It serves the published installer from R2 (`/downloads/`) and guards the
   first set-up of a fresh store (`src/setup.ts`).
-- **Server** (`opensketch/`, Python 3.12): the MCP server "JOGIN CAD" with 31 tools (`sw_*` and `request_upload`),
+- **Server** (`opensketch/`, Python 3.12): the MCP server "KEVOS CAD" with 31 tools (`sw_*` and `request_upload`),
   OAuth 2.1 for AI apps, accounts and sign-in (email and password, optional Google), the pages, the computers'
   signed link (`devicebridge.py`, `docs/BRIDGE-PROTOCOL.md`), the add-in's direct link (`swbridge.py`), uploads and
   exports. Heavy CAD work runs in worker processes (`cadworker.py`).
-- **Data**: the server's data folder lives in R2 (`msp-data`, keys `data/<file>`): the supervisor restores it before the
+- **Data**: the server's data folder lives in R2 (`kevos-cad-data`, keys `data/<file>`): the supervisor restores it before the
   server starts and copies every change back within 2 s (`opensketch/persist.py`). The Container's disk is never the
   only copy.
-- **Windows** (`solidworks/`, .NET Framework 4.8): the add-in (COM `ISwAddin`, Tools > Add-Ins > JOGIN CAD) and the
-  JOGIN CAD Companion (tray app, one signed outgoing link, pairing, updates). One MSI installs both (`installer/`).
+- **Windows** (`solidworks/`, .NET Framework 4.8): the add-in (COM `ISwAddin`, Tools > Add-Ins > KEVOS CAD) and the
+  KEVOS CAD Companion (tray app, one signed outgoing link, pairing, updates). One MSI installs both (`installer/`).
 
 The feature format (`docs/DOCUMENT.md`) is the contract between the AI, the kernel and the add-in; the bridge protocol
 (`docs/BRIDGE-PROTOCOL.md`) between the service, the Companion and the add-in.
@@ -58,7 +58,7 @@ The feature format (`docs/DOCUMENT.md`) is the contract between the AI, the kern
 | --- | --- |
 | `opensketch/` | The server (the package keeps its internal name) |
 | `solver/` | The sketch solver (Node) |
-| `cloudflare/mcp/` | The Worker `msp`: gate, data store, downloads, setup guard; `wrangler.jsonc` |
+| `cloudflare/mcp/` | The Worker `kevos-cad`: gate, data store, downloads, setup guard; `wrangler.jsonc` |
 | `solidworks/` | The add-in, the Companion, the launcher, their tests (`build.sh test`) |
 | `installer/` | The MSI (WiX 5) and development signing |
 | `windows/` | A server on one Windows PC, for development and self-hosting |
@@ -67,7 +67,7 @@ The feature format (`docs/DOCUMENT.md`) is the contract between the AI, the kern
 
 Internal names stay for compatibility: the `opensketch` package and `OPENSKETCH_*` settings, the add-in's COM class
 ids, ProgIDs and file names (`OpenSketch.Sw.dll`, `KEVOS.Companion.exe`), registry keys, the install folder, the bridge
-protocol's `KEVOS-*` headers and the MSI's UpgradeCode. Everything people read says JOGIN CAD.
+protocol's `KEVOS-*` headers and the MSI's UpgradeCode. Everything people read says KEVOS CAD.
 
 ## 3. Local development
 
@@ -90,17 +90,21 @@ cd cloudflare/mcp && npm ci && npm run check   # the Worker (Node 22)
 
 ## 5. Deployment (Cloudflare)
 
-GitHub Actions deploys, nothing else: `.github/workflows/msp-deploy.yml`. On a push to `main` that changes what the
+GitHub Actions deploys, nothing else: `.github/workflows/kevos-deploy.yml`. On a push to `main` that changes what the
 Worker or the image is built from (or by hand with `confirm` = `DEPLOY`), it runs the tests, builds and smoke-tests the
-image, makes the R2 bucket `msp-data` once, sets the optional server secrets, runs `wrangler deploy` and checks the live
-service (`.github/scripts/msp-checks.sh`).
+image, makes the R2 bucket `kevos-cad-data` once, sets the optional server secrets, runs `wrangler deploy` and checks the live
+service (`.github/scripts/kevos-checks.sh`).
 
 Before the first deploy, the owner:
 
 1. turns on the Workers Paid plan on the Cloudflare account (Containers need it);
 2. adds the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, Containers, Durable Objects, R2: edit;
-   Account Settings: read) and `CLOUDFLARE_ACCOUNT_ID`;
-3. after the first deploy, sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start"). JOGIN CAD
+   Account Settings: read; Zone kevos.com: Workers Routes and DNS edit, for the Custom Domains) and
+   `CLOUDFLARE_ACCOUNT_ID`;
+3. deletes the two placeholder records of the zone kevos.com (`A kevos.com 192.0.2.1` and `A www.kevos.com 192.0.2.1`,
+   proxied): a Custom Domain cannot be added over an existing record. Every other record stays (mail, `shop`, and
+   `cados.kevos.com`, which belongs to another product);
+4. after the first deploy, sets up a fresh store (`SETUP_KEY`, `cloudflare/mcp/README.md` "First start"). KEVOS CAD
    has its own accounts; no other server's data is copied (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`).
 
 ## 6. Settings and secrets
@@ -108,8 +112,8 @@ Before the first deploy, the owner:
 | Name | Where | What |
 | --- | --- | --- |
 | `OPENSKETCH_PUBLIC_URL`, `OPENSKETCH_MCP_URL` | `wrangler.jsonc` vars | The service and connector addresses |
-| `JOGIN_DOWNLOADS_URL` | vars | Where the published installer is (`/downloads`) |
-| `JOGIN_SUPPORT_URL` | optional | The Support link (default: the troubleshooting guide) |
+| `KEVOS_DOWNLOADS_URL` | vars | Where the published installer is (`/downloads`) |
+| `KEVOS_SUPPORT_URL` | optional | The Support link (default: the troubleshooting guide) |
 | `CAD_IDLE_MINUTES` | vars | Minutes without work before the server is stopped (20) |
 | `SETUP_KEY` | Worker secret, first start only | Lets the owner set up a fresh store |
 | `CAD_PAUSED` | Worker secret | Maintenance: 503 and the server stopped |
@@ -117,8 +121,8 @@ Before the first deploy, the owner:
 
 ## 7. The add-in, the installer and releases
 
-`solidworks/Directory.Build.props` holds the version (0.14.0). `solidworks.yml` builds and tests the add-in on every
-change and the MSI on Windows (`JOGIN-CAD-<version>-x64.msi` and `JOGIN-CAD-x64.msi`); `installer-test.yml` installs,
+`solidworks/Directory.Build.props` holds the version (0.15.0). `solidworks.yml` builds and tests the add-in on every
+change and the MSI on Windows (`KEVOS-CAD-<version>-x64.msi` and `KEVOS-CAD-x64.msi`); `installer-test.yml` installs,
 test-signs and upgrades it on Windows (from 0.13.0, built from ce0c810). Release signing waits for a commercial
 certificate (`docs/KEVOS-SIGNING.md`); development signing: `docs/BIZOMAT-DEV-SIGNING.md`. The owner publishes an
 installer to R2 (`cloudflare/mcp/README.md`, "Publish the installer").
@@ -128,7 +132,7 @@ installer to R2 (`cloudflare/mcp/README.md`, "Publish the installer").
 | Workflow | Starts on | Does |
 | --- | --- | --- |
 | `tests.yml` | pull request, push to a branch other than `main`, by hand, called by the deploy | pytest (main and slow), npm test, the Worker's check |
-| `msp-deploy.yml` | push to `main` changing the Worker or the image; by hand | Tests, image smoke test, deploy of the Worker `msp`, live checks |
+| `kevos-deploy.yml` | push to `main` changing the Worker or the image; by hand | Tests, image smoke test, deploy of the Worker `kevos-cad`, live checks |
 | `solidworks.yml` | push of `solidworks/`, `installer/` or itself, tags, pull request, by hand | Add-in build and tests; the MSI on Windows; releases |
 | `installer-test.yml` | pull request and push (not `main`) touching the installer, by hand | Builds, test-signs, installs, upgrades and removes the MSI on Windows |
 

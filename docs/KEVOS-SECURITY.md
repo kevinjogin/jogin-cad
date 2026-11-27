@@ -1,4 +1,4 @@
-# JOGIN CAD security
+# KEVOS CAD security
 
 ## What is protected, and from whom
 
@@ -27,7 +27,7 @@ administrator of the computer, and a compromised KEVOS server (it is the trusted
 | Authorize the device that receives it | The gateway routes only to the signed-in person's own, not-removed computers (`devices.owner`), and the command names its one `device_id`; a Companion refuses a command for another computer (`WRONG_DEVICE`). Removing a computer on the home page ends its session at once and refuses its key from then on. |
 | Validate all parameters | Three times: the MCP tool (types, ranges, the feature registry, the sketch solver, drawing actions) before anything is sent; the gateway (known op, at most 1 MiB, no credentials); the Companion and add-in (signature, expiry, known op, parameters object, spool paths), then each SOLIDWORKS handler's own checks. |
 | Prevent replay | Device requests: one-time `jti` (kept 6 minutes), time window of 120 s, body hash. Commands: unique id, expiry (at most 15 minutes after creation), executed at most once (ids kept on disk by the Companion until a day after they expire, and in memory by the add-in); a repeat is answered `duplicate`, never run. A captured command is useless on another computer (it names its device) and after it expires. |
-| Prevent unauthorized local IPC | See the pipe controls above. A process that is not SOLIDWORKS with the installed JOGIN CAD add-in is refused (`pipe.bye` `peer_rejected`, logged); the add-in refuses a pipe not owned by the installed JOGIN CAD Companion. |
+| Prevent unauthorized local IPC | See the pipe controls above. A process that is not SOLIDWORKS with the installed KEVOS CAD add-in is refused (`pipe.bye` `peer_rejected`, logged); the add-in refuses a pipe not owned by the installed KEVOS CAD Companion. |
 | No passwords or secrets in commands | Commands carry identifiers only (`usr_`, `grt_`, the app's name). The gateway refuses parameters that look like credentials (`INPUT_FORBIDDEN_FIELD`). The device key never leaves the key store; there is no device password or token to leak. |
 | Safe approval for destructive operations | The add-in asks the person in SOLIDWORKS before deleting, undoing, Save As (which may replace a file), remaking a drawing over one (closing an open copy), removing a global variable or deleting drawing views. The question names the AI app and the exact items; Deny is the default button and the answer after two minutes; the AI cannot answer it; only the person can turn it off (KEVOS window). Declined commands come back as `APPROVAL_DENIED`. |
 

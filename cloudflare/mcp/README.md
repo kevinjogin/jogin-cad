@@ -1,15 +1,15 @@
-# msp: JOGIN CAD on Cloudflare
+# kevos-cad: KEVOS CAD on Cloudflare
 
-The Worker `msp` in front of JOGIN CAD's server. The server is the Python app in this repository, unchanged, running
+The Worker `kevos-cad` in front of KEVOS CAD's server. The server is the Python app in this repository, unchanged, running
 as a Cloudflare Container built from the repository's `Dockerfile`. One instance, named `main`, holds the live
-sessions with the computers. Address: https://msp.kevinjogincom.workers.dev.
+sessions with the computers. Address: https://kevos.com.
 
 ```
 AI apps    /mcp  ─┐                                    ┌─ gate (src/gate.ts): computers' polls and heartbeats are
-Pages      /...  ─┼─> Worker msp ─> Durable Object ────┤  answered here while the server sleeps
+Pages      /...  ─┼─> Worker kevos-cad ─> Durable Object ────┤  answered here while the server sleeps
 Computers  /v2/  ─┘   │             CadHost            └─> Container (port 8080): the Python server
                       │                                          │
-                      └─ /downloads/ from R2 (src/downloads.ts)  └─ http://persist.jogin.internal ─> R2 msp-data (data/<file>)
+                      └─ /downloads/ from R2 (src/downloads.ts)  └─ http://persist.kevos.internal ─> R2 kevos-cad-data (data/<file>)
 ```
 
 ## On demand
@@ -56,7 +56,7 @@ A fresh store, set up by its owner (the only approved start, see "Accounts" belo
 
 ```bash
 npx wrangler secret put SETUP_KEY            # a long random value, 16 characters or more
-# open https://msp.kevinjogincom.workers.dev/setup?key=<that value> and create the owner account
+# open https://kevos.com/setup?key=<that value> and create the owner account
 npx wrangler secret delete SETUP_KEY
 ```
 
@@ -65,7 +65,7 @@ may start with an empty store. Once the owner exists the server never shows `/se
 
 ## Accounts: a fresh store only
 
-JOGIN CAD has its own accounts and its own sign-in (password, optional Google). The only approved way to start is a
+KEVOS CAD has its own accounts and its own sign-in (password, optional Google). The only approved way to start is a
 fresh store set up by the owner (`SETUP_KEY`, "First start" above). There is no tool here that copies another
 server's data folder: an earlier copy tool was removed on 27 Nov 2026 so that no other product's accounts, OAuth
 registrations or keys can be brought in wholesale. A future, opt-in move of a person's own CAD data is only a proposal
@@ -74,8 +74,8 @@ registrations or keys can be brought in wholesale. A future, opt-in move of a pe
 ## Publish the installer
 
 ```bash
-npx wrangler r2 object put msp-data/downloads/JOGIN-CAD-x64.msi --file JOGIN-CAD-x64.msi --remote
-npx wrangler r2 object put msp-data/downloads/JOGIN-CAD-x64.msi.sha256 --file JOGIN-CAD-x64.msi.sha256 --remote
+npx wrangler r2 object put kevos-cad-data/downloads/KEVOS-CAD-x64.msi --file KEVOS-CAD-x64.msi --remote
+npx wrangler r2 object put kevos-cad-data/downloads/KEVOS-CAD-x64.msi.sha256 --file KEVOS-CAD-x64.msi.sha256 --remote
 ```
 
 `GET /downloads/<name>` answers these without starting the server. Signed-in people get the installer from
@@ -93,9 +93,12 @@ start only), `CAD_PAUSED` (maintenance), and the optional server secrets above. 
 
 ## Deploy
 
-GitHub Actions only: `.github/workflows/msp-deploy.yml`, on a push to main that changes what the Worker or the image is
+GitHub Actions only: `.github/workflows/kevos-deploy.yml`, on a push to main that changes what the Worker or the image is
 built from, or by hand. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the
-Workers Paid plan on the account (Containers need it). By hand from a computer with Docker:
+Workers Paid plan on the account (Containers need it). The Worker is served at https://kevos.com and
+https://www.kevos.com (Custom Domains in `wrangler.jsonc`; the zone's placeholder `A` records for both go first, README
+section 5) and at https://kevos-cad.kevinjogincom.workers.dev; the other two send pages to https://kevos.com. By hand
+from a computer with Docker:
 
 ```bash
 npm ci && npm run check
@@ -105,7 +108,7 @@ npx wrangler deploy --var OPENSKETCH_VERSION:$(git rev-parse --short HEAD)
 ## Local run
 
 With Docker running, `npx wrangler dev` builds the image and runs the Worker, the container and a local R2. An empty
-local R2 gives 503, as in production: seed it file by file (`npx wrangler r2 object put msp-data/data/<file> --file
+local R2 gives 503, as in production: seed it file by file (`npx wrangler r2 object put kevos-cad-data/data/<file> --file
 <file> --local`), or set `SETUP_KEY` in `.dev.vars`.
 
 ## Tests

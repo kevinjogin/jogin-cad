@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // a browser script: importing it runs it, and it registers itself on globalThis (window in a page)
 await import('../../opensketch/static/ui/poll.js');
-const { makePoller, ACTIVE_MS, MAX_MS } = globalThis.JoginPoll;
+const { makePoller, ACTIVE_MS, MAX_MS } = globalThis.KevosPoll;
 
 function world() {
   let t = 0;

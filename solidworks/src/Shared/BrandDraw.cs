@@ -1,10 +1,11 @@
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
 namespace OpenSketch.Sw.Core
 {
     /// <summary>
-    /// The JOGIN CAD mark (Core/BrandArt.cs) and name drawn with GDI+: the add-in's icons and task pane, and the
+    /// The KEVOS CAD mark (Core/BrandArt.cs) and name drawn with GDI+: the add-in's icons and task pane, and the
     /// Companion's tray icon. Compiled into those two Windows programs only (the Linux tests compile Core, which has no
     /// drawing in it). Callers draw inside their own try/catch: nothing here may close SOLIDWORKS.
     /// </summary>
@@ -36,24 +37,23 @@ namespace OpenSketch.Sw.Core
             return p;
         }
 
-        /// <summary>The mark: the white J and its accent bar on the dark rounded tile (as the favicon), filling `r`.</summary>
+        /// <summary>The mark: the orange KEVOS K on the light rounded tile (as the favicon), filling `r`.</summary>
         public static void Mark(Graphics g, RectangleF r)
         {
             var s = r.Width / BrandArt.Tile;
             using (var tile = Rounded(r, BrandArt.TileRadius * s))
-            using (var navy = new SolidBrush(C(BrandArt.Navy)))
-                g.FillPath(navy, tile);
-            using (var j = PathOf(BrandArt.JPath, s, r.X, r.Y))
-            using (var bar = PathOf(BrandArt.BarPath, s, r.X, r.Y))
-            using (var white = new SolidBrush(Color.White))
-            using (var teal = new SolidBrush(C(BrandArt.TealMark)))
+            using (var light = new SolidBrush(C(BrandArt.TileColour)))
+            using (var edge = new Pen(C(BrandArt.Line), Math.Max(1f, s * 0.6f)))
             {
-                g.FillPath(white, j);
-                g.FillPath(teal, bar);
+                g.FillPath(light, tile);
+                g.DrawPath(edge, tile);
             }
+            using (var k = PathOf(BrandArt.KPath, s, r.X, r.Y))
+            using (var orange = new SolidBrush(C(BrandArt.Orange)))
+                g.FillPath(orange, k);
         }
 
-        /// <summary>The mark and the name "JOGIN CAD", `height` pixels tall, at (x, y). Returns the width drawn.</summary>
+        /// <summary>The mark and the name "KEVOS CAD", `height` pixels tall, at (x, y). Returns the width drawn.</summary>
         public static float Wordmark(Graphics g, float x, float y, float height)
         {
             Mark(g, new RectangleF(x, y, height, height));

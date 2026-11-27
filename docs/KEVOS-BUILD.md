@@ -1,4 +1,4 @@
-# Building and releasing JOGIN CAD
+# Building and releasing KEVOS CAD
 
 ## Parts
 
@@ -6,7 +6,7 @@
 |---|---|---|
 | KEVOS gateway (MCP server, device API) | `opensketch/` (`devicebridge.py` for devices) | Python 3.12, `requirements.txt` (hash-pinned) |
 | KEVOS add-in (`OpenSketch.Sw.dll`) | `solidworks/src/Addin`, `solidworks/src/Core` | .NET 8 SDK, target .NET Framework 4.8 x64, SOLIDWORKS 2022 interop embedded |
-| JOGIN CAD Companion (`KEVOS.Companion.exe`) | `solidworks/src/Companion`, `solidworks/src/Core` | .NET 8 SDK, target .NET Framework 4.8 x64 (no SOLIDWORKS reference) |
+| KEVOS CAD Companion (`KEVOS.Companion.exe`) | `solidworks/src/Companion`, `solidworks/src/Core` | .NET 8 SDK, target .NET Framework 4.8 x64 (no SOLIDWORKS reference) |
 | Protocol core (shared) | `solidworks/src/Core/Bridge2` | compiled into both, and into the .NET 8 tests |
 | Installer | `installer/KEVOS-Bridge.wxs`, `installer/build.ps1` | WiX Toolset 5 (Windows only) |
 
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 
 It reads the version from `solidworks/Directory.Build.props`, writes the licence files, signs the binaries and the MSI
 when `KEVOS_SIGN_PFX` and `KEVOS_SIGN_PASSWORD` are set (SHA-256, RFC 3161 timestamp), and writes to `installer/out`:
-`JOGIN-CAD-<version>-x64.msi` (or `-UNSIGNED.msi`), the same file as `JOGIN-CAD-x64.msi` (the
+`KEVOS-CAD-<version>-x64.msi` (or `-UNSIGNED.msi`), the same file as `KEVOS-CAD-x64.msi` (the
 stable name the website links to), their `.sha256`, and `release.json`. See also [CADOS-ADDIN.md](CADOS-ADDIN.md).
 
 ## CI
@@ -49,7 +49,7 @@ stable name the website links to), their `.sha256`, and `release.json`. See also
 - `.github/workflows/tests.yml`: pytest (fast and slow jobs; the slow job has .NET for the end-to-end test) and
   npm test, on pull requests and non-main pushes.
 - `.github/workflows/solidworks.yml`: builds and tests the add-in and Companion on Linux, then builds the MSI on
-  Windows. Secrets `KEVOS_SIGN_PFX_BASE64` and `KEVOS_SIGN_PASSWORD` make it signed. Artifact `JOGIN-CAD-MSI` on
+  Windows. Secrets `KEVOS_SIGN_PFX_BASE64` and `KEVOS_SIGN_PASSWORD` make it signed. Artifact `KEVOS-CAD-MSI` on
   every run; release `bridge-latest` (prerelease) on main; release `bridge-v<version>` on a tag of that name.
 - `.github/workflows/deploy.yml`: the gateway (unchanged).
 

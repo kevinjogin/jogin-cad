@@ -1,4 +1,4 @@
-// Public downloads of JOGIN CAD for SOLIDWORKS: GET or HEAD /downloads/<name> answers the R2 object downloads/<name>
+// Public downloads of KEVOS CAD for SOLIDWORKS: GET or HEAD /downloads/<name> answers the R2 object downloads/<name>
 // (the installer, its .sha256 and the release record), without starting the server. The repositories and their
 // releases are private, so this is where people and the Companion's updater fetch the installer. Files are put there
 // by the owner (README, "Publish the installer"); the server never writes this prefix (src/persist.ts takes data/ only).

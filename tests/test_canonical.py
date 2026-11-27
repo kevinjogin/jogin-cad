@@ -1,4 +1,4 @@
-"""JOGIN CAD under another site's address: OPENSKETCH_PUBLIC_URL = https://example.com/cad.
+"""KEVOS CAD under another site's address: OPENSKETCH_PUBLIC_URL = https://example.com/cad.
 
 - Requests under /cad are served with the prefix taken off (the app sees its own paths) and every root path the app
   writes gets it back: links in HTML, Location headers, cookie paths. No link on any page leaves /cad.

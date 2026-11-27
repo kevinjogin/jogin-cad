@@ -12,24 +12,24 @@ using Environment = System.Environment;
 namespace OpenSketch.Sw
 {
     /// <summary>
-    /// The JOGIN CAD command group (a toolbar and a "JOGIN CAD" tab on the CommandManager for parts, assemblies and
-    /// drawings): JOGIN CAD panel, Status, Connect, Disconnect, Companion. Buttons call the add-in's public callbacks by
-    /// name (SwAddin.Os*), on SOLIDWORKS' own thread. Icons (the JOGIN CAD mark, teal buttons) are drawn once into
+    /// The KEVOS CAD command group (a toolbar and a "KEVOS CAD" tab on the CommandManager for parts, assemblies and
+    /// drawings): KEVOS CAD panel, Status, Connect, Disconnect, Companion. Buttons call the add-in's public callbacks by
+    /// name (SwAddin.Os*), on SOLIDWORKS' own thread. Icons (the KEVOS K, accent buttons) are drawn once into
     /// %LOCALAPPDATA%\KEVOS\icons\&lt;version&gt; (the folder keeps its earlier name) in every size SOLIDWORKS asks for.
     /// </summary>
     public sealed class KevosUi
     {
         public const int GroupId = 0x4B45;   // "KE": stable, so SOLIDWORKS keeps the user's toolbar placement
-        public const string TabName = BrandArt.TabName;   // "JOGIN CAD"; the old "KEVOS", "CADOS" and "BIZOMAT" tabs are removed (BrandArt)
-        const string MarkGlyph = "B";        // drawn as the JOGIN CAD mark, not as a letter
+        public const string TabName = BrandArt.TabName;   // "KEVOS CAD"; the old "KEVOS", "CADOS" and "BIZOMAT" tabs are removed (BrandArt)
+        const string MarkGlyph = "B";        // drawn as the KEVOS CAD mark, not as a letter
         static readonly int[] Sizes = { 20, 32, 40, 64, 96, 128 };
         static readonly (string name, string tip, string glyph, string callback)[] Buttons =
         {
-            ("JOGIN CAD panel", BrandArt.Product + ": status, prompts for your AI assistant, activity and help", MarkGlyph, "OsPanel"),
+            ("KEVOS CAD panel", BrandArt.Product + ": status, prompts for your AI assistant, activity and help", MarkGlyph, "OsPanel"),
             ("Status", "Connection details, the direct link and the log", "i", "OsWindow"),
-            ("Connect", "Connect this SOLIDWORKS to JOGIN CAD now", "+", "OsConnect"),
+            ("Connect", "Connect this SOLIDWORKS to KEVOS CAD now", "+", "OsConnect"),
             ("Disconnect", "Stop taking commands from your AI assistant", "\u2013", "OsDisconnect"),
-            (BrandArt.Companion, "Open the JOGIN CAD Companion (pairing, pause, logs)", "C", "OsCompanion"),
+            (BrandArt.Companion, "Open the KEVOS CAD Companion (pairing, pause, logs)", "C", "OsCompanion"),
         };
         static readonly int[] DocTypes = { (int)swDocumentTypes_e.swDocPART, (int)swDocumentTypes_e.swDocASSEMBLY, (int)swDocumentTypes_e.swDocDRAWING };
 
@@ -132,7 +132,7 @@ namespace OpenSketch.Sw
             }
         }
 
-        /// <summary>The JOGIN CAD mark in every size (the group's icon, and the task pane tab's).</summary>
+        /// <summary>The KEVOS CAD mark in every size (the group's icon, and the task pane tab's).</summary>
         public static string[] MainIcons() => Strips(true);
 
         /// <summary>One PNG strip per size: every button's icon side by side (or the group's own icon).</summary>
@@ -142,7 +142,7 @@ namespace OpenSketch.Sw
             for (var k = 0; k < Sizes.Length; k++)
             {
                 var s = Sizes[k];
-                var path = Path.Combine(IconDir, (main ? "jogin_main_" : "jogin_buttons_") + s + ".png");
+                var path = Path.Combine(IconDir, (main ? "kevos_main_" : "kevos_buttons_") + s + ".png");
                 if (!File.Exists(path))
                 {
                     var glyphs = main ? new[] { MarkGlyph } : Array.ConvertAll(Buttons, b => b.glyph);
@@ -160,7 +160,7 @@ namespace OpenSketch.Sw
                                 BrandDraw.Mark(g, r);
                                 continue;
                             }
-                            using (var bg = new SolidBrush(BrandDraw.C(BrandArt.Teal)))   // teal #0f766e (white on it: 5.5:1)
+                            using (var bg = new SolidBrush(BrandDraw.C(BrandArt.Accent)))   // accent #c2410c (white on it: 5.2:1)
                             using (var path2 = Rounded(r, s * 0.2f))
                                 g.FillPath(bg, path2);
                             using (var f = new Font("Segoe UI", s * 0.5f, FontStyle.Bold, GraphicsUnit.Pixel))
