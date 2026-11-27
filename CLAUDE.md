@@ -109,8 +109,15 @@ UpgradeCode. Everything people read says JOGIN CAD.
   and the Run value unchanged (upgrades 0.13 and earlier in place). Development signing still uses the existing
   certificate `CN=BIZOMAT Development` (CB6DBE74...) on the owner's PC (`docs/BIZOMAT-DEV-SIGNING.md`).
 - Verified on 27 Nov 2026 in the build session: pytest 401 passed, 1 skipped (the slow C# end-to-end test included);
-  the Worker's check; `solidworks/build.sh test` (35 .NET tests). Not yet: a deploy, the R2 copy of any data, a real
-  SOLIDWORKS against the Cloudflare service.
+  the Worker's check (54 tests); `solidworks/build.sh test` (35 .NET tests); the image smoke test (every server check;
+  the local image had no add-in package). The whole stack under `wrangler dev` (Worker, Durable Object gate, local R2,
+  the Container; the image built on Ubuntu 24.04 because that session's network allowed no Debian mirror), 27 of 27
+  checks: polls and heartbeats answered without starting the server, guarded setup, MCP initialize and 31 tools, OAuth
+  metadata and registration, a stand-in add-in on the direct link (status, a command, upload and import, export and
+  download), data in R2, the idle stop while the add-in kept polling, the wake on work with the add-in reconnecting
+  (first call connected after 4.7 s), the account restored from R2. Not yet: a deploy (Workers Paid), the production
+  Debian image built and smoke-tested by msp-deploy.yml, a copy of any earlier data, a real SOLIDWORKS against the
+  Cloudflare service.
 
 ## SOLIDWORKS add-in and tools
 
