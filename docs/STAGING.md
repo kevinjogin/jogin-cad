@@ -15,7 +15,7 @@ Worker or the production bucket.
 | Accounts, sign-in, OAuth issuer, keys | its own, in its own bucket | its own |
 | Setup key | `SETUP_KEY` on `kevos-cad-staging` (repository secret `STAGING_SETUP_KEY`) | `SETUP_KEY` on `kevos-cad` |
 | Idle stop | 5 minutes | 20 minutes |
-| Deploy | by hand: `.github/workflows/kevos-staging.yml`, confirm `STAGING`, any branch | `kevos-deploy.yml`, main only |
+| Deploy | by hand: `.github/workflows/kevos-staging.yml`, confirm `STAGING`, only on `migration/jogin-cloudflare` | `kevos-deploy.yml`, main only |
 | Deploy token | `CLOUDFLARE_STAGING_API_TOKEN`: no zone, no R2 (docs/CLOUDFLARE-SECURITY.md) | `CLOUDFLARE_API_TOKEN` |
 
 Both use KEVOS CAD's own MCP endpoint and OAuth, with no Cloudflare Access in front (docs/MCP-ENDPOINT.md). The MCP
@@ -37,7 +37,12 @@ checks this, and checks that staging names no production resource and production
 
 ## Deploy and test
 
-Actions > Staging KEVOS CAD (kevos-cad-staging) > Run workflow. Choose the branch, type `STAGING`, and keep "Run the
+GitHub lets a workflow be run by hand only when its file is on the default branch, `main`. A one-file pull request puts
+`.github/workflows/kevos-staging.yml` there; it registers the workflow and runs nothing by itself. A run then uses the
+copy on the branch it is dispatched against, `migration/jogin-cloudflare`, with that branch's code and configuration.
+The workflow refuses every other branch. When that branch is merged, change `ALLOWED_REF` in the workflow to `main`.
+
+Actions > Staging KEVOS CAD (kevos-cad-staging) > Run workflow. Choose the branch `migration/jogin-cloudflare` (any other is refused), type `STAGING`, and keep "Run the
 end-to-end test" ticked. The run:
 
 1. runs every test and builds and smoke-tests the image;

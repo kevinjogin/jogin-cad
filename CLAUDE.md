@@ -60,8 +60,9 @@ UpgradeCode. Everything people read says KEVOS CAD.
 - No personal, client or confidential details in code, comments, tests or docs. No credentials anywhere in the
   repository. Nothing public links to GitHub (the repository is private). Downloads are served by the Worker from R2.
 - CI: `tests.yml` (pytest main and `-m slow`, npm test, the Worker's check) on pull requests and non-main pushes;
-  `kevos-staging.yml` (by hand, `STAGING`, any branch) deploys the isolated staging Worker `kevos-cad-staging` and runs
-  the end-to-end test (docs/STAGING.md); `kevos-deploy.yml` is the only way to production (tests, image build and smoke
+  `kevos-staging.yml` (by hand, `STAGING`, only on the branch `migration/jogin-cloudflare`; GitHub registers it through
+  its copy on main) deploys the isolated staging Worker `kevos-cad-staging` and runs the end-to-end test
+  (docs/STAGING.md); `kevos-deploy.yml` is the only way to production (tests, image build and smoke
   test, then `wrangler deploy` and live checks; secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID; it skips with a
   warning without them). Neither makes a bucket or changes DNS: the owner makes the buckets and the four kevos.com
   changes by hand (docs/DNS-MIGRATION.md); the deploy tokens hold no R2 permission (docs/CLOUDFLARE-SECURITY.md);

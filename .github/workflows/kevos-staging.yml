@@ -1,8 +1,10 @@
 # Deploy and test KEVOS CAD staging: the Worker kevos-cad-staging (cloudflare/mcp/wrangler.staging.jsonc) at
 # https://kevos-cad-staging.kevinjogincom.workers.dev, with its own R2 bucket kevos-cad-staging-data, its own accounts
 # and a five-minute idle stop. It never touches kevos.com, any route, any DNS record or the production Worker and bucket.
-# By hand only (Actions > Staging KEVOS CAD (kevos-cad-staging) > Run workflow, confirm = STAGING), from any branch, so a
-# pull request can be tried on real Cloudflare before it is merged. Steps and what each check means: docs/STAGING.md.
+# By hand only (Actions > Staging KEVOS CAD (kevos-cad-staging) > Run workflow, confirm = STAGING), and only on the branch
+# migration/jogin-cloudflare (owner, 27 Nov 2026; change ALLOWED_REF when that branch is merged). The file on main only
+# registers the workflow with GitHub; a run uses the copy on the branch it is dispatched against. Steps and what each
+# check means: docs/STAGING.md.
 #
 # Order: the tests (tests.yml) and, beside them, the image is built and smoke-tested. Only when both pass: the staging
 # setup key is set as the Worker's SETUP_KEY, `wrangler deploy -c wrangler.staging.jsonc` deploys, the live checks run,
@@ -47,6 +49,11 @@ jobs:
         env:
           CONFIRM: ${{ inputs.confirm }}
         run: '[ "$CONFIRM" = STAGING ] || { echo "::error::Type STAGING to deploy to staging."; exit 1; }'
+      - name: Staging deploys only the branch migration/jogin-cloudflare
+        env:
+          REF: ${{ github.ref }}
+          ALLOWED_REF: refs/heads/migration/jogin-cloudflare
+        run: '[ "$REF" = "$ALLOWED_REF" ] || { echo "::error::Staging deploys only $ALLOWED_REF (this run is on $REF)."; exit 1; }'
 
   tests:
     needs: gate

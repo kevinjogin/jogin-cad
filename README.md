@@ -92,7 +92,7 @@ cd cloudflare/mcp && npm ci && npm run check   # the Worker (Node 22)
 
 GitHub Actions deploys, nothing else. Staging comes first, production after it passes.
 
-- **Staging** (`.github/workflows/kevos-staging.yml`, by hand, `confirm` = `STAGING`, any branch): the Worker
+- **Staging** (`.github/workflows/kevos-staging.yml`, by hand, `confirm` = `STAGING`, only the branch `migration/jogin-cloudflare`): the Worker
   `kevos-cad-staging` at https://kevos-cad-staging.kevinjogincom.workers.dev, its own bucket, accounts and setup key,
   a five-minute idle stop, then the end-to-end test. docs/STAGING.md.
 - **Production** (`.github/workflows/kevos-deploy.yml`, on a push to `main` that changes what the Worker or the image is
@@ -156,7 +156,7 @@ installer to R2 (`cloudflare/mcp/README.md`, "Publish the installer").
 | --- | --- | --- |
 | `tests.yml` | pull request, push to a branch other than `main`, by hand, called by the deploy | pytest (main and slow), npm test, the Worker's check |
 | `kevos-deploy.yml` | push to `main` changing the Worker or the image; by hand | Tests, image smoke test, deploy of the Worker `kevos-cad`, live checks |
-| `kevos-staging.yml` | by hand only (`STAGING`), any branch | Tests, image smoke test, deploy of `kevos-cad-staging` on workers.dev, live checks, the end-to-end test |
+| `kevos-staging.yml` | by hand only (`STAGING`), only on `migration/jogin-cloudflare` | Tests, image smoke test, deploy of `kevos-cad-staging` on workers.dev, live checks, the end-to-end test |
 | `solidworks.yml` | push of `solidworks/`, `installer/` or itself, tags, pull request, by hand | Add-in build and tests; the MSI on Windows; releases |
 | `installer-test.yml` | pull request and push (not `main`) touching the installer, by hand | Builds, test-signs, installs, upgrades and removes the MSI on Windows |
 

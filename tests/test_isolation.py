@@ -113,6 +113,13 @@ def test_staging_is_by_hand_with_its_own_token_and_configuration():
     text = _workflow("kevos-staging.yml")
     triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
     assert re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["workflow_dispatch"]  # never on a push or a pull request
+    assert re.findall(r"^      ([a-z0-9_]+):", triggers, re.M) == ["confirm", "e2e"]
+    assert '[ "$CONFIRM" = STAGING ] || {' in text
+    assert "ALLOWED_REF: refs/heads/migration/jogin-cloudflare" in text and '[ "$REF" = "$ALLOWED_REF" ] || {' in text
+    gate = text.split("\n  gate:\n", 1)[1].split("\n  tests:\n", 1)[0]
+    assert "STAGING" in gate and "ALLOWED_REF" in gate  # both checks run before anything else
+    # tests and image wait for the gate; deploy waits for both; the end-to-end test waits for the deploy
+    assert text.count("    needs: gate\n") == 2 and "    needs: [tests, image]\n" in text and "    needs: deploy\n" in text
     assert "secrets.CLOUDFLARE_STAGING_API_TOKEN" in text and "secrets.CLOUDFLARE_API_TOKEN" not in text
     assert text.count("-c wrangler.staging.jsonc") >= 2 and "wrangler deploy -c wrangler.staging.jsonc" in text
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
