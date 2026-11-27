@@ -186,6 +186,12 @@ UpgradeCode. Everything people read says KEVOS CAD.
   Debian image built and smoke-tested by kevos-deploy.yml, a copy of any earlier data, a real SOLIDWORKS against the
   Cloudflare service.
 
+- Cost study (branch `cost/kevos-free-cloudflare`, 27 Nov 2026, study only, nothing built): `docs/COST-OPTIMISATION.md`
+  (the 31 tools mapped to Workers, Durable Objects, the SOLIDWORKS computer, the kernel; measured kernel memory and CPU;
+  costs of Free, Workers Paid at US$5, today's Container, a resized one and a hybrid; recommendation: a TypeScript
+  gateway with one Durable Object and the kernel on the SOLIDWORKS PC). Benchmarks: `cloudflare/mcp/bench/`. Waits for
+  the owner's approval before any change.
+
 ## SOLIDWORKS add-in and tools
 
 - Shape: AI app -> `/mcp` -> `sw_` tools -> `swbridge` queue -> the add-in long-polls the server over outgoing HTTPS
