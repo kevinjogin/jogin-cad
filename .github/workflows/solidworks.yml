@@ -46,7 +46,7 @@ jobs:
             --title "JOGIN CAD for SOLIDWORKS: manual add-in package (latest)" \
             --notes "JOGIN CAD add-in $version for manual installation, built from ${GITHUB_SHA::7}. Most people should use the installer instead: https://bizomat.ai/cad/download/solidworks. Manual route: close SOLIDWORKS, unzip into your add-in folder (replace all files), run OpenSketchSW.exe and click Install for me, then reopen SOLIDWORKS."
 
-  # JOGIN CAD for SOLIDWORKS installer (installer/; JOGIN-CAD-*.msi, and the stable name JOGIN-CAD-x64.msi; the old name CADOS-for-SOLIDWORKS-x64.msi as a copy): the MSI needs Windows (WiX Toolset 5). Signed when the repository has the
+  # JOGIN CAD for SOLIDWORKS installer (installer/; JOGIN-CAD-*.msi, and the stable name JOGIN-CAD-x64.msi): the MSI needs Windows (WiX Toolset 5). Signed when the repository has the
   # secrets KEVOS_SIGN_PFX_BASE64 (a code-signing .pfx, base64) and KEVOS_SIGN_PASSWORD; otherwise an UNSIGNED test MSI.
   # Every run keeps it as an artifact; main replaces the bridge-latest release; a tag bridge-v<version> makes a release.
   installer:

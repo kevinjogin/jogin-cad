@@ -112,6 +112,10 @@ def test_download_names_agree(tmp_path, monkeypatch):
     build = (ROOT / "installer" / "build.ps1").read_text()
     assert '"JOGIN-CAD-$Version-x64"' in build and "'JOGIN-CAD-x64.msi'" in build
     assert "BIZOMAT-CAD-Automation-x64.msi'" not in build and "CADOS-for-SOLIDWORKS" not in build
+    # development signing looks for the file build.ps1 makes (the Windows installer test runs it)
+    sign = (ROOT / "installer" / "sign-development.ps1").read_text()
+    assert '$msiName = "JOGIN-CAD-$Version-x64$suffix.msi"' in sign and "'JOGIN-CAD-x64.msi'" in sign
+    assert '$name = "JOGIN-CAD-$Version-x64"' in build
     monkeypatch.setenv("OPENSKETCH_DATA", str(tmp_path / "data"))
     monkeypatch.delenv("OPENSKETCH_INSTALLER_URL", raising=False)
     from opensketch import server
