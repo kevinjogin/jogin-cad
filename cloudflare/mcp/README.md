@@ -97,8 +97,9 @@ GitHub Actions only. Staging first (`.github/workflows/kevos-staging.yml`, `wran
 then production (`.github/workflows/kevos-deploy.yml`, by hand only, from main, `DEPLOY`; docs/PRODUCTION-DEPLOYMENT.md). Both need the Workers Paid plan (Containers) and a bucket the owner made once; the tokens
 (docs/CLOUDFLARE-SECURITY.md) have no R2 permission and make no bucket.
 
-Production is served at https://kevos.com and https://www.kevos.com (Custom Domains in `wrangler.jsonc`), and at
-https://kevos-cad.kevinjogincom.workers.dev; the other two send pages to https://kevos.com. Before the first
+Production is served at https://kevos.com (its only Custom Domain in `wrangler.jsonc`) and at
+https://kevos-cad.kevinjogincom.workers.dev, which sends pages to https://kevos.com. Every subdomain of kevos.com, www
+included, is redirected to https://kevos.com by the zone itself (docs/DNS-MIGRATION.md). Before the first
 production deploy, the owner makes the four changes on the zone kevos.com by hand: two Page Rules that forward to
 another site turned off, two placeholder `A` records deleted (docs/DNS-MIGRATION.md, which also has the rollback).
 By hand from a computer with Docker:

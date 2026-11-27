@@ -97,12 +97,9 @@ describe('Wrangler configuration', () => {
     }
   });
 
-  it('both serve KEVOS CAD at kevos.com (and www) and touch no other host of the zone', () => {
+  it('both serve KEVOS CAD at kevos.com only and touch no other host of the zone (subdomains redirect at the edge)', () => {
     for (const cfg of [main, legacy]) {
-      expect(cfg.routes).toEqual([
-        { pattern: 'kevos.com', custom_domain: true },
-        { pattern: 'www.kevos.com', custom_domain: true },
-      ]);
+      expect(cfg.routes).toEqual([{ pattern: 'kevos.com', custom_domain: true }]);
       expect(cfg.vars.OPENSKETCH_PUBLIC_URL).toBe('https://kevos.com');
       expect(cfg.vars.OPENSKETCH_MCP_URL).toBe('https://kevos.com/mcp');
       expect(cfg.vars.OPENSKETCH_REDIRECT_HOSTS.split(',')).toEqual(['www.kevos.com', 'kevos-cad.kevinjogincom.workers.dev']);

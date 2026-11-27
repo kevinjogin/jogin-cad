@@ -25,7 +25,10 @@ Cloudflare Access, an MCP Server Portal, a Page Rule, a redirect rule or a login
 every production deploy, `.github/scripts/kevos-checks.sh` requires that exact challenge and issuer, and fails with
 "something in front of /mcp" otherwise.
 
-## The Cloudflare MCP Server Portal on kevos.com: remove before cutover
+## The Cloudflare MCP Server Portal on kevos.com: removed
+
+Deleted on 27 Nov 2026 at 13:55 UTC with the owner's approval, together with its Access application
+(docs/DNS-MIGRATION.md). What it was, and why it had to go:
 
 Read from the account on 27 Nov 2026 (read only; nothing was changed):
 

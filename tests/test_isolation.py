@@ -159,7 +159,9 @@ def test_kevos_cad_signs_in_itself_with_no_cloudflare_access_in_front():
         for word in ("cf-access-jwt", "cf_authorization", "cloudflareaccess.com", "access/apps", "mcp/portals"):
             assert word not in text, f"{p.name}: {word}"
     assert (ROOT / "docs/MCP-ENDPOINT.md").exists()
-    assert "Step 0: remove the MCP Server Portal" in (ROOT / "docs/DNS-MIGRATION.md").read_text(encoding="utf-8")
+    dns = (ROOT / "docs/DNS-MIGRATION.md").read_text(encoding="utf-8")
+    assert "Never put an Access application or an MCP portal back on kevos.com" in dns
+    assert "| deleted | KEVOS CAD, owner's approval" in dns  # the portal and its Access application are gone
 
 
 def test_every_deploy_is_by_hand_with_a_typed_confirmation_on_its_own_branch():

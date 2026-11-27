@@ -40,7 +40,8 @@ never in a file.
 | Account: Account Settings, Read | the account |
 | Zone: Workers Routes, Write | **only** the zone kevos.com |
 
-The Custom Domains kevos.com and www.kevos.com need the zone permission. Limit it to kevos.com so the token cannot
+The Custom Domain kevos.com needs the zone permission (every subdomain redirects at the edge and is not a Custom
+Domain). Limit it to kevos.com so the token cannot
 touch any other zone. If the first deploy reports that Custom Domains also need Zone DNS Write, add it for kevos.com
 only.
 
@@ -75,7 +76,7 @@ Recommended before real customer data is stored.
 
 AI apps and the Windows computers sign in to KEVOS CAD itself: its OAuth, its private addresses, its signed device
 requests. An Access application or an MCP Server Portal on kevos.com would answer first and break both, so there is
-none (docs/MCP-ENDPOINT.md). The portal made on 27 Nov 2026 is removed before the production cutover. None of the
+none (docs/MCP-ENDPOINT.md). The portal made on 27 Nov 2026 was deleted that day with its Access application. None of the
 tokens above has an Access or Zero Trust permission.
 
 ## Secrets

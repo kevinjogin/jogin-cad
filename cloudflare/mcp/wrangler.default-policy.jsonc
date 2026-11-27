@@ -7,13 +7,12 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  // the public address: https://kevos.com, a Custom Domain of this Worker (the zone kevos.com is on the same account;
-  // its two placeholder A records and the two Page Rules that send kevos.com and www to another site go first:
-  // docs/DNS-MIGRATION.md, done by the owner by hand).
-  // www.kevos.com and the workers.dev address send pages to https://kevos.com (OPENSKETCH_REDIRECT_HOSTS).
+  // the public address: https://kevos.com, the only Custom Domain of this Worker (the zone kevos.com is on the same
+  // account). Every subdomain (www included) is redirected to https://kevos.com by the zone's own redirect rule and a
+  // proxied wildcard record (owner, 27 Nov 2026; docs/DNS-MIGRATION.md), so none reaches this Worker. The
+  // workers.dev address sends pages to https://kevos.com (OPENSKETCH_REDIRECT_HOSTS).
   "routes": [
-    { "pattern": "kevos.com", "custom_domain": true },
-    { "pattern": "www.kevos.com", "custom_domain": true }
+    { "pattern": "kevos.com", "custom_domain": true }
   ],
   "workers_dev": true,
   "preview_urls": false,

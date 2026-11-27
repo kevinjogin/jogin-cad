@@ -9,7 +9,7 @@ CAD that day, then KEVOS CAD in kevos.com's style, at https://kevos.com, the mai
 ChatGPT and other MCP clients) call the `sw_` MCP tools; the server checks each sketch and feature with its own
 build123d/OpenCascade kernel and sketch solver, queues the work, and the KEVOS CAD add-in in SOLIDWORKS (`solidworks/`,
 C#) builds native SOLIDWORKS features on the person's own computer. Service: https://kevos.com
-(Cloudflare Worker `kevos-cad` with the Custom Domains kevos.com and www.kevos.com, `cloudflare/mcp`; the zone kevos.com
+(Cloudflare Worker `kevos-cad` with the Custom Domain kevos.com, every subdomain redirected there by the zone; `cloudflare/mcp`; the zone kevos.com
 is on the owner's Cloudflare account, which also holds other products' zones and Workers: touch none of them, and never
 the record `cados.kevos.com`, which points at BIZOMAT's Fly app). License: AGPL-3.0-only.
 
@@ -65,8 +65,9 @@ UpgradeCode. Everything people read says KEVOS CAD.
   (docs/STAGING.md); `kevos-deploy.yml` is the only way to production, by hand only (`DEPLOY`, main; never on a push or a merge:
   owner, 27 Nov 2026): tests, image build and smoke test, then `wrangler deploy`, the production setup key from the
   secret PRODUCTION_SETUP_KEY on standard input (first deploy only), and live checks; secrets CLOUDFLARE_API_TOKEN and
-  CLOUDFLARE_ACCOUNT_ID; it skips with a warning without them. The procedure: docs/PRODUCTION-DEPLOYMENT.md. Neither makes a bucket or changes DNS: the owner makes the buckets and the four kevos.com
-  changes by hand (docs/DNS-MIGRATION.md); the deploy tokens hold no R2 permission (docs/CLOUDFLARE-SECURITY.md);
+  CLOUDFLARE_ACCOUNT_ID; it skips with a warning without them. The procedure: docs/PRODUCTION-DEPLOYMENT.md. Neither
+  makes a bucket or changes DNS: buckets and the kevos.com zone are set up outside them (docs/DNS-MIGRATION.md); the
+  deploy tokens hold no R2 permission (docs/CLOUDFLARE-SECURITY.md);
   `solidworks.yml` (add-in, MSI on Windows, releases); `installer-test.yml` (install, test-sign, upgrade from 0.13.0 on
   Windows). Ruleset for main: `.github/rulesets/main.json` (the owner applies it with `gh api`, README section 8).
   Python pins in requirements.txt (image) and requirements-dev.txt (CI), with hashes.
@@ -99,19 +100,22 @@ UpgradeCode. Everything people read says KEVOS CAD.
   was removed (27 Nov 2026) so no other product's accounts or keys come in wholesale; a future per-person move is only a
   proposal (`docs/ACCOUNT-MIGRATION-PROPOSAL.md`). Tests: `cloudflare/mcp/test` (vitest).
   Cloudflare account (read on 27 Nov 2026): subdomain kevinjogincom; Workers Paid turned on by the owner that day; no
-  Worker `kevos-cad` or `kevos-cad-staging` and no Container application yet; the bucket `kevos-cad-staging-data` made
-  by the owner, none `kevos-cad-data` yet (earlier reads also listed `bizomat-mcp-data`, BIZOMAT's, which KEVOS CAD
+  Worker `kevos-cad` or `kevos-cad-staging` and no Container application yet; the buckets `kevos-cad-staging-data` (owner)
+  and `kevos-cad-data` (13:57 UTC, owner's approval), both Oceania (earlier reads also listed `bizomat-mcp-data`, BIZOMAT's, which KEVOS CAD
   never uses); the Workers `msp` (an earlier placeholder for this product), `throbbing-block-6c61` and
-  `workos-platform-preview` (the owner deletes the ones not needed). The zone kevos.com: no Worker route or Pages project; two Page Rules forward
-  `kevos.com/*` and `www.kevos.com/*` to another site (301), on placeholder proxied `A` records (192.0.2.1). Page Rules
-  run before Workers, so both rules are turned off and both records deleted before the Custom Domains go on
-  (docs/DNS-MIGRATION.md, the owner by hand); at 13:40 UTC on 27 Nov 2026 all three Page Rules, `work.kevos.com/*`
-  included, were found disabled (not by KEVOS CAD). Keep: mail (Proton), `shop` (Payhip), `cados.kevos.com` and the
-  Page Rule `work.kevos.com/*` (BIZOMAT's: never touch). A Cloudflare MCP Server Portal `KEVOS` (id `kevos`, made 27 Nov 2026)
-  and its Access application (type `mcp_portal`, the whole host kevos.com, no policies) sit on kevos.com: not needed,
-  removed by the owner before the DNS cutover (docs/DNS-MIGRATION.md step 0), left in place until then. Owner's decision
-  (27 Nov 2026, docs/MCP-ENDPOINT.md): KEVOS CAD uses its own native MCP endpoint https://kevos.com/mcp and its own
-  OAuth (issuer https://kevos.com); never Cloudflare Access or a portal in front of `/mcp`, the OAuth paths or `/v2/`.
+  `workos-platform-preview` (the owner deletes the ones not needed). The zone kevos.com (about 14:00 UTC, 27 Nov 2026;
+  docs/DNS-MIGRATION.md): `kevos.com` is a Custom Domain of the placeholder Worker `msp` ("Hello from msp!", attached by
+  the owner at 13:42 UTC) until the cutover detaches it and the production deploy attaches it to `kevos-cad`; every
+  subdomain goes to https://kevos.com (owner, 27 Nov 2026): the owner's Page Rules for `www` and `work` (A 192.0.2.1
+  proxied each) and, made with the owner's approval, a proxied wildcard `*.kevos.com` A 192.0.2.1 and the redirect rule
+  "KEVOS CAD: all subdomains to https://kevos.com" (`http.host ne "kevos.com"`, 301, same path and query); the Page Rule
+  `kevos.com/*` (to another site) disabled; the MCP Server Portal `KEVOS` and its Access application deleted (13:55
+  UTC, owner's approval); Always Use HTTPS on, Email Address Obfuscation off (13:53 UTC, owner's approval); Browser
+  Integrity Check on. Untouched: Proton mail, `shop` (Payhip, DNS only, so never redirected) and `cados.kevos.com`,
+  whose A record was removed that day (not by KEVOS CAD). `wrangler.jsonc` therefore lists the Custom Domain
+  `kevos.com` only. Owner's decision (27 Nov 2026, docs/MCP-ENDPOINT.md): KEVOS CAD uses its own native MCP endpoint
+  https://kevos.com/mcp and its own OAuth (issuer https://kevos.com); never Cloudflare Access or a portal in front of
+  `/mcp`, the OAuth paths or `/v2/`.
   The live checks (`kevos-checks.sh`) require KEVOS CAD's own Bearer challenge and issuer (`tests/test_live_checks.py`).
   Nothing deployed from here.
   Staging (`wrangler.staging.jsonc`, docs/STAGING.md): Worker `kevos-cad-staging` on workers.dev only (no route, no

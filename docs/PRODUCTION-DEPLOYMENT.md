@@ -12,7 +12,8 @@ People's browsers ────────────────────�
 Windows computers (Companion, add-in) ───────── https://kevos.com/v2/ and /mcp/sw/ (signed, outgoing only)
         │
         ▼
-Cloudflare Worker kevos-cad (Custom Domains kevos.com, www.kevos.com; also kevos-cad.kevinjogincom.workers.dev)
+Cloudflare Worker kevos-cad (Custom Domain kevos.com; also kevos-cad.kevinjogincom.workers.dev)
+  (www and every other subdomain: redirected to https://kevos.com by the zone, before any Worker)
   ├─ /__worker/health and /downloads/* answered by the Worker itself (downloads from R2)
   └─ everything else ─> Durable Object CadHost "main" (durable_object policy; the on-demand gate)
                           └─> Container: the KEVOS CAD server (1 vCPU, 3 GiB, 6 GB; 2 CAD workers)
@@ -27,7 +28,7 @@ One backend serves the website, sign-in, OAuth and MCP. No Cloudflare Access or 
 | | Production | Staging |
 | --- | --- | --- |
 | Worker | `kevos-cad` | `kevos-cad-staging` |
-| Address | https://kevos.com (+ www, + workers.dev) | https://kevos-cad-staging.kevinjogincom.workers.dev only |
+| Address | https://kevos.com (+ workers.dev; subdomains redirect to it) | https://kevos-cad-staging.kevinjogincom.workers.dev only |
 | Wrangler configuration | `cloudflare/mcp/wrangler.jsonc` | `cloudflare/mcp/wrangler.staging.jsonc` |
 | Durable Object, Container application | of the Worker `kevos-cad` | of the Worker `kevos-cad-staging` |
 | R2 bucket (data, accounts, keys, downloads) | `kevos-cad-data` | `kevos-cad-staging-data` |
@@ -47,7 +48,7 @@ secret set on one never reaches the other. The only shared things are the Cloudf
 
 1. Staging has passed: the staging workflow's live checks and end-to-end test, and the plan in docs/STAGING.md.
 2. PR #3 is merged into main (only after its review). Production deploys only from main.
-3. The R2 bucket `kevos-cad-data` exists: dashboard, R2 > Create bucket (the deploy token has no R2 permission).
+3. The R2 bucket `kevos-cad-data` exists (made 27 Nov 2026, Oceania; the deploy token has no R2 permission).
 4. The production token exists (docs/CLOUDFLARE-SECURITY.md) and these repository secrets are set:
 
    | Secret | What |
@@ -59,35 +60,31 @@ secret set on one never reaches the other. The only shared things are the Cloudf
 
 ## Cutover, step by step (owner, at a quiet time)
 
-1. **Remove the MCP Server Portal** `KEVOS` and its Access application (docs/DNS-MIGRATION.md, step 0).
-2. **Page Rules** `kevos.com/*` and `www.kevos.com/*`: turned off (they were found disabled on 27 Nov 2026; keep them,
-   turned off, for a rollback).
-3. **Delete the two placeholder records** `A kevos.com 192.0.2.1` and `A www.kevos.com 192.0.2.1`.
-4. **Deploy**: Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, branch `main`, `confirm` = `DEPLOY`. The run
-   tests, builds and smoke-tests the image, deploys the Worker (Wrangler adds the Custom Domains kevos.com and
-   www.kevos.com, with their DNS records and certificates), sets `SETUP_KEY` from `PRODUCTION_SETUP_KEY`, then runs the
-   live checks: the Worker answers, the server starts with the commit, `/mcp` answers KEVOS CAD's own Bearer challenge,
-   the OAuth issuer is https://kevos.com, the metadata names https://kevos.com/mcp, a computer's poll is taken.
-5. **Zone settings** (dashboard, kevos.com):
-   - SSL/TLS > Edge Certificates: turn **Always Use HTTPS** on.
-   - Scrape Shield: turn **Email Address Obfuscation** off. It only affects proxied pages (kevos.com and www); the
-     shop and mail are not proxied. Admin and sign-in show email addresses.
-   - Security > Settings: **Browser Integrity Check** stays on for now; step 7 shows whether AI apps or the Companion
-     are challenged. If they are, add a Configuration Rule that turns it off for `/mcp*`, `/solidworks/mcp*`,
-     `/oauth/*`, `/.well-known/*`, `/v2/*` and `/mcp/sw/*` only.
-6. **First account**: open https://kevos.com/setup?key=<the production setup key> in a browser, create the owner
+1. **The zone** (done 27 Nov 2026, docs/DNS-MIGRATION.md): the MCP Server Portal and its Access application deleted;
+   every subdomain, www included, redirected to https://kevos.com (the owner's Page Rules for www and work, and a
+   wildcard record with a redirect rule for every other subdomain); Always Use HTTPS on; Email Address Obfuscation off;
+   Browser Integrity Check left on (steps 5 and 7 show whether it challenges AI apps or the Companion; if so, turn it off
+   for `/mcp*`, `/solidworks/mcp*`, `/oauth/*`, `/.well-known/*`, `/v2/*` and `/mcp/sw/*` only).
+2. **Detach `kevos.com` from the placeholder Worker `msp`** (Workers & Pages > msp > Settings > Domains & Routes).
+   Wrangler does not take a hostname attached to another Worker. kevos.com is down from here until step 3 passes.
+3. **Deploy**: Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, branch `main`, `confirm` = `DEPLOY`. The run
+   tests, builds and smoke-tests the image, deploys the Worker (Wrangler attaches the Custom Domain kevos.com, with its
+   DNS record and certificate), sets `SETUP_KEY` from `PRODUCTION_SETUP_KEY`, then runs the live checks: the Worker
+   answers, the server starts with the commit, `/mcp` answers KEVOS CAD's own Bearer challenge, the OAuth issuer is
+   https://kevos.com, the metadata names https://kevos.com/mcp, a computer's poll is taken.
+4. **First account**: open https://kevos.com/setup?key=<the production setup key> in a browser, create the owner
    account, then delete the key: the repository secret `PRODUCTION_SETUP_KEY`, and the Worker secret
    (`npx wrangler secret delete SETUP_KEY` in `cloudflare/mcp`, or the dashboard).
-7. **MCP connection**: in an AI app, add the connector https://kevos.com/mcp, sign in with the owner account, allow
+5. **MCP connection**: in an AI app, add the connector https://kevos.com/mcp, sign in with the owner account, allow
    it, and call `sw_status`. Expect KEVOS CAD's own sign-in page (no Cloudflare login) and the 31 tools.
-8. **Installer**: upload `KEVOS-CAD-x64.msi` and its `.sha256` to `kevos-cad-data` under `downloads/` (dashboard,
+6. **Installer**: upload `KEVOS-CAD-x64.msi` and its `.sha256` to `kevos-cad-data` under `downloads/` (dashboard,
    R2 > kevos-cad-data > Upload). https://kevos.com/downloads/KEVOS-CAD-x64.msi then serves it.
-9. **Windows Companion**: install the MSI on the SOLIDWORKS computer, pair it in the Companion's window with
+7. **Windows Companion**: install the MSI on the SOLIDWORKS computer, pair it in the Companion's window with
    https://kevos.com and the owner's email and password, open SOLIDWORKS, then in the AI app call `sw_list_devices`
    (the computer is online) and `sw_selftest`. Leave it idle 25 minutes: the server stops, the computer stays
    connected; the next call starts it again.
-10. **Checks**: email to an address at kevos.com still arrives; `cados.kevos.com` and `shop.kevos.com` answer as
-    before.
+8. **Checks**: email to an address at kevos.com still arrives; https://shop.kevos.com still opens the shop;
+   https://www.kevos.com/docs goes to https://kevos.com/docs.
 
 ## Rollback
 
@@ -96,8 +93,8 @@ secret set on one never reaches the other. The only shared things are the Cloudf
   way is to revert the bad commit on main and run the deploy again. The data in R2 is untouched by either.
 - **Stop at once:** set the Worker secret `CAD_PAUSED` to `1` (every page 503, the server copies its last changes to
   R2 and stops); `0` starts it again.
-- **Undo the domain move:** docs/DNS-MIGRATION.md, "Rollback": remove the Custom Domains, add the two placeholder
-  records back, turn the two Page Rules back on. The portal is not put back.
+- **Undo the domain move:** docs/DNS-MIGRATION.md, "Rollback": remove the Custom Domain kevos.com from kevos-cad and
+  give it back to msp (or whatever should answer there). The portal is not put back.
 - **The data:** before the cutover there is none. Afterwards, copy `kevos-cad-data/data/` somewhere safe before any
   risky change (dashboard download, or an S3 client with a token limited to that bucket).
 
