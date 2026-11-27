@@ -75,3 +75,30 @@ def test_live_checks_see_whose_sign_in_answers_mcp(access_in_front):
     else:
         assert r.returncode == 0, r.stdout
         assert "ok    MCP's challenge is KEVOS CAD's own" in r.stdout and "All live checks passed" in r.stdout
+
+
+def test_a_new_workers_address_gets_time_to_answer():
+    """A Worker deployed a moment ago may not answer on its address yet: the check waits for it (first staging run,
+    27 Nov 2026: nothing one second after the deploy, every other check passed 18 s later)."""
+    srv = _serve(False)
+    seen = {"n": 0}
+    handler = srv.RequestHandlerClass
+    original = handler.do_GET
+
+    def late(self):
+        if self.path.split("?")[0] == "/__worker/health" and seen["n"] < 2:
+            seen["n"] += 1
+            self.send_response(404)
+            self.end_headers()
+            return
+        original(self)
+
+    handler.do_GET = late
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        r = subprocess.run(["bash", str(SCRIPT), base, "abc1234", "kevos-cad-staging"], capture_output=True, text=True,
+                           timeout=300)
+    finally:
+        srv.shutdown()
+    assert seen["n"] == 2 and r.returncode == 0, r.stdout
+    assert "ok    the Worker kevos-cad-staging answers with version abc1234" in r.stdout

@@ -13,8 +13,13 @@ name="${3:-kevos-cad}"
 fails=0
 check() { local what="$1"; shift; if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; fails=$((fails + 1)); fi; }
 
-worker="$(curl -fsS --max-time 15 "$base/__worker/health" 2>/dev/null || true)"
 worker_ok() { [ "$(jq -r '.worker // empty' <<<"$worker" 2>/dev/null)" = "$name" ] && [ "$(jq -r '.version // empty' <<<"$worker")" = "$want" ]; }
+worker=""
+for _ in $(seq 1 24); do  # a new Worker's address (workers.dev, a Custom Domain) can take a minute to answer
+  worker="$(curl -fsS --max-time 15 "$base/__worker/health" 2>/dev/null || true)"
+  worker_ok && break
+  sleep 5
+done
 check "the Worker $name answers with version $want (got: ${worker:-nothing})" worker_ok
 
 version=""
