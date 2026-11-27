@@ -4,7 +4,7 @@ using System.Drawing.Drawing2D;
 namespace OpenSketch.Sw.Core
 {
     /// <summary>
-    /// The BIZOMAT wordmark and mark (Core/BrandArt.cs) drawn with GDI+: the add-in's icons and task pane, and the
+    /// The JOGIN CAD mark (Core/BrandArt.cs) and name drawn with GDI+: the add-in's icons and task pane, and the
     /// Companion's tray icon. Compiled into those two Windows programs only (the Linux tests compile Core, which has no
     /// drawing in it). Callers draw inside their own try/catch: nothing here may close SOLIDWORKS.
     /// </summary>
@@ -36,45 +36,34 @@ namespace OpenSketch.Sw.Core
             return p;
         }
 
-        /// <summary>The wordmark, `height` pixels tall, at (x, y): navy word, teal forward arrow in the B. Returns its width.</summary>
-        public static float Wordmark(Graphics g, float x, float y, float height)
-        {
-            var s = height / BrandArt.Height;
-            using (var word = PathOf(BrandArt.WordmarkPath, s, x, y))
-            using (var bar = PathOf(BrandArt.BarPath, s, x, y))
-            using (var navy = new SolidBrush(C(BrandArt.Navy)))
-            using (var teal = new SolidBrush(C(BrandArt.TealMark)))
-            {
-                g.FillPath(navy, word);
-                g.FillPath(teal, bar);
-            }
-            return BrandArt.WordmarkWidth * s;
-        }
-
-        /// <summary>The B with its teal arrow, placed in `r` as on the mark (shared/brand/construct.py): its cap height is
-        /// half of `r`, centred, nudged right by 1 % for the weight of the stem.</summary>
-        public static void B(Graphics g, RectangleF r, Color letter)
-        {
-            var s = r.Height * BrandArt.MarkBHeight / BrandArt.Cap;
-            var dx = r.X + r.Width / 2 - BrandArt.BWidth / 2 * s + r.Width * 0.01f;
-            var dy = r.Y + r.Height / 2 - (BrandArt.CapTop + BrandArt.Cap / 2) * s;
-            using (var b = PathOf(BrandArt.BPath, s, dx, dy))
-            using (var bar = PathOf(BrandArt.BarPath, s, dx, dy))
-            using (var fill = new SolidBrush(letter))
-            using (var teal = new SolidBrush(C(BrandArt.TealMark)))
-            {
-                g.FillPath(fill, b);
-                g.FillPath(teal, bar);
-            }
-        }
-
-        /// <summary>The mark: the white B with its teal arrow on a navy rounded tile (as the favicon).</summary>
+        /// <summary>The mark: the white J and its accent bar on the dark rounded tile (as the favicon), filling `r`.</summary>
         public static void Mark(Graphics g, RectangleF r)
         {
-            using (var tile = Rounded(r, r.Width * 0.22f))
+            var s = r.Width / BrandArt.Tile;
+            using (var tile = Rounded(r, BrandArt.TileRadius * s))
             using (var navy = new SolidBrush(C(BrandArt.Navy)))
                 g.FillPath(navy, tile);
-            B(g, r, Color.White);
+            using (var j = PathOf(BrandArt.JPath, s, r.X, r.Y))
+            using (var bar = PathOf(BrandArt.BarPath, s, r.X, r.Y))
+            using (var white = new SolidBrush(Color.White))
+            using (var teal = new SolidBrush(C(BrandArt.TealMark)))
+            {
+                g.FillPath(white, j);
+                g.FillPath(teal, bar);
+            }
+        }
+
+        /// <summary>The mark and the name "JOGIN CAD", `height` pixels tall, at (x, y). Returns the width drawn.</summary>
+        public static float Wordmark(Graphics g, float x, float y, float height)
+        {
+            Mark(g, new RectangleF(x, y, height, height));
+            using (var f = new Font("Segoe UI Semibold", height * 0.78f, GraphicsUnit.Pixel))
+            using (var navy = new SolidBrush(C(BrandArt.Navy)))
+            {
+                var tx = x + height * 1.35f;
+                g.DrawString(BrandArt.Product, f, navy, tx, y - height * 0.08f);
+                return tx - x + g.MeasureString(BrandArt.Product, f).Width;
+            }
         }
     }
 }

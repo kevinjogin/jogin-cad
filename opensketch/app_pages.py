@@ -23,7 +23,7 @@ PATHS = {"home": "/dashboard", "assistant": "/assistant", "solidworks": "/solidw
 def _shell(page: str, body: str, base: str = "", admin: bool = False) -> bytes:
     title = "Dashboard" if page == "home" else TITLES[page]
     return (brand.head(title, path=PATHS[page], base=base) + f'<body data-page="{page}">' + brand.header(page, app=True, admin=admin)
-            + f'<main class="app-page" id="main"><div class="container">{brand.without_integrations(body)}'
+            + f'<main class="app-page" id="main"><div class="container">{body}'
             + '<div class="callout callout-err" id="err" role="alert" hidden style="margin-top:var(--s-5)"></div></div></main>'
             + brand.app_footer() + '<script src="/ui/app.js" defer></script>' + brand.MENU_SCRIPT + "</body></html>").encode()
 
@@ -273,11 +273,7 @@ below, so they choose it from the start.</p></div>
 <section class="panel" aria-labelledby="signup-h"><div class="panel-head"><h2 id="signup-h">Sign-up</h2></div><div class="panel-body">
 <label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="open-signup">
 Anyone with the address can create an account (off: only people you add or invite)</label></div></section>
-<!--bizomat--><section class="panel" aria-labelledby="erp-h"><div class="panel-head"><h2 id="erp-h">BIZOMAT ERP</h2>
-<p>Each person's computers, recent jobs and AI assistants are reported to BIZOMAT ERP, which shows them under their
-company. Only people whose email is confirmed are reported: you, and people who signed in with BIZOMAT or Google.</p></div>
-<div class="panel-body"><p id="erp-state" role="status">Checking.</p><p class="small muted" id="erp-ok"></p>
-<p class="small muted" id="erp-err"></p></div></section><!--/bizomat-->
+
 </div>"""
     return _shell("admin", body, base, True)
 

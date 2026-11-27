@@ -1,9 +1,9 @@
-# Installs an MSI of BIZOMAT CAD Automation for SOLIDWORKS silently, checks what it put on the computer, uninstalls it and checks that
+# Installs an MSI of JOGIN CAD for SOLIDWORKS silently, checks what it put on the computer, uninstalls it and checks that
 # it is gone. CI runs it on a Windows runner without SOLIDWORKS (.github/workflows/installer-test.yml). On a test PC,
 # from an administrator PowerShell:
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi <path to the .msi>
 # It undoes what it installs; per-user settings and pairing (HKCU, %LOCALAPPDATA%, the key store) are never touched.
-param([Parameter(Mandatory = $true)][string]$Msi, [string]$Gateway = 'https://bizomat.ai/cad')
+param([Parameter(Mandatory = $true)][string]$Msi, [string]$Gateway = 'https://msp.kevinjogincom.workers.dev')
 $ErrorActionPreference = 'Stop'
 $Msi = (Resolve-Path $Msi).Path
 $logs = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
@@ -29,9 +29,9 @@ Check ($code -eq 0 -or $code -eq 3010) "install finished (exit code $code)"
 foreach ($f in $files) { Check (Test-Path (Join-Path $dir $f)) "installed $f" }
 $codebase = Value "HKLM:\SOFTWARE\Classes\CLSID\$addin\InprocServer32" 'CodeBase'
 Check (("$codebase" -replace '\\', '/') -like '*/KEVOS/Bridge/OpenSketch.Sw.dll') "add-in COM class registered ($codebase)"
-Check ((Value "HKLM:\SOFTWARE\SolidWorks\Addins\$addin" 'Title') -eq 'BIZOMAT CAD Automation') 'listed in SOLIDWORKS Add-Ins as BIZOMAT CAD Automation'
+Check ((Value "HKLM:\SOFTWARE\SolidWorks\Addins\$addin" 'Title') -eq 'JOGIN CAD') 'listed in SOLIDWORKS Add-Ins as JOGIN CAD'
 $icon = Value "HKLM:\SOFTWARE\SolidWorks\Addins\$addin" 'Icon Path'
-Check ($icon -and $icon.EndsWith('BIZOMAT.bmp') -and (Test-Path $icon)) "with the BIZOMAT icon in Tools > Add-Ins ($icon)"
+Check ($icon -and $icon.EndsWith('BIZOMAT.bmp') -and (Test-Path $icon)) "with the JOGIN CAD icon in Tools > Add-Ins ($icon)"
 $version = Value 'HKLM:\SOFTWARE\KEVOS\Bridge' 'Version'
 Check ([bool]$version) "install record (version $version)"
 Check ((Value 'HKLM:\SOFTWARE\KEVOS\Bridge' 'GatewayUrl') -eq $Gateway) "service address $Gateway"

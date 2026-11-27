@@ -10,9 +10,9 @@ using OpenSketch.Sw.Core;
 namespace OpenSketch.Sw
 {
     /// <summary>
-    /// The BIZOMAT CAD Automation add-in for SOLIDWORKS (Tools > Add-Ins > BIZOMAT CAD Automation; called CADOS up to
-    /// 0.12.2), loaded when SOLIDWORKS starts. Adds the BIZOMAT menu, toolbar, CommandManager tab and task pane, connects
-    /// to the BIZOMAT Companion by itself, and (when a key is saved) to the direct link. The COM ids and ProgIds keep
+    /// The JOGIN CAD add-in for SOLIDWORKS (Tools > Add-Ins > JOGIN CAD; called CADOS up to
+    /// 0.12.2), loaded when SOLIDWORKS starts. Adds the JOGIN CAD menu, toolbar, CommandManager tab and task pane, connects
+    /// to the JOGIN CAD Companion by itself, and (when a key is saved) to the direct link. The COM ids and ProgIds keep
     /// their earlier names, so existing registrations and the launcher macro keep working.
     /// </summary>
     [ComVisible(true)]
@@ -23,21 +23,21 @@ namespace OpenSketch.Sw
     {
         public const string ClassId = "275256ff-b73a-4e4f-9ea8-842b6626d471";
         public const string ProgIdName = "OpenSketch.Sw.SwAddin";
-        public const string Title = "BIZOMAT CAD Automation";
-        public const string Description = "BIZOMAT CAD Automation: your AI assistant (Claude, ChatGPT...) builds parts, assemblies and drawings in SOLIDWORKS";
+        public const string Title = "JOGIN CAD";
+        public const string Description = "JOGIN CAD: your AI assistant (Claude, ChatGPT...) builds parts, assemblies and drawings in SOLIDWORKS";
 
         ISldWorks app;
         int cookie;
         KevosUi ui;
         CadosPane pane;
-        public const string MenuName = BrandArt.Platform;
+        public const string MenuName = BrandArt.TabName;
         static readonly (string name, string callback, string hint)[] Menu =
         {
-            ("BIZOMAT panel", "OsPanel", "Status, prompts for your AI assistant, activity and help"),
+            ("JOGIN CAD panel", "OsPanel", "Status, prompts for your AI assistant, activity and help"),
             ("Status...", "OsWindow", "Connection details, the direct link and the log"),
-            ("Connect now", "OsConnect", "Connect this SOLIDWORKS to CAD Automation (it also connects by itself)"),
+            ("Connect now", "OsConnect", "Connect this SOLIDWORKS to JOGIN CAD (it also connects by itself)"),
             ("Disconnect", "OsDisconnect", "Stop taking commands from your AI assistant until Connect"),
-            ("Open BIZOMAT Companion", "OsCompanion", "Pairing, pause, logs"),
+            ("Open JOGIN CAD Companion", "OsCompanion", "Pairing, pause, logs"),
         };
         static readonly int[] DocTypes =
         {
@@ -65,7 +65,7 @@ namespace OpenSketch.Sw
                 }
                 catch (Exception ex)
                 {
-                    Log.Write("BIZOMAT toolbar not made: " + ex.Message);   // the menu still works
+                    Log.Write("JOGIN CAD toolbar not made: " + ex.Message);   // the menu still works
                 }
                 try
                 {
@@ -74,7 +74,7 @@ namespace OpenSketch.Sw
                 }
                 catch (Exception ex)
                 {
-                    Log.Write("BIZOMAT task pane not made: " + ex.Message);   // the menu and the status window still work
+                    Log.Write("JOGIN CAD task pane not made: " + ex.Message);   // the menu and the status window still work
                     pane = null;
                 }
                 return true;
@@ -140,7 +140,7 @@ namespace OpenSketch.Sw
             }
             catch (Exception ex)
             {
-                Log.Write("BIZOMAT panel: " + ex.Message);
+                Log.Write("JOGIN CAD panel: " + ex.Message);
             }
         }
 
@@ -155,7 +155,7 @@ namespace OpenSketch.Sw
             try
             {
                 if (!CompanionPipe.StartCompanion())
-                    System.Windows.Forms.MessageBox.Show("The BIZOMAT Companion is not installed on this computer. Install " + BrandArt.Package + ".", BrandArt.Product);
+                    System.Windows.Forms.MessageBox.Show("The JOGIN CAD Companion is not installed on this computer. Install " + BrandArt.Package + ".", BrandArt.Product);
             }
             catch (Exception ex)
             {
@@ -178,7 +178,7 @@ namespace OpenSketch.Sw
                     k.SetValue(null, 0);
                     k.SetValue("Description", Description);
                     k.SetValue("Title", Title);
-                    // the BIZOMAT mark in Tools > Add-Ins (16 x 16 bitmap next to the add-in)
+                    // the JOGIN CAD mark in Tools > Add-Ins (16 x 16 bitmap next to the add-in; the file keeps its earlier name)
                     var icon = Path.Combine(Path.GetDirectoryName(t.Assembly.Location) ?? "", "BIZOMAT.bmp");
                     if (File.Exists(icon)) k.SetValue("Icon Path", icon);
                 }

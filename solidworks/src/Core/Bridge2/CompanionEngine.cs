@@ -134,7 +134,7 @@ namespace OpenSketch.Sw.Bridge
     }
 
     /// <summary>
-    /// The BIZOMAT Companion's core (KEVOS.Companion.exe): holds the computer's registration, keeps the signed long poll to the gateway alive
+    /// The JOGIN CAD Companion's core (KEVOS.Companion.exe): holds the computer's registration, keeps the signed long poll to the gateway alive
     /// (heartbeat, backoff, reconnect), accepts SOLIDWORKS add-ins on the local pipe, and moves each command from the
     /// gateway to the right SOLIDWORKS and its acknowledgment, progress and result back. Every command is checked
     /// here before it reaches SOLIDWORKS: the gateway's signature (key pinned at pairing), that it is for this
@@ -194,11 +194,11 @@ namespace OpenSketch.Sw.Bridge
             seen = new ReplayGuard(Path.Combine(o.DataDir, "seen.json"));
             Config = DeviceConfig.Load(cfgPath);
             if (string.IsNullOrEmpty(Config.GatewayUrl)) Config.GatewayUrl = DeviceConfig.CurrentAddress(o.GatewayUrl);
-            // A computer paired with an earlier address of CAD Automation moves to https://bizomat.ai/cad and stays paired.
+            // DeviceConfig.CurrentAddress keeps the saved address (JOGIN CAD moves no computer from another service).
             var current = DeviceConfig.CurrentAddress(Config.GatewayUrl);
             if (current != Config.GatewayUrl)
             {
-                this.log("CAD Automation's address " + Config.GatewayUrl + " is now " + current + "; this computer stays paired.");
+                this.log("JOGIN CAD's address " + Config.GatewayUrl + " is now " + current + "; this computer stays paired.");
                 Config.GatewayUrl = current;
                 if (Config.Paired) Config.Save(cfgPath);
             }
@@ -366,7 +366,7 @@ namespace OpenSketch.Sw.Bridge
             using (var c = new CloudLink(gateway, key, "pairing", log, o.HttpHandler?.Invoke()))
             {
                 var r = c.PairStart(name, o.MachineName, o.OsName, o.Version);
-                if (r.Status != 200) throw new IOException("The CAD Automation server refused pairing: " + r.ErrorMessage);
+                if (r.Status != 200) throw new IOException("The JOGIN CAD server refused pairing: " + r.ErrorMessage);
                 var t = new PairingTicket
                 {
                     PairId = J.Str(r.Json, "pair_id"), UserCode = J.Str(r.Json, "user_code"), Url = J.Str(r.Json, "verification_uri_complete"),
@@ -492,7 +492,7 @@ namespace OpenSketch.Sw.Bridge
             {
                 if (!Config.Paired)
                 {
-                    SetCloud(Config.Revoked ? "Removed from your CAD Automation account: pair again" : "Not registered: pair this computer", false);
+                    SetCloud(Config.Revoked ? "Removed from your JOGIN CAD account: pair again" : "Not registered: pair this computer", false);
                     kick.WaitOne(TimeSpan.FromSeconds(5));
                     continue;
                 }
@@ -558,7 +558,7 @@ namespace OpenSketch.Sw.Bridge
             Config.Revoked = true;
             Config.Save(cfgPath);
             session = null;
-            SetCloud("Removed from your CAD Automation account: pair again", false);
+            SetCloud("Removed from your JOGIN CAD account: pair again", false);
         }
 
         void Hello(CloudLink c, CancellationToken stop)
@@ -575,7 +575,7 @@ namespace OpenSketch.Sw.Bridge
                                 "os", o.OsName, "installations", o.Installations(), "instances", inst, "paused", Paused, "inflight", infl);
             var r = c.PostJson("/v2/device/hello", hello, 30, stop);
             if (r.Status == 401) throw new UnauthorizedAccessException(r.ErrorCode + ": " + r.ErrorMessage);
-            if (r.Status == 426) throw new IOException("This BIZOMAT Companion is too old for the server: update " + BrandArt.Package + ".");
+            if (r.Status == 426) throw new IOException("This JOGIN CAD Companion is too old for the server: update " + BrandArt.Package + ".");
             if (r.Status != 200) throw new IOException("hello: HTTP " + r.Status + " " + r.ErrorMessage);
             var kids = J.Strs(J.Obj(r.Json, "keys"), "command_kids") ?? new List<string>();
             if (!kids.Contains(gatewayKid))
@@ -742,7 +742,7 @@ namespace OpenSketch.Sw.Bridge
             }
             if (Paused)
             {
-                Reject(cid, "PAUSED", $"CAD Automation is paused on {Config.DeviceName} by the person at that computer.", "policy");
+                Reject(cid, "PAUSED", $"JOGIN CAD is paused on {Config.DeviceName} by the person at that computer.", "policy");
                 return;
             }
             var inst = Choose(cmd);
@@ -764,7 +764,7 @@ namespace OpenSketch.Sw.Bridge
                 var running = o.SolidWorksProcesses() > 0;
                 Reject(cid, "INSTANCE_NOT_RUNNING", running
                            ? $"SOLIDWORKS is running on {Config.DeviceName} but the add-in is not loaded. In SOLIDWORKS: Tools > Add-Ins, tick {BrandArt.Product} (Active and Start Up)."
-                           : $"SOLIDWORKS is not running on {Config.DeviceName}. Open SOLIDWORKS there; CAD Automation connects by itself.");
+                           : $"SOLIDWORKS is not running on {Config.DeviceName}. Open SOLIDWORKS there; JOGIN CAD connects by itself.");
                 return;
             }
             Ack(cid, "accepted");

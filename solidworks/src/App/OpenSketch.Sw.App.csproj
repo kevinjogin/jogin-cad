@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <OutputType>WinExe</OutputType>
     <!-- the BIZOMAT mark: Start menu, Apps list, taskbar and Explorer -->
-    <ApplicationIcon>../Shared/bizomat.ico</ApplicationIcon>
+    <ApplicationIcon>../Shared/jogin.ico</ApplicationIcon>
     <AssemblyName>OpenSketchSW</AssemblyName>
     <AssemblyTitle>BIZOMAT CAD Automation for SOLIDWORKS, manual installation</AssemblyTitle>
     <RootNamespace>OpenSketch.Sw.App</RootNamespace>

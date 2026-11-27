@@ -1,4 +1,4 @@
-"""--host :: listens on every address. On Fly the BIZOMAT router reaches CAD Automation over the private network,
+"""--host :: listens on every address. On Fly the BIZOMAT router reaches JOGIN CAD over the private network,
 which is IPv6 (cados.internal:8080), while Fly's proxy and the supervisor's health check use IPv4; with --host
 0.0.0.0 the router could not connect. Where the system has no IPv6 at all, IPv4 alone."""
 
@@ -84,7 +84,7 @@ def test_the_server_is_handed_the_sockets_for_every_address(monkeypatch, capsys)
     monkeypatch.setattr(sys, "argv", ["opensketch", "--host", "::", "--port", "0", "--no-browser"])
     main_mod.main()
     assert got["sockets"] and got["config"].timeout_graceful_shutdown == 3
-    assert "CAD Automation running at http://127.0.0.1:0/ (every address)" in capsys.readouterr().out
+    assert "JOGIN CAD running at http://127.0.0.1:0/ (every address)" in capsys.readouterr().out
 
 
 @pytest.mark.slow

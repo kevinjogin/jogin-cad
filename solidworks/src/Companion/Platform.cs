@@ -80,7 +80,7 @@ namespace Kevos.Companion
         const string Path_ = @"SOFTWARE\KEVOS\Bridge";
 
         /// <summary>The address the pairing window suggests when neither the installer (GATEWAY_URL) nor the person set one.</summary>
-        public const string DefaultGateway = "https://bizomat.ai/cad";
+        public const string DefaultGateway = BrandArt.ServiceUrl;
 
         static object Read(string name)
         {
@@ -186,7 +186,7 @@ namespace Kevos.Companion
                 {
                     var err = Marshal.GetLastWin32Error();
                     if (first && (err == 5 || err == 231))
-                        throw new UnauthorizedAccessException($"Another process already holds the Companion's pipe {name} (error {err}). The BIZOMAT Companion will not share it. Restart Windows; if this stays, check for malware.");
+                        throw new UnauthorizedAccessException($"Another process already holds the Companion's pipe {name} (error {err}). The JOGIN CAD Companion will not share it. Restart Windows; if this stays, check for malware.");
                     throw new Win32Exception(err);
                 }
                 first = false;

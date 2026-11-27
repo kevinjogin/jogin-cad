@@ -1,4 +1,4 @@
-# Starts the CADOS server on this Windows PC. It asks for the public https address, if AI apps reach this PC through
+# Starts the JOGIN CAD server on this Windows PC. It asks for the public https address, if AI apps reach this PC through
 # a tunnel (Enter for none). There is no server password: the first time, the home page asks you to create the owner
 # account, and from then on everyone signs in with their own email and password.
 # From the repository folder:   powershell -ExecutionPolicy Bypass -File windows\start.ps1
@@ -12,7 +12,7 @@ if (-not (Test-Path '.venv\Scripts\python.exe')) {
   exit 1
 }
 
-Write-Host 'CADOS server' -ForegroundColor Cyan
+Write-Host 'JOGIN CAD server' -ForegroundColor Cyan
 Write-Host 'The first time, the home page asks you to create the owner account. Until then nothing else answers through a tunnel.'
 Remove-Item Env:OPENSKETCH_PASSWORD -ErrorAction SilentlyContinue   # no longer used
 

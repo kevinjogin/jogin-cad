@@ -1,6 +1,6 @@
 # Development code signing
 
-How the BIZOMAT CAD Automation for SOLIDWORKS installer is signed on the Windows development computer with a free,
+How the JOGIN CAD for SOLIDWORKS installer is signed on the Windows development computer with a free,
 self-signed development certificate, and how the same steps take a commercial OV certificate later.
 
 ## What it is, and what it is not
@@ -30,7 +30,7 @@ self-signed development certificate, and how the same steps take a commercial OV
 
 ## On the development computer
 
-Needs Windows PowerShell 5.1, Git for Windows (Git Bash), the .NET 8 SDK and the repository in `C:\BIZOMAT\CADOS`.
+Needs Windows PowerShell 5.1, Git for Windows (Git Bash), the .NET 8 SDK and the repository in `C:\BIZOMAT-CLOUDFLARE\JOGIN-CAD`.
 
 1. SignTool. The script looks in `C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64`. If it is not there,
    download the Windows SDK installer (`winsdksetup.exe`) from Microsoft,
@@ -41,7 +41,7 @@ Needs Windows PowerShell 5.1, Git for Windows (Git Bash), the .NET 8 SDK and the
 2. First run: make the certificate, trust it on this computer, build, sign, check and back up:
 
    ```powershell
-   cd C:\BIZOMAT\CADOS
+   cd C:\BIZOMAT-CLOUDFLARE\JOGIN-CAD
    powershell -ExecutionPolicy Bypass -File installer\sign-development.ps1 -CreateCertificate -TrustOnThisComputer -Build -Backup
    ```
 
@@ -65,11 +65,11 @@ Needs Windows PowerShell 5.1, Git for Windows (Git Bash), the .NET 8 SDK and the
    `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`.
    Commit the backup on a branch, never straight to main (`git switch -c <branch>`, then the `git add` the script prints).
 
-What it signs: `OpenSketch.Sw.dll`, `KEVOS.Companion.exe` and `OpenSketchSW.exe` (BIZOMAT's own files; the package
+What it signs: `OpenSketch.Sw.dll`, `KEVOS.Companion.exe` and `OpenSketchSW.exe` (the product's own files; the package
 holds no third-party binaries) before they go into the MSI, then the MSI. SHA-256 file digests and an RFC 3161 SHA-256
 timestamp from `http://timestamp.digicert.com` (`-TimestampUrl` for another; `-NoTimestamp` signs without one, and
 those signatures stop being valid when the certificate expires). A self-signed build is named
-`BIZOMAT-CAD-Automation-<version>-x64-DEV.msi`; the stable copies (`BIZOMAT-CAD-Automation-x64.msi`,
+`JOGIN-CAD-<version>-x64-DEV.msi`; the stable copy (`JOGIN-CAD-x64.msi`,
 `CADOS-for-SOLIDWORKS-x64.msi`) are the same file.
 
 What it checks, and stops (exit code 1) if any check fails:
@@ -92,39 +92,15 @@ certificate that exists only on the runner, then installs the signed MSI.
 The Download button (`/download/solidworks`, sign-in needed) gives the first of:
 
 1. `OPENSKETCH_INSTALLER_URL` (a setting on the server), as a redirect;
-2. an installer in the server's own data folder, `<data>/downloads/BIZOMAT-CAD-Automation-x64.msi` (on Fly the
-   volume of the app `cados`: `/data/downloads/`), served by the server itself;
+2. an installer in the server's own data folder, `<data>/downloads/JOGIN-CAD-x64.msi` (a self-hosted server), served by
+   the server itself;
 3. `msi_url` in `bridge-release.json` in the data folder, as a redirect;
-4. `https://bizomat.ai/downloads/cad/BIZOMAT-CAD-Automation-x64.msi`, as a redirect (R2 bucket `bizomat-downloads`,
-   put there by `tools/laptop/cloudflare.ps1 publish installer`).
+4. `<JOGIN_DOWNLOADS_URL>/JOGIN-CAD-x64.msi`, by default
+   `https://msp.kevinjogincom.workers.dev/downloads/JOGIN-CAD-x64.msi`: the Worker msp serves it from its R2 bucket
+   (`cloudflare/mcp/README.md`, "Publish the installer").
 
 `/download/solidworks.sha256` (the pages' "Installer checksum" link) answers with the SHA-256 of the file in 2, else
 redirects to the `.sha256` next to 4.
-
-On 8 Nov 2026 none of 1 to 3 was set, and 4 answered 404: bizomat.ai is served by the Fly app `bizomat`, whose website
-has no `/downloads/` route (only the Cloudflare Worker version of the website has). Until bizomat.ai moves to
-Cloudflare, put the installer on the volume (2):
-
-```powershell
-fly ssh console -a cados -C "mkdir -p /data/downloads"
-fly ssh sftp shell -a cados
-```
-
-then, at the sftp prompt, `put <path to the .msi> /data/downloads/BIZOMAT-CAD-Automation-x64.msi`, and check with
-`fly ssh console -a cados -C "sha256sum /data/downloads/BIZOMAT-CAD-Automation-x64.msi"`. Nothing to restart: the next
-download gives the new file. To change it, put another file there (keep the one before as a backup first); to stop
-serving it, remove it. After the move to Cloudflare the data folder holds no `downloads/`, and 4 takes over.
-
-From GitHub instead (15 Nov 2026, when flyctl on the owner's PC could not open its SSH tunnel: "can't build tunnel ...
-403"): commit the backup on a branch, then Actions > Installer on the CAD volume > Run workflow, with the branch, the
-.msi path under `backups/installer/`, its SHA-256 and version (from the signing report), the signer thumbprint (or
-`unsigned`) and `confirm` = PLACE. It checks all of them on the runner, has the Machine fetch the file from that commit
-and check its SHA-256 again, swaps it in with one rename and keeps the file before as `previous-<time>-<sha>.msi`.
-Nothing restarts. Served since 15 Nov 2026 22:45 UTC: the development-signed 0.13.1 (SHA-256
-`cc8f04ecb1ee20fdcc96261ea100ef48fa03850db454f29908b032aa10c7d1a2`).
-
-A development-signed installer is trusted only where its certificate is installed; elsewhere Windows shows an unknown
-publisher, as for an unsigned one.
 
 ## Moving to a commercial OV certificate
 

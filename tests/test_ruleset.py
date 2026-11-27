@@ -1,5 +1,5 @@
 """The ruleset for main (.github/rulesets/main.json), applied with
-`gh api -X POST repos/kevinjogin/bizomat-cad/rulesets --input .github/rulesets/main.json` (README.md, section 11).
+`gh api -X POST repos/kevinjogin/jogin-cad/rulesets --input .github/rulesets/main.json` (README.md, section 8).
 
 It requires a pull request and the CI checks of tests.yml, and blocks force pushes and deletion of main. These tests
 keep it in step with tests.yml: every required check is a job that tests.yml really runs, and tests.yml runs on every

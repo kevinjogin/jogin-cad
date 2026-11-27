@@ -1,4 +1,4 @@
-# OpenSketch server image (used by Fly.io; any Docker host works).
+# JOGIN CAD server image (the Cloudflare Container behind the Worker msp; any Docker host works).
 #
 #   docker build -t opensketch .
 #   docker run -p 8080:8080 -e OPENSKETCH_PASSWORD=... -v opensketch-data:/data opensketch
@@ -24,10 +24,9 @@ FROM ${BASE}
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 OPENSKETCH_DATA=/data
 
 # OpenCascade (build123d) needs these X/GL libraries even without a screen; node runs the sketch solver
-# (opensketch/solver) that solves every sketch before it is sent to SOLIDWORKS; ClamAV scans BIZOMAT ERP's
-# verification documents (opensketch/evidencescan.py: its signatures are fetched at run time, not baked in)
+# (opensketch/solver) that solves every sketch before it is sent to SOLIDWORKS
 RUN apt-get update -qq \
- && apt-get install -y -qq --no-install-recommends libgl1 libglu1-mesa libxrender1 libxext6 libx11-6 nodejs clamav clamav-freshclam \
+ && apt-get install -y -qq --no-install-recommends libgl1 libglu1-mesa libxrender1 libxext6 libx11-6 nodejs \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -48,10 +47,10 @@ RUN python -c "import build123d, opensketch.server; print('OpenSketch ready')"
 ARG OPENSKETCH_VERSION=dev
 ENV OPENSKETCH_VERSION=${OPENSKETCH_VERSION}
 
-# runs as root inside the container: Fly mounts the /data volume owned by root
+# runs as root inside the container; /data is the working copy of the data folder (restored from R2 by persist.py)
 RUN mkdir -p /data
 EXPOSE 8080
 # --supervise: a small parent process asks the server for /healthz every 5 s and restarts it when it stops answering
 # for 2 minutes (OPENSKETCH_HANG_SECONDS) or exits; the hung server's thread stacks go to the log first
-# --host :: : IPv4 and IPv6, so the BIZOMAT router reaches it over Fly's private network (cados.internal, IPv6)
+# --host :: : IPv4 and IPv6
 CMD ["python", "-m", "opensketch", "--host", "::", "--port", "8080", "--no-browser", "--supervise"]

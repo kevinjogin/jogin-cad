@@ -1,9 +1,8 @@
-/* BIZOMAT design tokens: the one source for colour, type, spacing and shape across the website, CAD Automation and
-   Project Management. Apps import this file (copied by shared/brand/sync.mjs) and map their own variable names to
-   these. Contrast: every text pairing below meets WCAG 2.2 AA (shared/brand/README.md lists the ratios).
+/* JOGIN CAD design tokens: the one source for colour, type, spacing and shape on every page. cados.css maps its own
+   variable names to these. Contrast: every text pairing below meets WCAG 2.2 AA.
 
-   Fonts: Oxanium (headings, matching the squared BIZOMAT wordmark) and Inter Tight (body, labels, forms), both
-   under the SIL Open Font Licence and served from the product's own origin. */
+   Fonts: Oxanium (headings) and Inter Tight (body, labels, forms), both under the SIL Open Font Licence and served
+   from the product's own origin. */
 
 @font-face {
   font-family: 'Oxanium';

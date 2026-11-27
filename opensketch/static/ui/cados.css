@@ -1,12 +1,12 @@
-/* BIZOMAT CAD Automation: the components every page uses (tokens first, then components).
-   The values come from the BIZOMAT design tokens (/ui/bizomat-tokens.css: shared/brand/tokens.css, copied here by
+/* JOGIN CAD: the components every page uses (tokens first, then components).
+   The values come from the design tokens (/ui/jogin-tokens.css, once copied from
    shared/brand/build.mjs and linked before this file). The value after each var() is the same token's light value, so a
    page still reads right if only this file loads. Served from this server only: no request to another site. Fonts:
    /fonts/fonts.css (Inter Tight, Inter) and the tokens file (Oxanium, for headings). */
 
 /* ------------------------------------------------------------------ tokens */
 :root {
-  /* BIZOMAT teal. --brand is the mark teal (the forward arrow in the logo) for marks; the deeper teal carries text and
+  /* Teal. --brand is the mark teal (the forward arrow in the logo) for marks; the deeper teal carries text and
      buttons on white (5.5:1). */
   --brand: var(--bz-teal-mark, #14b8a6);
   --brand-600: var(--bz-teal, #0f766e);       /* buttons with white text */
@@ -17,7 +17,7 @@
   --navy: var(--bz-navy, #0a1f33);            /* the wordmark, dark panels */
   --focus-ring: rgba(15, 118, 110, .18);
 
-  /* surfaces and text (BIZOMAT paper and ink) */
+  /* surfaces and text (Paper and ink) */
   --bg: var(--bz-surface, #ffffff);
   --bg-warm: var(--bz-paper, #f7f9fb);
   --bg-sunk: var(--bz-paper-2, #eef2f6);
@@ -46,7 +46,7 @@
   --fs-2xl: clamp(26px, 3vw, 34px); --fs-3xl: clamp(36px, 5vw, 58px);
   --lh-tight: 1.1; --lh-snug: 1.3; --lh-body: 1.6;
 
-  /* space, shape, depth, motion (BIZOMAT: 8 px buttons, 12 px cards, soft shadows) */
+  /* space, shape, depth, motion (8 px buttons, 12 px cards, soft shadows) */
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
   --r-sm: var(--bz-radius-sm, 6px); --r-md: var(--bz-radius, 8px); --r-lg: var(--bz-radius-lg, 12px); --r-pill: 999px;
   --sh-1: var(--bz-shadow-1, 0 1px 2px rgba(10, 31, 51, .05), 0 4px 16px rgba(10, 31, 51, .05));
@@ -125,8 +125,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: var(--s-6) 0; }
 .menu-panel a { padding: 10px 12px; border-radius: var(--r-sm); color: var(--ink); font-weight: 500; }
 .menu-panel a:hover { background: var(--bg-sunk); text-decoration: none; }
 .menu-panel .btn { margin-top: var(--s-2); }
-/* The wordmark with its product name, five links, the BIZOMAT menu and two buttons need about 1110 px: below that
-   the links and the BIZOMAT menu move into the menu button. */
+/* The wordmark with its product name, five links, the eco menu (retired) and two buttons need about 1110 px: below that
+   the links and the eco menu (retired) move into the menu button. */
 @media (max-width: 1160px) {
   .nav, .nav-end .hide-sm { display: none; }
   .menu { display: block; }
@@ -526,7 +526,7 @@ td:first-child { color: var(--ink); font-weight: 500; }
 /* ------------------------------------------------------------------ motion */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
-/* ------------------------------------------------------------------ the app: header, BIZOMAT menu, footer */
+/* ------------------------------------------------------------------ the app: header, eco menu (retired), footer */
 .app-header .nav { gap: 2px; }
 .app-header .nav a { font-size: 14px; padding: 6px 10px; }
 .app-header .nav a[aria-current="page"] { color: var(--ink); background: var(--bg-sunk); }
@@ -538,7 +538,7 @@ td:first-child { color: var(--ink); font-weight: 500; }
 .menu-eco > summary:hover, .menu-eco[open] > summary { background: var(--brand-tint); }
 .menu-eco .menu-panel { width: 220px; top: 40px; }
 .menu-eco .menu-panel a[aria-current] { color: var(--brand-text); }
-/* The app is a little wider than the product pages (1320 px), so its sections, the BIZOMAT menu and the person fit
+/* The app is a little wider than the product pages (1320 px), so its sections, the eco menu (retired) and the person fit
    in one row on a laptop; below 1300 px they move into the menu button. */
 .app-header .container, .app-page .container, .app-footer .container { max-width: 1320px; }
 .app-header .nav-user { max-width: 160px; }

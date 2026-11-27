@@ -13,6 +13,7 @@ import { Container, ContainerProxy, getContainer } from '@cloudflare/containers'
 import { handlePersist, PERSIST_HOST } from './persist';
 import { handleDownload } from './downloads';
 import { classify, Gate } from './gate';
+import { guardSetup } from './setup';
 import { forServer, idleMinutes, isPaused, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from './settings';
 
 export { ContainerProxy }; // outbound interception (the data store) needs it exported
@@ -32,6 +33,8 @@ export interface Env {
   CAD_PAUSED?: string;
   /** Minutes without work before the server is stopped (default 20). */
   CAD_IDLE_MINUTES?: string;
+  /** A one-time key for setting up a fresh store (src/setup.ts). Delete it once the owner account exists. */
+  SETUP_KEY?: string;
 }
 
 const PORT = 8080;
@@ -115,8 +118,14 @@ export default {
       }
       return unavailable(PAUSED_DETAIL);
     }
+    const setup = await guardSetup(request, env.SETUP_KEY);
+    if (setup.refuse) return setup.refuse;
     try {
-      return await getContainer(env.CAD, 'main').fetch(forServer(request));
+      const r = await getContainer(env.CAD, 'main').fetch(forServer(request));
+      if (!setup.setCookie) return r;
+      const out = new Response(r.body, r);
+      out.headers.append('set-cookie', setup.setCookie);
+      return out;
     } catch (e) {
       console.error('msp could not reach the container', e);
       return unavailable('the container could not be reached');

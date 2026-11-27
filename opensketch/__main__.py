@@ -6,7 +6,7 @@ Whoever can run commands on the server can already read its data, so this needs 
 account files from a second process: run it while nobody is signing up or being changed on the Admin page.
 
 --host :: listens on every address, IPv6 and IPv4 (one dual-stack socket; where the system cannot make one, an IPv6
-socket and an IPv4 one; with no IPv6 at all, IPv4 only). On Fly the BIZOMAT router reaches this app over the private
+socket and an IPv4 one; with no IPv6 at all, IPv4 only). A proxy can reach this app over a private
 network, which is IPv6 (cados.internal), while Fly's own proxy and the supervisor's check come in over IPv4."""
 
 import argparse

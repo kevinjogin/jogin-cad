@@ -1,15 +1,13 @@
 """JOGIN CAD: the names, links and shared page parts (head, header, footer, logo) every page uses. The look itself is in
-static/ui/bizomat-tokens.css (the design tokens) and static/ui/cados.css (this app's components, mapped to those tokens).
+static/ui/jogin-tokens.css (the design tokens) and static/ui/cados.css (this app's components, mapped to those tokens).
 
 The product was JOGIN CAD until November 2026, then JOGIN CAD, and is JOGIN CAD since 27 Nov 2026
 (owner). Internal names stay as they were for compatibility (the Python package, OPENSKETCH_* settings, cookies, the
 add-in's COM ids, ProgIDs and file names, the MCP tool names, the bridge protocol's KEVOS-* headers, cados.css): only what
 people read changed.
 
-BIZOMAT is still named where this product works with it (Sign in with BIZOMAT, BIZOMAT ERP): site_url() is that
-platform's address for those integrations (BIZOMAT_SITE_URL, default https://bizomat.ai), and no page links there for
-JOGIN CAD's own legal pages, support or downloads. Those are JOGIN CAD's own: this server's /privacy, /docs and
-/download/solidworks, or JOGIN_SUPPORT_URL.
+JOGIN CAD is an independent product: its legal page, support and downloads are its own (this server's /privacy, /docs
+and /download/solidworks, JOGIN_SUPPORT_URL, JOGIN_DOWNLOADS_URL).
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ PRODUCT = "JOGIN CAD"
 FULL = "JOGIN CAD"
 TAGLINE = "AI-powered CAD automation"
 HEADLINE = "Turn engineering intent into CAD."
-DESCRIPTION = ("JOGIN CAD connects your AI assistant to SOLIDWORKS on your own computer. Create, change and "
+DESCRIPTION = ("JOGIN CAD is an independent AI-powered CAD automation and SOLIDWORKS MCP service. Create, change and "
                "check native parts, assemblies and drawings in plain language.")
 
 
@@ -34,6 +32,7 @@ def copyright_line() -> str:
 # installer and its checksum are published under the service's own address (/downloads/, served from R2 by the Worker
 # msp: cloudflare/mcp/src/downloads.ts).
 INSTALLER_NAME = "JOGIN-CAD-x64.msi"
+SERVICE_URL = "https://msp.kevinjogincom.workers.dev"  # JOGIN CAD's own service (the Worker msp)
 
 
 def _url(name: str, default: str) -> str:
@@ -42,47 +41,26 @@ def _url(name: str, default: str) -> str:
     return v if v.startswith(("https://", "http://")) and " " not in v else default
 
 
-def site_url() -> str:
-    """The BIZOMAT platform (BIZOMAT_SITE_URL), for the integrations only: Sign in with BIZOMAT and BIZOMAT ERP."""
-    return _url("BIZOMAT_SITE_URL", "https://bizomat.ai")
-
-
 def support_url() -> str:
     """Where people ask for help: JOGIN_SUPPORT_URL, else this service's troubleshooting guide."""
     return _url("JOGIN_SUPPORT_URL", "/docs#troubleshooting")
 
 
 def downloads_url() -> str:
-    """Where the published installer and its checksum are (JOGIN_DOWNLOADS_URL; on Cloudflare the Worker msp serves
-    <its address>/downloads/ from R2), or "" when this server was not told."""
-    return _url("JOGIN_DOWNLOADS_URL", "")
+    """Where the published installer and its checksum are: JOGIN_DOWNLOADS_URL, else the JOGIN CAD service's own
+    /downloads (served by the Worker msp from R2)."""
+    return _url("JOGIN_DOWNLOADS_URL", SERVICE_URL + "/downloads")
 
 
 def installer_url() -> str:
-    """The published installer, or "" when this server does not know where one is."""
-    d = downloads_url()
-    return f"{d}/{INSTALLER_NAME}" if d else ""
-
-
-LEGACY_CHECKSUM = "https://bizomat.ai/downloads/cad/BIZOMAT-CAD-Automation-x64.msi.sha256"
+    """The published installer."""
+    return f"{downloads_url()}/{INSTALLER_NAME}"
 
 
 def checksum_url() -> str:
-    """The installer's published SHA-256 (<downloads>/JOGIN-CAD-x64.msi.sha256, else the copy published before the
-    product was JOGIN CAD). Pages link /download/solidworks.sha256, which answers for the installer this server gives
-    and else comes here."""
-    d = downloads_url()
-    return f"{d}/{INSTALLER_NAME}.sha256" if d else LEGACY_CHECKSUM
-
-
-def without_integrations(html: str) -> str:
-    """Takes out the parts of a page marked <!--bizomat-->...<!--/bizomat--> when this server does not work with
-    BIZOMAT (no BIZOMAT client secret: Sign in with BIZOMAT and BIZOMAT ERP are off, as on JOGIN CAD's own service)."""
-    from . import bizomat_id
-    if bizomat_id.enabled():
-        return html.replace("<!--bizomat-->", "").replace("<!--/bizomat-->", "")
-    import re
-    return re.sub(r"<!--bizomat-->.*?<!--/bizomat-->", "", html, flags=re.S)
+    """The installer's published SHA-256 (<downloads>/JOGIN-CAD-x64.msi.sha256). Pages link
+    /download/solidworks.sha256, which answers for the installer this server gives and else comes here."""
+    return f"{downloads_url()}/{INSTALLER_NAME}.sha256"
 
 
 MARK_INK = "#0a1f33"   # the tile (the design tokens' navy)
@@ -126,7 +104,7 @@ def head(title: str, description: str = DESCRIPTION, *, path: str = "/", index: 
 <link rel="icon" href="/ui/icon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/ui/icon-180.png">
 <link rel="preload" href="/fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/oxanium-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/ui/bizomat-tokens.css"><link rel="stylesheet" href="/ui/cados.css">{canon}{extra}</head>"""
+<link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/ui/jogin-tokens.css"><link rel="stylesheet" href="/ui/cados.css">{canon}{extra}</head>"""
 
 
 _MENU_ICON = ('<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" '

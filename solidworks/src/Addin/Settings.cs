@@ -11,7 +11,7 @@ namespace OpenSketch.Sw
     public static class Settings
     {
         const string KeyPath = @"Software\OpenSketch\SolidWorks";
-        public const string DefaultServer = "http://127.0.0.1:8000"; // the server on this PC (windows/start.ps1)
+        public const string DefaultServer = OpenSketch.Sw.Core.BrandArt.ServiceUrl; // the JOGIN CAD service (a server of your own: http://127.0.0.1:8000)
 
         static RegistryKey Open(bool write) =>
             write ? Registry.CurrentUser.CreateSubKey(KeyPath) : Registry.CurrentUser.OpenSubKey(KeyPath);
@@ -102,7 +102,7 @@ namespace OpenSketch.Sw
             set => SetKevosInt("ConfirmDestructive", value ? 1 : 0);
         }
 
-        /// <summary>Take commands from the BIZOMAT Companion on this computer (the default; the direct link above is the fallback).</summary>
+        /// <summary>Take commands from the JOGIN CAD Companion on this computer (the default; the direct link above is the fallback).</summary>
         public static bool UseCompanion
         {
             get => KevosInt("UseCompanion", 1) != 0;

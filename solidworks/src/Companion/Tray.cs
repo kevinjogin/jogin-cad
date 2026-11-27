@@ -23,7 +23,7 @@ namespace Kevos.Companion
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolStripMenuItem header = new ToolStripMenuItem { Enabled = false };
         readonly ToolStripMenuItem pairItem = new ToolStripMenuItem("Pair this computer...");
-        readonly ToolStripMenuItem pauseItem = new ToolStripMenuItem("Pause CAD Automation");
+        readonly ToolStripMenuItem pauseItem = new ToolStripMenuItem("Pause JOGIN CAD");
         readonly ToolStripMenuItem startupItem = new ToolStripMenuItem("Start with Windows");
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };
         readonly SynchronizationContext ui;
@@ -55,7 +55,7 @@ namespace Kevos.Companion
             catch (Exception ex)
             {
                 Log.Write("could not start: " + ex);
-                MessageBox.Show("The BIZOMAT Companion could not start: " + ex.Message, BrandArt.Companion, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("The JOGIN CAD Companion could not start: " + ex.Message, BrandArt.Companion, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 ExitThread();
                 return;
             }
@@ -175,7 +175,7 @@ namespace Kevos.Companion
             });
             var exit = new ToolStripMenuItem("Exit", null, (s, e) =>
             {
-                if (MessageBox.Show("Stop the BIZOMAT Companion? Your AI assistant cannot reach SOLIDWORKS on this computer until it starts again (next sign-in, or from the Start menu).",
+                if (MessageBox.Show("Stop the JOGIN CAD Companion? Your AI assistant cannot reach SOLIDWORKS on this computer until it starts again (next sign-in, or from the Start menu).",
                                     BrandArt.Companion, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) Quit();
             });
             menu.Items.AddRange(new ToolStripItem[] { header, new ToolStripSeparator(), statusItem, pairItem, pauseItem, new ToolStripSeparator(), startupItem, update, logs, diag, new ToolStripSeparator(), exit });
@@ -196,7 +196,7 @@ namespace Kevos.Companion
                 if (!toldToPair)
                 {
                     toldToPair = true;
-                    icon.ShowBalloonTip(8000, BrandArt.Companion, "Pair this computer with your CAD Automation account to use it from your AI assistant. Click here.", ToolTipIcon.Info);
+                    icon.ShowBalloonTip(8000, BrandArt.Companion, "Pair this computer with your JOGIN CAD account to use it from your AI assistant. Click here.", ToolTipIcon.Info);
                 }
             }
             else if (st.Paused)
@@ -220,7 +220,7 @@ namespace Kevos.Companion
                 ic = on;
             }
             header.Text = line.Length > 60 ? line.Substring(0, 60) : line;
-            var tip = BrandArt.Platform + ": " + line;
+            var tip = BrandArt.Product + ": " + line;
             if (tip.Length > 63) tip = tip.Substring(0, 63);
             if (tip != lastTip)
             {
@@ -229,7 +229,7 @@ namespace Kevos.Companion
                 icon.Icon = ic;
             }
             pairItem.Text = st.Paired ? "Pair again..." : "Pair this computer...";
-            pauseItem.Text = st.Paused ? "Resume CAD Automation" : "Pause CAD Automation";
+            pauseItem.Text = st.Paused ? "Resume JOGIN CAD" : "Pause JOGIN CAD";
             pauseItem.Enabled = st.Paired;
             startupItem.Checked = Startup.Enabled;
             FallbackAttach(st);
@@ -325,7 +325,7 @@ namespace Kevos.Companion
             ExitThread();
         }
 
-        /// <summary>The tray icon: the BIZOMAT mark (white B, teal bar, navy tile) with a status dot.</summary>
+        /// <summary>The tray icon: the JOGIN CAD mark (white J, teal bar, navy tile) with a status dot.</summary>
         static Icon MakeIcon(Color dot)
         {
             using (var bmp = new Bitmap(32, 32))
@@ -352,7 +352,7 @@ namespace Kevos.Companion
         }
     }
 
-    /// <summary>Pairing: the person signs in on the CAD Automation site and approves the short code shown here, or types
+    /// <summary>Pairing: the person signs in on the JOGIN CAD site and approves the short code shown here, or types
     /// their email and password here.</summary>
     sealed class PairForm : Form
     {
@@ -362,7 +362,7 @@ namespace Kevos.Companion
         readonly Label code = new Label();
         readonly Label info = new Label();
         readonly Button go = new Button { Text = "Pair" };
-        readonly LinkLabel open = new LinkLabel { Text = "Open CAD Automation in the browser", Visible = false };
+        readonly LinkLabel open = new LinkLabel { Text = "Open JOGIN CAD in the browser", Visible = false };
         readonly TextBox email = new TextBox();
         readonly TextBox password = new TextBox { UseSystemPasswordChar = true };
         CancellationTokenSource cts;
@@ -378,8 +378,8 @@ namespace Kevos.Companion
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(480, 450);
             BackColor = Color.White;
-            var title = new Label { Text = "Add this computer to your CAD Automation account", Font = new Font("Segoe UI Semibold", 12f), AutoSize = true, Location = new Point(16, 14) };
-            var l1 = new Label { Text = "CAD Automation address", AutoSize = true, Location = new Point(16, 54) };
+            var title = new Label { Text = "Add this computer to your JOGIN CAD account", Font = new Font("Segoe UI Semibold", 12f), AutoSize = true, Location = new Point(16, 14) };
+            var l1 = new Label { Text = "JOGIN CAD address", AutoSize = true, Location = new Point(16, 54) };
             gateway.SetBounds(16, 74, 448, 26);
             var l2 = new Label { Text = "Name for this computer", AutoSize = true, Location = new Point(16, 108) };
             name.SetBounds(16, 128, 448, 26);
@@ -400,7 +400,7 @@ namespace Kevos.Companion
             gateway.Text = cfg.GatewayUrl ?? Config.GatewayUrl ?? Config.DefaultGateway;
             name.Text = cfg.DeviceName ?? Environment.MachineName;
             info.Text = cfg.Paired ? $"This computer is {cfg.DeviceName} on {cfg.Account}. Pairing again gives it a new identity; the old one stops working." :
-                        "Enter the email and password of your CAD Automation account, or leave them empty to sign in in your browser. No password is kept on this computer.";
+                        "Enter the email and password of your JOGIN CAD account, or leave them empty to sign in in your browser. No password is kept on this computer.";
             go.Click += (s, e) => Start();
             FormClosed += (s, e) => cts?.Cancel();
         }
@@ -421,7 +421,7 @@ namespace Kevos.Companion
             var g = gateway.Text.Trim().TrimEnd('/');
             if (!g.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !CloudLink.IsLoopback(g))
             {
-                info.Text = "The address must start with https:// (for example https://bizomat.ai/cad).";
+                info.Text = "The address must start with https:// (for example https://msp.kevinjogincom.workers.dev).";
                 return;
             }
             go.Enabled = false;
@@ -448,7 +448,7 @@ namespace Kevos.Companion
                         BeginInvoke((MethodInvoker)(() =>
                         {
                             code.Text = "Done";
-                            info.Text = $"This computer is {app.Engine.Config.DeviceName} on {app.Engine.Config.Account}. CAD Automation connects by itself from now on; open SOLIDWORKS and ask your AI assistant.";
+                            info.Text = $"This computer is {app.Engine.Config.DeviceName} on {app.Engine.Config.Account}. JOGIN CAD connects by itself from now on; open SOLIDWORKS and ask your AI assistant.";
                             open.Visible = false;
                         }));
                         return;
@@ -456,7 +456,7 @@ namespace Kevos.Companion
                     BeginInvoke((MethodInvoker)(() =>
                     {
                         code.Text = t.UserCode;
-                        info.Text = "Your browser opens CAD Automation. Sign in and check that it shows this code, then click Add this computer. This window waits.";
+                        info.Text = "Your browser opens JOGIN CAD. Sign in and check that it shows this code, then click Add this computer. This window waits.";
                         open.Visible = true;
                         Browse();
                     }));
@@ -466,7 +466,7 @@ namespace Kevos.Companion
                         if (ok)
                         {
                             code.Text = "Done";
-                            info.Text = $"This computer is {app.Engine.Config.DeviceName} on {app.Engine.Config.Account}. CAD Automation connects by itself from now on; open SOLIDWORKS and ask your AI assistant.";
+                            info.Text = $"This computer is {app.Engine.Config.DeviceName} on {app.Engine.Config.Account}. JOGIN CAD connects by itself from now on; open SOLIDWORKS and ask your AI assistant.";
                             open.Visible = false;
                         }
                         else

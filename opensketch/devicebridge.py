@@ -42,7 +42,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from . import store
 
@@ -264,8 +264,8 @@ def _db() -> sqlite3.Connection:
             if key not in _db_ready:
                 con.execute("PRAGMA journal_mode=WAL")
                 con.executescript(SCHEMA)
-                # JOGIN CAD inside BIZOMAT ERP (erplink.py): the company a computer, pairing or command belongs to.
-                # NULL: from before, or used outside the ERP (by person, as always).
+                # The column "company" (from the server this one was split from) stays for the data's sake; this
+                # server never sets or reads it.
                 for table in ("devices", "pairings", "commands"):
                     if "company" not in {c[1] for c in con.execute(f"PRAGMA table_info({table})")}:
                         con.execute(f"ALTER TABLE {table} ADD COLUMN company TEXT")
@@ -386,17 +386,6 @@ def _note(p: Pending, status: str, hop: str = "gateway", note: str | None = None
     p.history.append({k: v for k, v in {"status": status, "at": iso(), "hop": hop, "note": note}.items() if v is not None})
     _exec("UPDATE commands SET status=?, updated=?, attempts=?, history=? WHERE id=?",
           (status, time.time(), p.attempts, json.dumps(p.history[-50:]), p.id))
-    if status in TERMINAL:
-        _changed()
-
-
-def _changed() -> None:
-    """Tell the BIZOMAT ERP status reporter (erpstatus.py) that what it shows changed. It only sets a flag."""
-    try:
-        from . import erpstatus
-        erpstatus.changed()
-    except Exception:
-        pass
 
 
 # ----------------------------------------------------------------------------- devices
@@ -435,13 +424,9 @@ def _instance_out(i: dict) -> dict:
 
 
 def devices_for(user: dict | None, include_revoked: bool = False) -> list[dict]:
-    """The person's computers; inside a company (tenancy.py: an AI connection or ERP request bound to one), only
-    those paired in that company."""
-    from . import tenancy
-    company = tenancy.company()
-    rows = _q("SELECT * FROM devices WHERE owner=?" + (" AND company=?" if company else "") +
-              ("" if include_revoked else " AND revoked IS NULL") + " ORDER BY created",
-              (person_id(user), company) if company else (person_id(user),))
+    """The person's computers."""
+    rows = _q("SELECT * FROM devices WHERE owner=?" + ("" if include_revoked else " AND revoked IS NULL") + " ORDER BY created",
+              (person_id(user),))
     return rows
 
 
@@ -558,7 +543,6 @@ def _end_session(device_id: str, reason: str, message: str) -> None:
     if s is not None:
         s.closed = (reason, message)
         s.poke()
-    _changed()
     for p in [p for p in _pending.values() if p.payload["device_id"] == device_id]:
         if p.status not in TERMINAL:
             _note(p, "unknown" if p.status == "running" else "failed", note=message)
@@ -616,9 +600,8 @@ def pairing_by_code(code: str) -> dict | None:
     return r
 
 
-def approve_pairing(user: dict | None, code: str, name: str | None = None, company: str | None = None) -> dict:
-    """The signed-in person approves the code their computer shows: the device is made and bound to them (and, from
-    BIZOMAT ERP, to the company they paired it in: erplink.py)."""
+def approve_pairing(user: dict | None, code: str, name: str | None = None) -> dict:
+    """The signed-in person approves the code their computer shows: the device is made and bound to them."""
     r = pairing_by_code(code)
     if not r or r["status"] != "pending":
         raise ValueError("That code is not valid or has expired. Start pairing again in the Companion.")
@@ -633,10 +616,9 @@ def approve_pairing(user: dict | None, code: str, name: str | None = None, compa
         k += 1
     now = time.time()
     first = not devices_for(user)
-    _exec("INSERT INTO devices (id, owner, name, jwk, jkt, created, last_seen, is_default, info, company) VALUES (?,?,?,?,?,?,?,?,?,?)",
-          (did, owner, name, r["jwk"], r["jkt"], now, None, 1 if first else 0, r["info"], company))
-    _exec("UPDATE pairings SET status='approved', device_id=?, owner=?, company=? WHERE id=?", (did, owner, company, r["id"]))
-    _changed()
+    _exec("INSERT INTO devices (id, owner, name, jwk, jkt, created, last_seen, is_default, info) VALUES (?,?,?,?,?,?,?,?,?)",
+          (did, owner, name, r["jwk"], r["jkt"], now, None, 1 if first else 0, r["info"]))
+    _exec("UPDATE pairings SET status='approved', device_id=?, owner=? WHERE id=?", (did, owner, r["id"]))
     return {"device_id": did, "name": name}
 
 
@@ -826,17 +808,6 @@ async def call(user: dict | None, device: dict, op: str, args: dict, timeout: fl
     now = time.time()
     effect, _ = OPS[op]
     risk = risk_of(op, params)
-    # Inside a company (BIZOMAT ERP): its fair-use limits, set by a platform admin (tenancy.py, erplink.py).
-    from . import tenancy
-    company = tenancy.company()
-    if company:
-        lim = tenancy.limits()
-        busy = _q("SELECT COUNT(*) AS n FROM commands WHERE company=? AND status NOT IN (%s) AND expires > ?"
-                  % ",".join("?" * len(TERMINAL)), (company, *TERMINAL, now), one=True)
-        if int((busy or {}).get("n") or 0) >= int(lim["concurrent"]):
-            raise BridgeError(f"Your company already has {lim['concurrent']} JOGIN CAD commands waiting or running, its "
-                              "fair-use limit. Wait for one to finish, or ask an administrator.", code="LIMIT_CONCURRENT")
-        timeout = min(float(timeout), float(lim["commandSeconds"]))
     window = max(5.0, min(float(timeout), MAX_START_WINDOW))
     from . import mcp_server
     payload = {"v": PROTOCOL, "type": "command", "command_id": command_id or ulid("cmd"), "device_id": device["id"],
@@ -852,9 +823,9 @@ async def call(user: dict | None, device: dict, op: str, args: dict, timeout: fl
     p = Pending(payload, jws, fut)
     _pending[p.id] = p
     _exec("INSERT INTO commands (id, device_id, owner, tool, op, effect, risk, params_sha256, status, created, expires, updated,"
-          " attempts, history, correlation, client, company) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          " attempts, history, correlation, client) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           (p.id, device["id"], person_id(user), payload["tool"], op, effect, risk, payload["params_sha256"], "created",
-           now, now + window, now, 0, "[]", payload["correlation_id"], payload["issued_by"]["client"]["name"], company))
+           now, now + window, now, 0, "[]", payload["correlation_id"], payload["issued_by"]["client"]["name"]))
     _note(p, "queued")
     _deliver(s, p)
     try:
@@ -1019,7 +990,6 @@ def hello(rec: dict, body: dict) -> dict:
     _sessions[rec["id"]] = s
     info = {k: body.get(k) for k in ("companion_version", "os", "installations") if body.get(k) is not None}
     _exec("UPDATE devices SET last_seen=?, info=? WHERE id=?", (time.time(), json.dumps(info), rec["id"]))
-    _changed()
     return {"v": PROTOCOL, "type": "device.welcome", "msg_id": ulid("msg"), "sent_at": iso(), "session_id": s.id,
             "protocol": PROTOCOL, "server_time": iso(), "device_name": rec["name"],
             "poll": {"wait_s": WAIT, "abort_after_s": WAIT + 15}, "heartbeat": {"online_window_s": ONLINE, "status_every_s": 60},
@@ -1229,7 +1199,6 @@ def result(rec: dict, body: dict) -> dict:
         hist = json.loads(row["history"] or "[]") + [{"status": final, "at": iso(), "hop": "addin", "note": "finished late"}]
         _exec("UPDATE commands SET status=?, history=? WHERE id=?", (final, json.dumps(hist[-50:]), cid))
         _drop_files(cid)
-        _changed()
     return {"v": PROTOCOL, "type": "result.receipt", "msg_id": ulid("msg"), "sent_at": iso(), "command_id": cid,
             "stored": True, "duplicate": False, "status": final}
 
@@ -1319,9 +1288,6 @@ async def pair_password(request: Request):
         pair = authenticate(request, raw, pairing=True)
         if auth.mode() != "accounts":
             raise BridgeAuthError(403, "FORBIDDEN", "This JOGIN CAD server has no accounts yet. Its owner creates the first one on the website.")
-        if auth._password_retired():  # one sign-in, BIZOMAT's: the computer is paired with the code instead
-            raise BridgeAuthError(403, "PASSWORD_RETIRED", "Password sign-in is retired. Pair this computer with its code: "
-                                  "in BIZOMAT ERP open JOGIN CAD, Computers, Pair a computer, and type the code shown here.")
         email = str(body.get("email") or "").strip().lower()[:200]
         password = str(body.get("password") or "")[:500]
         keys = ("ip:" + _client_ip(request), "email:" + email)
@@ -1530,13 +1496,6 @@ def _pair_page(code: str = "", pairing: dict | None = None, error: str = "", don
 
 @router.get("/devices/pair")
 def pair_page(request: Request, code: str = ""):
-    from . import erplink
-    u = _user(request)
-    if u and not u.get("legacy") and erplink.redirect_on() and erplink.in_erp(u["id"]):
-        # inside BIZOMAT ERP a computer is added to a company: the same code, on the ERP's pairing page
-        from urllib.parse import quote
-        return RedirectResponse(erplink.erp_url("/erp/cad/pair") + ("?code=" + quote(code[:20], safe="") if code else ""),
-                                status_code=302, headers={"Cache-Control": "no-store"})
     p = pairing_by_code(code) if code else None
     return HTMLResponse(_pair_page(code if p else "", p, "" if p or not code else "That code is not valid or has expired."),
                         headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})

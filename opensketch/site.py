@@ -1,5 +1,5 @@
 """The public pages of JOGIN CAD: the product page (/ for visitors, /overview for everyone) and the
-documentation (/docs). Plain server-rendered HTML on the shared design system (brand.py, static/ui/bizomat-tokens.css,
+documentation (/docs). Plain server-rendered HTML on the shared design system (brand.py, static/ui/jogin-tokens.css,
 static/ui/cados.css).
 
 Every claim here is checked against the code: the tools in sw_tools.py, the feature registry, the sign-in in
@@ -215,7 +215,7 @@ early access: the integration is being validated on more SOLIDWORKS installation
 </div></section>
 </main>
 {brand.footer()}{brand.MENU_SCRIPT}</body></html>"""
-    return brand.without_integrations(html).encode()
+    return html.encode()
 
 
 def docs(signed_in: bool = False, base: str = "") -> bytes:
@@ -232,7 +232,7 @@ def docs(signed_in: bool = False, base: str = "") -> bytes:
         ("The Companion says Offline, retrying", "It cannot reach the JOGIN CAD service. Check that the service address opens in a browser. Behind a company proxy, allow that address. The Companion retries by itself."),
         ("A signed request is refused with TOKEN_EXPIRED", "The computer's clock is wrong. Turn on automatic time in Windows Settings."),
         ("Connected, SOLIDWORKS closed", "This is normal. Open SOLIDWORKS."),
-        ("Waiting for the add-in", "In SOLIDWORKS, open Tools > Add-Ins and tick JOGIN CAD (BIZOMAT CAD Automation in version 0.13, CADOS before) under Active and Start Up. Do not run SOLIDWORKS as administrator."),
+        ("Waiting for the add-in", "In SOLIDWORKS, open Tools > Add-Ins and tick JOGIN CAD (an earlier name before version 0.14) under Active and Start Up. Do not run SOLIDWORKS as administrator."),
         ("No add-in tab, menu or task pane in SOLIDWORKS", "As above. If it is still missing, repair the installation: Windows Settings > Apps > JOGIN CAD for SOLIDWORKS > Modify > Repair."),
         ("Windows says it protected your PC when you open the installer", "The early access installer is not code-signed yet. Check that you downloaded it from this site, then choose More info > Run anyway, or ask your IT team."),
         ("The assistant says several computers are connected", "Name the computer in your request, or set a default computer on the SOLIDWORKS page."),
@@ -312,7 +312,7 @@ activity and links to your dashboard and help;</li>
 <li>a <b>JOGIN CAD: confirm</b> window whenever your assistant asks for a destructive change.</li></ul>
 <p>Your AI assistant does the work: JOGIN CAD runs no AI of its own. Ask in Claude, ChatGPT or another connected assistant,
 and follow the work in SOLIDWORKS and in the task pane.</p>
-<div class="callout"><div>No JOGIN CAD tab? Open <b>Tools &gt; Add-Ins</b>, tick <b>JOGIN CAD</b> (BIZOMAT CAD Automation in version 0.13, CADOS before) under Active and Start Up, and make
+<div class="callout"><div>No JOGIN CAD tab? Open <b>Tools &gt; Add-Ins</b>, tick <b>JOGIN CAD</b> (an earlier name before version 0.14) under Active and Start Up, and make
 sure SOLIDWORKS is not running as administrator.</div></div></section>
 
 <section id="connect"><h2>Connect your AI assistant</h2>
@@ -326,7 +326,7 @@ the connector address. If a client cannot sign in, use the private address in <a
 
 <section id="auth"><h2>Authentication</h2>
 <div class="table-wrap"><table><thead><tr><th>Who</th><th>How it signs in</th><th>How to revoke</th></tr></thead><tbody>
-<tr><td>You</td><td>Email and password, or your BIZOMAT account or Google where they are turned on.</td><td>Sign out. An administrator can suspend or remove an account.</td></tr>
+<tr><td>You</td><td>Email and password, or Google where it is turned on.</td><td>Sign out. An administrator can suspend or remove an account.</td></tr>
 <tr><td>AI assistants</td><td>OAuth 2.1 with PKCE. You approve each assistant on a consent page.</td><td>Disconnect it on the CAD Assistant page.</td></tr>
 <tr><td>Private address</td><td>A secret key in the address itself, for clients without sign-in.</td><td>Make a new address in Settings. The old one stops at once.</td></tr>
 <tr><td>Your computers</td><td>A pairing code you confirm, then a key held in the Windows key store. Every request is signed.</td><td>Remove the computer on the SOLIDWORKS page.</td></tr>
@@ -348,9 +348,7 @@ time, and reports each step as ok, check or failed with the reason. Close or del
 <section id="computers"><h2>Several computers</h2>
 <p>Install and pair each computer the same way. Each one gets its own key. The SOLIDWORKS page lists them: set a default or
 remove one. When more than one is online, tell your assistant which to use, for example "on DESK-02".</p>
-<!--bizomat--><p>Where this server is connected to BIZOMAT, your computers, recent commands and AI assistants also show in BIZOMAT ERP,
-with your company's other tools, within a few minutes. Only accounts with a confirmed email are shown there: sign in
-with BIZOMAT once to confirm yours.</p><!--/bizomat-->
+
 <p><b>New or lost computer:</b> remove the old one on the SOLIDWORKS page. It stops working at once. Then install and pair
 the new one. Nothing needs to be copied.</p></section>
 
@@ -393,7 +391,7 @@ add-in from Tools &gt; Macro &gt; Run.</p>
 <h3>Individual macros</h3><p>JOGIN CAD does not offer macro downloads. Everything it does runs through the add-in.</p></section>
 </article></div></main>
 {brand.footer()}{brand.MENU_SCRIPT}</body></html>"""
-    return brand.without_integrations(html).encode()
+    return html.encode()
 
 
 def not_found(signed_in: bool = False, base: str = "") -> bytes:

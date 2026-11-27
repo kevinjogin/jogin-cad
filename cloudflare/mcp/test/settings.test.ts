@@ -10,7 +10,6 @@ describe('server environment', () => {
       OPENSKETCH_PERSIST_URL: `http://${PERSIST_HOST}`,
       OPENSKETCH_CLIENT_IP_HEADER: 'cf-connecting-ip',
       OPENSKETCH_WAKE_GRACE: '30',
-      OPENSKETCH_EVIDENCE_SCAN: '0',
     });
   });
 
@@ -42,13 +41,12 @@ describe('server environment', () => {
     expect(env).not.toHaveProperty('OPENSKETCH_DEBUG_ANYTHING');
     expect(env).not.toHaveProperty('OPENSKETCH_PASSWORD'); // not set here: a fresh server has none
     expect(env).not.toHaveProperty('DATA');
-    expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_'))).toBe(true);
+    expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_') || k.startsWith('JOGIN_'))).toBe(true);
   });
 
-  it('never passes the BIZOMAT client secret: the CAD MCP service only, no ERP', () => {
+  it('passes nothing of another product: no BIZOMAT setting reaches the server', () => {
     const env = serverEnv({ BIZOMAT_ID_CLIENT_SECRET: 's', BIZOMAT_ID_CLIENT_ID: 'cad', BIZOMAT_ID_URL: 'https://x' });
     expect(Object.keys(env).some((k) => k.startsWith('BIZOMAT'))).toBe(false);
-    expect(env.OPENSKETCH_EVIDENCE_SCAN).toBe('0');
     for (const k of PASSED) expect(k.startsWith('BIZOMAT')).toBe(false);
   });
 

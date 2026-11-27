@@ -2,7 +2,7 @@
 //
 // Cloudflare Containers start from a fresh disk after every sleep, restart or deploy, so the server's supervisor
 // (opensketch/persist.py) restores its data folder from here before the server starts and copies changed state files
-// back while it runs. The container reaches this handler as http://persist.bizomat.internal, an outbound handler that
+// back while it runs. The container reaches this handler as http://persist.jogin.internal, an outbound handler that
 // runs in the Workers runtime on the same machine: nothing outside the container can call it, and the container never
 // holds R2 credentials.
 //
@@ -15,7 +15,7 @@
 // Bodies stream between the container and R2: a state file is never held whole in the Worker's memory.
 // Keys are "data/<file name>": one flat folder, names of letters, digits, dot, dash and underscore (persist.py NAME).
 
-export const PERSIST_HOST = 'persist.bizomat.internal';
+export const PERSIST_HOST = 'persist.jogin.internal';
 export const MAX_OBJECT = 64 * 1024 * 1024; // the server never sends a larger state file (persist.py MAX_FILE)
 const KEY = /^data\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SHA256 = /^[0-9a-f]{64}$/;

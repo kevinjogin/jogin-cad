@@ -1,0 +1,148 @@
+# Deploy JOGIN CAD: the Cloudflare Worker msp (cloudflare/mcp) and the Container it runs (the repository's Dockerfile),
+# at https://msp.kevinjogincom.workers.dev. The only way to production. It deploys nothing of any other product.
+#
+# When:
+# - on a push to main (a merged pull request) that changes what the Worker or the image is built from;
+# - by hand (Actions > Deploy JOGIN CAD (msp) > Run workflow, confirm = DEPLOY), for example after the secrets were set.
+#
+# Order: the tests (tests.yml) and, beside them, the image is built once and smoke-tested as a container
+# (.github/scripts/image-smoke.sh). Only when both pass: the R2 bucket msp-data is made when it is missing, the optional
+# server secrets are set, `wrangler deploy` builds and pushes the image and deploys the Worker, and the checks run against
+# the live address. A failed check fails the run (Cloudflare keeps the earlier version's code until a deploy succeeds;
+# roll back with `npx wrangler rollback` in cloudflare/mcp).
+#
+# Repository secrets (Settings > Secrets and variables > Actions), this repository's own:
+#   CLOUDFLARE_API_TOKEN   an API token for the account of msp (Workers Scripts, Containers, Durable Objects and R2:
+#                          edit; Account Settings: read). Without it nothing is deployed and the run says so.
+#   CLOUDFLARE_ACCOUNT_ID  that account's id.
+# Optional, passed to the server only when set (cloudflare/mcp/src/settings.ts PASSED): OPENSKETCH_PASSWORD or
+# OPENSKETCH_MCP_TOKEN, OPENSKETCH_KEY_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OPENSKETCH_ACCESS_CODE. SETUP_KEY
+# (a fresh store) is set by hand with wrangler, never here: cloudflare/mcp/README.md, "First start".
+# Containers need the Workers Paid plan on the account: the owner turns it on; this workflow never changes a plan.
+name: Deploy JOGIN CAD (msp)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "requirements.txt"
+      - "opensketch/**"
+      - "solidworks/**"
+      - "!solidworks/tests/**"
+      - "cloudflare/mcp/**"
+      - "!cloudflare/mcp/test/**"
+      - ".github/workflows/msp-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DEPLOY to deploy main to https://msp.kevinjogincom.workers.dev
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-msp
+  cancel-in-progress: false
+
+env:
+  PUBLIC_URL: https://msp.kevinjogincom.workers.dev
+
+jobs:
+  gate:
+    name: confirm
+    runs-on: ubuntu-latest
+    steps:
+      - name: A deploy by hand needs DEPLOY, and main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          REF: ${{ github.ref }}
+        run: |
+          [ "$CONFIRM" = DEPLOY ] || { echo "::error::Type DEPLOY to deploy."; exit 1; }
+          [ "$REF" = refs/heads/main ] || { echo "::error::Only main is deployed (this run is on $REF)."; exit 1; }
+
+  tests:
+    needs: gate
+    uses: ./.github/workflows/tests.yml
+
+  image:
+    name: image (build and smoke test)
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build the image
+        run: docker build --build-arg OPENSKETCH_VERSION="${GITHUB_SHA::7}" -t jogin-cad:check .
+      - name: Smoke test
+        run: bash .github/scripts/image-smoke.sh jogin-cad:check "${GITHUB_SHA::7}"
+
+  deploy:
+    name: deploy msp
+    needs: [tests, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: cloudflare/mcp
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Cloudflare credentials present
+        id: creds
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set in this repository: nothing deployed."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.creds.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloudflare/mcp/package-lock.json
+      - name: Install and check the Worker
+        if: steps.creds.outputs.ok == 'true'
+        run: npm ci && npm run check
+      - name: The R2 bucket msp-data (made once)
+        if: steps.creds.outputs.ok == 'true'
+        run: |
+          if npx wrangler r2 bucket info msp-data > /dev/null 2>&1; then echo "msp-data: found"
+          else npx wrangler r2 bucket create msp-data; fi
+      - name: Optional server secrets (only those set in this repository)
+        if: steps.creds.outputs.ok == 'true'
+        env:
+          OPENSKETCH_PASSWORD: ${{ secrets.OPENSKETCH_PASSWORD }}
+          OPENSKETCH_MCP_TOKEN: ${{ secrets.OPENSKETCH_MCP_TOKEN }}
+          OPENSKETCH_KEY_SECRET: ${{ secrets.OPENSKETCH_KEY_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          OPENSKETCH_ACCESS_CODE: ${{ secrets.OPENSKETCH_ACCESS_CODE }}
+        run: |
+          # JSON on standard input: no value on a command line or in the log
+          python3 - > "$RUNNER_TEMP/secrets.json" <<'PY'
+          import json, os
+          names = ["OPENSKETCH_PASSWORD", "OPENSKETCH_MCP_TOKEN", "OPENSKETCH_KEY_SECRET", "GOOGLE_CLIENT_ID",
+                   "GOOGLE_CLIENT_SECRET", "OPENSKETCH_ACCESS_CODE"]
+          print(json.dumps({k: os.environ[k] for k in names if os.environ.get(k, "").strip()}))
+          PY
+          if [ "$(cat "$RUNNER_TEMP/secrets.json")" != "{}" ]; then
+            npx wrangler secret bulk < "$RUNNER_TEMP/secrets.json"
+          else
+            echo "no optional secrets set"
+          fi
+          rm -f "$RUNNER_TEMP/secrets.json"
+      - name: Deploy (wrangler builds and pushes the image, then the Worker)
+        if: steps.creds.outputs.ok == 'true'
+        run: npx wrangler deploy --var "OPENSKETCH_VERSION:${GITHUB_SHA::7}"
+      - name: Live checks
+        if: steps.creds.outputs.ok == 'true'
+        working-directory: .
+        run: bash .github/scripts/msp-checks.sh "$PUBLIC_URL" "${GITHUB_SHA::7}"

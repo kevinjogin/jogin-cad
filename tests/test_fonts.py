@@ -41,8 +41,8 @@ def test_pages_load_no_fonts_from_other_sites():
         assert "googleapis" not in html and "/ui/cados.css" in html, name
     # the BIZOMAT design tokens (linked before the app's own CSS) and the heading face, Oxanium, come from here too
     for name, html in pages.items():
-        assert html.index("/ui/bizomat-tokens.css") < html.index("/ui/cados.css"), name
-    tokens = anon.get("/ui/bizomat-tokens.css")
+        assert html.index("/ui/jogin-tokens.css") < html.index("/ui/cados.css"), name
+    tokens = anon.get("/ui/jogin-tokens.css")
     # relative to the stylesheet, so under bizomat.ai/cad the font is /cad/fonts/..., not the website's /fonts/
     assert tokens.status_code == 200 and "url('../fonts/oxanium-latin.woff2')" in tokens.text and "googleapis" not in tokens.text
     assert "--bz-teal: #0f766e" in tokens.text and "'Oxanium'" in anon.get("/ui/cados.css").text.replace('"', "'")

@@ -191,7 +191,7 @@ class _Report:
                 "failed": len(bad), "seconds": round(time.monotonic() - self.t0, 1), "steps": self.rows,
                 "files": files,
                 "next": ("All steps passed." if not bad and not check else
-                         "Send JOGIN CAD support this report and the add-in log (Copy log in BIZOMAT > Status in SOLIDWORKS, or "
+                         "Send JOGIN CAD support this report and the add-in log (Copy log in JOGIN CAD > Status in SOLIDWORKS, or "
                          "%LOCALAPPDATA%\\OpenSketch\\SolidWorks\\log.txt): each failed or check step names the SOLIDWORKS call to fix."),
                 "note": "The test files stay open in SOLIDWORKS and are saved in Documents\\OpenSketch\\selftest; close or delete them when done."}
 

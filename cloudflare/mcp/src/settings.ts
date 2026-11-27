@@ -12,11 +12,9 @@ import { PERSIST_HOST } from './persist';
  *   private address and of the upload and download link signatures (opensketch/auth.py _base_secret, mcp_token);
  * - OPENSKETCH_KEY_SECRET: the key of the stored Google client secret (opensketch/secretbox.py);
  * - GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: Google sign-in set on the server rather than on the Admin page;
- * - not the BIZOMAT client secret (BIZOMAT_ID_*): JOGIN CAD on Cloudflare is the CAD MCP service only. Without it, Sign in
- *   with BIZOMAT, the BIZOMAT ERP reports and link, and the document scan for the ERP stay off (opensketch/bizomat_id.py,
- *   erpstatus.py, erplink.py, evidencescan.py), and the pages leave them out;
+ * - JOGIN_SUPPORT_URL, JOGIN_DOWNLOADS_URL: where Support and the published installer are (opensketch/brand.py);
  * - OPENSKETCH_ADDIN_URL: where the add-in update message points.
- * tools/laptop/cloudflare.ps1 secrets mcp copies them from the Fly Machine without showing them.
+ * The workflow msp-deploy.yml sets the ones held as repository secrets.
  */
 export const PASSED = [
   'OPENSKETCH_PUBLIC_URL',
@@ -36,7 +34,7 @@ export const PASSED = [
   'JOGIN_DOWNLOADS_URL',
 ] as const;
 
-/** The secrets above that a Fly server may have: cloudflare.ps1 secrets mcp copies the ones set there. */
+/** The secrets above that the earlier Fly server may have had: set the same values here to keep its keys working. */
 export const FROM_FLY = ['OPENSKETCH_PASSWORD', 'OPENSKETCH_MCP_TOKEN', 'OPENSKETCH_KEY_SECRET', 'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET', 'OPENSKETCH_ACCESS_CODE', 'OPENSKETCH_INSTALLER_URL', 'OPENSKETCH_ADDIN_URL'] as const;
 
@@ -57,9 +55,9 @@ export function serverEnv(env: Record<string, unknown>): Record<string, string> 
     // the server sleeps when idle (src/gate.ts): after a start, a tool call waits this long for the computers to say
     // hello again before it says none is connected
     OPENSKETCH_WAKE_GRACE: '30',
-    // the CAD MCP service only: never the ERP's document scan, whatever the image has
-    OPENSKETCH_EVIDENCE_SCAN: '0',
   };
+  // a fresh store, set up by its owner through the Worker's guarded /setup (src/setup.ts)
+  if (typeof env.SETUP_KEY === 'string' && env.SETUP_KEY.trim().length >= 16) out.OPENSKETCH_PERSIST_EMPTY_OK = '1';
   for (const k of PASSED) {
     const v = env[k];
     if (typeof v === 'string' && v.trim()) out[k] = v.trim();
@@ -69,7 +67,7 @@ export function serverEnv(env: Record<string, unknown>): Record<string, string> 
 
 /**
  * The request as the server should see it. The Worker states the scheme and host the visitor used (the request's own
- * URL: https://mcp.bizomat.ai/..., or https://bizomat.ai/cad/... from the website Worker), replacing whatever a client
+ * URL: https://msp.kevinjogincom.workers.dev/...), replacing whatever a client
  * sent, because the server builds its OAuth addresses, cookie flags and same-site checks from them (opensketch/auth.py
  * public_url, _secure, _request_base, the Origin check; mcpauth.py base_url).
  */

@@ -1,30 +1,31 @@
-# bizomat-mcp: CAD Automation on Cloudflare
+# msp: JOGIN CAD on Cloudflare
 
-The Worker in front of CAD Automation's server. The server is the Python app in this repository, unchanged, running
+The Worker `msp` in front of JOGIN CAD's server. The server is the Python app in this repository, unchanged, running
 as a Cloudflare Container built from the repository's `Dockerfile`. One instance, named `main`, holds the live
-sessions with the computers.
+sessions with the computers. Address: https://msp.kevinjogincom.workers.dev.
 
 ```
-AI apps        https://mcp.bizomat.ai/mcp ─┐
-Pages, sign-in https://bizomat.ai/cad/...  ─┼─> Worker bizomat-mcp ─> Durable Object CadServer ─> Container (port 8080)
-Computers      https://bizomat.ai/cad/v2/ ─┘     (website Worker bizomat hands /cad/... here by service binding)
-                                                         │
-                         http://persist.bizomat.internal ┴─> R2 bucket bizomat-mcp-data (data/<file>)
+AI apps    /mcp  ─┐                                    ┌─ gate (src/gate.ts): computers' polls and heartbeats are
+Pages      /...  ─┼─> Worker msp ─> Durable Object ────┤  answered here while the server sleeps
+Computers  /v2/  ─┘   │             CadServer          └─> Container (port 8080): the Python server
+                      │                                          │
+                      └─ /downloads/ from R2 (src/downloads.ts)  └─ http://persist.jogin.internal ─> R2 msp-data (data/<file>)
 ```
 
-## Addresses
+## On demand
 
-- MCP: `https://mcp.bizomat.ai/mcp` (OAuth issuer `https://mcp.bizomat.ai`) and `https://bizomat.ai/cad/mcp`
-  (issuer `https://bizomat.ai/cad`). A connection made at either keeps working.
-- Pages: `https://bizomat.ai/cad`. A page asked for on mcp.bizomat.ai answers 301 there.
-- Computers (Companion 0.13 and later): `https://bizomat.ai/cad/v2/...`. The earlier hosts in
-  `OPENSKETCH_REDIRECT_HOSTS` (cados.kevos.com, cad.bizomat.ai) keep working for programs if their DNS is pointed here.
-- `/__worker/health`: the Worker alone, without starting the container.
-- No workers.dev address: the first deploy creates the mcp.bizomat.ai record and its certificate.
+The computers keep a long poll open all the time (the Companion's `GET /v2/device/next`, the add-in's direct link
+`GET /mcp/sw/next`, each held 25 s) and post a heartbeat every minute. Forwarded, they would keep the Container running
+around the clock. The Durable Object answers them itself while the server sleeps (204 "nothing to do", exactly what the
+server answers when it has no command; 200 for a heartbeat), so a computer stays connected at no Container cost.
 
-The Worker sets `X-Forwarded-Proto` and `X-Forwarded-Host` from the address the visitor used (`src/settings.ts`
-`forServer`), replacing anything a client sent. The server builds its OAuth addresses, cookie flags and same-site
-checks from them. The visitor's address is `CF-Connecting-IP`, set by Cloudflare's edge.
+- Real work starts the server: an AI app's MCP call, a page, a sign-in, a pairing, a computer's hello. Held polls are
+  then answered at once, the computers reach the new server, are told their session ended and say hello again within
+  about a second. The server waits up to 30 s for them on the first tool call after a start (`OPENSKETCH_WAKE_GRACE`).
+- While the server runs, polls go through but do not count as activity. After `CAD_IDLE_MINUTES` (default 20) without
+  work the next poll stops it with SIGTERM, so it copies its last changes to R2 first.
+- A cold start (restore from R2, start Python with the CAD kernel) takes a few seconds to about a minute; MCP answers
+  are event streams, so an AI app waits without a time-out.
 
 ## Data
 
@@ -32,96 +33,94 @@ Container disks start empty after every sleep, restart or deploy. The server's s
 
 - restores the data folder from R2 before the server starts;
 - does not start the server when R2 holds no accounts (`data/accounts.enabled`), so an empty server is never offered
-  for set-up to whoever comes first. Visitors get 503 until the data is moved;
-- copies every changed state file back every 2 s, and once more after the server stops (Cloudflare sends SIGTERM and
-  waits up to 15 minutes).
+  for set-up to whoever comes first. Visitors get 503 (see "First start");
+- copies every changed state file back every 2 s, and once more after the server stops.
 
 The container reaches R2 only through the Worker's outbound handler (`src/persist.ts`): no R2 keys in the container.
-Bodies stream; R2 checks each upload against its SHA-256, so a torn upload never replaces a good copy.
+Bodies stream; R2 checks each upload against its SHA-256. The server writes only `data/`; `downloads/` is the owner's.
 
-## Moving the data from Fly
+## First start
 
-`scripts/move-from-fly.mjs` copies the server's data folder from its Fly Machine into the bucket. Run it here, on the
-owner's computer, with flyctl and wrangler signed in (Node 22.19 or later). It prints names, sizes and checksums only.
+Either a fresh JOGIN CAD, set up by its owner, or a copy of an earlier server's data (next section).
 
-1. `node scripts/move-from-fly.mjs prepare <new folder>` copies the state files from the Machine of the app `cados`
-   (for the cad group of `bizomat`: `--app bizomat --group cad`, data in `/data/cad`). It only reads Fly; the copy it
-   makes there is removed. The folder holds every key of CAD Automation: keep it on this computer, outside the
-   repository.
-2. `node scripts/move-from-fly.mjs apply <folder>` uploads the files to `bizomat-mcp-data` and reads each one back,
-   `accounts.enabled` last. It refuses a bucket that already holds a store. `--replace` first keeps what the bucket
-   holds in the folder (`replaced-<time>`); pause the Worker before it (Pause, below), so the server cannot write over
-   the new copy.
+A fresh store: set a one-time key, open the setup address with it, create the owner account, then delete the key.
 
-To rehearse, run `apply <folder> --local .wrangler/state`, then `npx wrangler dev`: the local run has the real accounts.
+```bash
+npx wrangler secret put SETUP_KEY            # a long random value, 16 characters or more
+# open https://msp.kevinjogincom.workers.dev/setup?key=<that value> and create the owner account
+npx wrangler secret delete SETUP_KEY
+```
 
-Run the final copy, both steps, right before the DNS switch: changes made on Fly after the copy stay on Fly. The
-laptop runs it all with `.\cloudflare.ps1 move cad` (`-Local` to rehearse, `-Replace` for a second copy, with the
-pause).
+While `SETUP_KEY` is set, `/setup` answers only the browser that opened it with the key (`src/setup.ts`) and the server
+may start with an empty store. Once the owner exists the server never shows `/setup` again.
+
+## Copying an earlier server's data
+
+`scripts/move-from-fly.mjs` copies a server's data folder from a Fly.io Machine into the bucket: accounts and their
+passwords (as hashes), OAuth registrations and grants, add-in keys, paired computers and their history, and the keys
+these depend on. It only reads Fly. Run it on your own computer with flyctl and wrangler signed in (Node 22.19 or
+later); it prints names, sizes and checksums only. The folder it writes holds every key: keep it private and delete it
+when done.
+
+```bash
+node scripts/move-from-fly.mjs prepare <new folder> --app <the Fly app>
+node scripts/move-from-fly.mjs apply <folder>            # to the bucket msp-data
+```
+
+Then set the same values of any of these the earlier server had as Worker secrets, or its keys change:
+`OPENSKETCH_PASSWORD` or `OPENSKETCH_MCP_TOKEN` (seed of private addresses and link signatures), `OPENSKETCH_KEY_SECRET`
+(key of a stored Google client secret), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. AI apps connect again at the new
+address once (their sign-in is per address); a private address `/mcp/<key>` keeps working with the same key; computers
+pair again or change their address in the Companion's pairing window.
+
+## Publish the installer
+
+```bash
+npx wrangler r2 object put msp-data/downloads/JOGIN-CAD-x64.msi --file JOGIN-CAD-x64.msi --remote
+npx wrangler r2 object put msp-data/downloads/JOGIN-CAD-x64.msi.sha256 --file JOGIN-CAD-x64.msi.sha256 --remote
+```
+
+`GET /downloads/<name>` answers these without starting the server. Signed-in people get the installer from
+`/download/solidworks`, which points here.
 
 ## Settings
 
-`wrangler.jsonc` `vars` set the addresses. `OPENSKETCH_ACCESS_CODE` and `OPENSKETCH_INSTALLER_URL` are optional
-(`wrangler secret put OPENSKETCH_ACCESS_CODE`). `OPENSKETCH_VERSION` is passed at deploy. The server's own settings
-(Google sign-in, invites, open sign-up) are in its data, as before.
+`wrangler.jsonc` `vars` set the addresses and `CAD_IDLE_MINUTES`. Secrets (`wrangler secret put`): `SETUP_KEY` (first
+start only), `CAD_PAUSED` (maintenance), and the optional server secrets above. `OPENSKETCH_VERSION` is passed at deploy.
 
 ## Pause
 
-`CAD_PAUSED=1`, a Worker secret so that it changes without a new image (`wrangler secret put CAD_PAUSED`, removed with
-`wrangler secret delete CAD_PAUSED`):
-- every path but `/__worker/health` answers 503 "paused for maintenance";
-- a running server is stopped with SIGTERM, so it copies its last changes to R2 first;
-- nothing starts it again until the pause is lifted.
-The health answer says `"paused": true`. It is used when a new copy of the data goes over one already in R2
-(`cloudflare.ps1 move cad -Replace`), so the server cannot write over it.
+`CAD_PAUSED=1` (`wrangler secret put CAD_PAUSED`, removed with `wrangler secret delete CAD_PAUSED`): every path but
+`/__worker/health` answers 503 and a running server is stopped (SIGTERM: it copies its last changes to R2 first).
 
 ## Deploy
 
-Needs the Workers Paid plan and Docker on the machine that deploys (wrangler builds the image).
+GitHub Actions only: `.github/workflows/msp-deploy.yml`, on a push to main that changes what the Worker or the image is
+built from, or by hand. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and the
+Workers Paid plan on the account (Containers need it). By hand from a computer with Docker:
 
 ```bash
-npm ci
-npm run check
+npm ci && npm run check
 npx wrangler deploy --var OPENSKETCH_VERSION:$(git rev-parse --short HEAD)
 ```
 
-The owner's laptop does this with `.\cloudflare.ps1 deploy mcp` (`tools/laptop/cloudflare.ps1`, next to bizomat.ps1).
-That script has the whole move in order:
-1. `check`.
-2. `deploy mcp`, `deploy tasks`, `deploy website`.
-3. `secrets website`, and `secrets mcp`: the Fly app's secrets that change how the server works with the same data (the
-   seed of the owner's server-wide private address and of link signatures, the key of the stored Google secret, Google
-   sign-in set on the server), copied from the Fly Machine to bizomat-mcp without being shown.
-4. `move tasks`, then `move cad`. Before the switch a browser cannot see the copy (pages on mcp.bizomat.ai go to
-   bizomat.ai/cad, which is still Fly): `move cad` checks it through the owner's private address instead.
-5. `switch`: the DNS steps, which stay the owner's.
-6. `status`.
-
 ## Local run
 
-With Docker running, `npx wrangler dev` builds the image and runs the Worker, the container and a local R2. An
-empty local R2 gives 503, as in production. Seed it with a data folder, file by file:
-
-```bash
-npx wrangler r2 object put bizomat-mcp-data/data/users.json --file ./data/users.json --local
-```
-
-`wrangler dev` sends every request to the host of the route in `wrangler.jsonc` and rewrites `https://` in response
-headers to `http://`. Remove the route to try other hosts, and read addresses in responses with that in mind.
+With Docker running, `npx wrangler dev` builds the image and runs the Worker, the container and a local R2. An empty
+local R2 gives 503, as in production: seed it file by file (`npx wrangler r2 object put msp-data/data/<file> --file
+<file> --local`), or set `SETUP_KEY` in `.dev.vars`.
 
 ## Tests
 
-`npm run check`: typecheck and vitest. `test/contract.test.ts` runs the server's own client (`opensketch/persist.py`,
-through `python3`) against `src/persist.ts` over HTTP. `test/move-from-fly.test.ts` runs the move against a stand-in
-flyctl (`test/fake-fly.mjs`) and wrangler's local R2, then restores the result with `persist.py`.
+`npm run check`: typecheck and vitest. `test/gate.test.ts` (on-demand gate), `test/setup.test.ts`,
+`test/downloads.test.ts`, `test/settings.test.ts`; `test/contract.test.ts` runs the server's own client
+(`opensketch/persist.py`) against `src/persist.ts`; `test/move-from-fly.test.ts` runs the copy against a stand-in
+flyctl and wrangler's local R2.
 
 ## Limits
 
-- One instance (`max_instances: 1`). It sleeps after 30 minutes without a request; a paired Companion's long poll
-  (every 25 s) keeps it awake. A cold start restores the data first (about 3 s for a small data folder in a local run).
+- One instance (`max_instances: 1`).
 - A state file over 64 MiB is not copied (the supervisor logs it). `bridge.sqlite` grows with the command history.
 - A container killed without SIGTERM loses at most the last 2 s of changes.
-- Files put in R2 by the move carry no SHA-256 for the store's listing (wrangler cannot set it), so `persist.py`
-  checks them only after the server has written them again; the move reads each one back instead.
-- Files in transit (uploads, exports for download, computers' file chunks) are not kept across a restart. Export
-  links last an hour on a server that stays up.
+- Files in transit (uploads, exports for download, computers' file chunks) are not kept across a stop: an export link
+  lasts an hour on a server that stays up, and the idle stop counts only from the end of the last work.

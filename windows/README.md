@@ -1,10 +1,15 @@
-# OpenSketch on one Windows PC
+# A JOGIN CAD server on one Windows PC (development and self-hosting)
 
-The OpenSketch server runs on the same Windows PC as SOLIDWORKS. SOLIDWORKS connects to it at
-`http://127.0.0.1:8000`. AI apps (Claude, ChatGPT) reach it through a secure tunnel.
+Production JOGIN CAD is the cloud service at https://msp.kevinjogincom.workers.dev: people install JOGIN CAD for
+SOLIDWORKS and pair their computer (docs/INSTALL.md); no local server, tunnel or ngrok is needed. This folder is for
+development, or for someone who hosts the server themselves.
+
+The server runs on the same Windows PC as SOLIDWORKS. SOLIDWORKS connects to it at `http://127.0.0.1:8000` (set this
+address in the add-in's status window: its default is the cloud service). AI apps (Claude, ChatGPT) reach it through a
+secure tunnel.
 
 ```
-AI app  --https-->  tunnel  -->  OpenSketch server (this PC, port 8000)  <--  SOLIDWORKS add-in (this PC)
+AI app  --https-->  tunnel  -->  JOGIN CAD server (this PC, port 8000)  <--  SOLIDWORKS add-in (this PC)
 ```
 
 You need SOLIDWORKS 2022 or newer, 64-bit Windows 10 or 11, and about 2 GB of free disk space.
@@ -27,8 +32,8 @@ This repository is private, so Git asks you to sign in to GitHub the first time.
 
 ```powershell
 cd $HOME\Documents
-git clone https://github.com/jogkev-creator/CADOS.git
-cd CADOS
+git clone https://github.com/kevinjogin/jogin-cad.git
+cd JOGIN CAD
 ```
 
 ## 3. Set it up (once, and after each `git pull`)
@@ -44,8 +49,8 @@ This creates `.venv` in the folder and installs the pinned Python packages.
 GitHub builds it on every change and keeps the newest one on one page:
 
 1. Close SOLIDWORKS. In Task Manager, end any `SLDWORKS.exe` that is still running.
-2. Open the repository on github.com (signed in: it is private), then **Releases > OpenSketch for SOLIDWORKS
-   (latest)** (`https://github.com/jogkev-creator/CADOS/releases/tag/addin-latest`), and download
+2. Open the repository on github.com (signed in: it is private), then **Releases > JOGIN CAD for SOLIDWORKS: manual add-in package
+   (latest)** (`https://github.com/kevinjogin/jogin-cad/releases/tag/addin-latest`), and download
    **OpenSketch-SOLIDWORKS.zip**. The release notes show the add-in version. A running server also gives its own
    copy, signed in, at `<server>/api/sw/download`.
 3. Unzip it into `Documents` so the files land in `Documents\OpenSketch-SOLIDWORKS`. Choose **Replace** for every file.

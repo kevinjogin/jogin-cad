@@ -8,9 +8,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <Version>0.13.2</Version>
-    <Company>BIZOMAT</Company>
-    <Product>BIZOMAT CAD Automation for SOLIDWORKS</Product>
-    <Copyright>BIZOMAT</Copyright>
+    <Version>0.14.0</Version>
+    <Company>JOGIN CAD</Company>
+    <Product>JOGIN CAD for SOLIDWORKS</Product>
+    <Copyright>JOGIN CAD</Copyright>
   </PropertyGroup>
 </Project>
