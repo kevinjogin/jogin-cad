@@ -107,6 +107,12 @@ export interface ServerState {
   lastWorkAt: number;
   workInFlight: number;
   heldPolls: number;
+  /** The server answers (CadHost only). */
+  ready?: boolean;
+  /** What the idle gate is doing (CadHost only). */
+  gate?: { checking: boolean; stopping: boolean; replace: boolean; idle: boolean };
+  /** The running server is from the current deploy's image (null: not running; CadHost only). */
+  current?: boolean | null;
 }
 
 /** What a visitor gets while the container cannot be started (a deploy in progress, or no data in R2 yet). */

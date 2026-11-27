@@ -40,6 +40,7 @@ const SIGTERM = 15;
 
 export class ContainerLifecycle {
   private starting: Promise<void> | null = null;
+  private startingSince = 0;
   private exited: Promise<void> | null = null;
   /** The server answered /healthz since its container started (or it was taken over running). */
   private serving = false;
@@ -70,10 +71,26 @@ export class ContainerLifecycle {
     this.serving = true;  // it was serving before the Durable Object was made again
   }
 
+  /** A running container not known to answer, with no start under way: one /healthz, and it counts as serving if it
+   * answers (so the idle check sees it). */
+  async recheck(): Promise<void> {
+    if (!this.c.running || this.serving || this.starting) return;
+    try {
+      const r = await this.c.getTcpPort(this.o.port).fetch('http://container/healthz', { signal: AbortSignal.timeout(5_000) });
+      if (r.ok && this.c.running) this.serving = true;
+    } catch {
+      // not answering: the next alarm asks again; Cloudflare's inactivity timeout is the last resort
+    }
+  }
+
   /** Starts the server (once, however many requests ask at the same time) and waits until it answers. */
   start(): Promise<void> {
+    // a start that outlived its own time limit never finished (its request went away): begin again
+    if (this.starting && this.now() - this.startingSince > this.o.startWaitMs + 30_000) this.starting = null;
     if (!this.starting) {
-      this.starting = (async () => {
+      this.startingSince = this.now();
+      let p: Promise<void> | null = null;
+      p = (async () => {
         if (!this.c.running) {
           this.serving = false;
           await this.o.intercept();
@@ -84,7 +101,8 @@ export class ContainerLifecycle {
         }
         await this.waitUntilAnswering();
         this.serving = true;
-      })().finally(() => { this.starting = null; });
+      })().finally(() => { if (this.starting === p) this.starting = null; });
+      this.starting = p;
     }
     return this.starting;
   }

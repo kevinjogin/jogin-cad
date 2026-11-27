@@ -28,6 +28,10 @@ export const STOP_GRACE_MS = 30_000;
 export const ALARM_EVERY_MS = 60_000;
 const LAST_WORK = 'lastWork';
 const STARTS = 'starts';
+/** The image the running container was started from: a deploy that brings another one replaces it once it is free. */
+const IMAGE = 'image';
+/** An idle check that takes longer than this is given up (the busy question itself gives up after 5 s). */
+const CHECK_LIMIT_MS = 40_000;
 
 /** The data store the server reaches at http://persist.kevos.internal (src/persist.ts), handed in as an outbound. */
 export class PersistProxy extends WorkerEntrypoint<Env> {
@@ -44,8 +48,9 @@ export class CadHost extends DurableObject<Env> {
     super(ctx, env);
     const idleMs = idleMinutes(env as unknown as Record<string, unknown>) * 60_000;
     const container = ctx.container as unknown as ContainerLike;
+    const image = ctx.container?.images?.server ?? '';
     this.box = new ContainerLifecycle(container, {
-      image: ctx.container?.images?.server ?? '',
+      image,
       instance: INSTANCE,
       env: () => serverEnv(env as unknown as Record<string, unknown>),
       port: PORT,
@@ -55,6 +60,7 @@ export class CadHost extends DurableObject<Env> {
       stopGraceMs: STOP_GRACE_MS,
       onStarted: async () => {
         this.ctx.storage.kv.put(STARTS, (this.ctx.storage.kv.get<number>(STARTS) ?? 0) + 1);
+        this.ctx.storage.kv.put(IMAGE, image);
         await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
       },
     });
@@ -69,13 +75,21 @@ export class CadHost extends DurableObject<Env> {
       idleMs,
       load: () => this.ctx.storage.kv.get<number>(LAST_WORK),
       save: (t) => this.ctx.storage.kv.put(LAST_WORK, t),
+      stopStaleMs: STOP_GRACE_MS + 60_000,
     });
     // made again while its server runs (an eviction or a deploy): route the data store and watch it again
     if (ctx.container?.running) {
       ctx.blockConcurrencyWhile(async () => {
         await this.box.adopt();
         if (this.box.exit) this.ctx.waitUntil(this.box.exit);
-        await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
+        // a deploy brought another image (or the container predates this record): the old server is stopped as
+        // soon as no work and no CAD command runs on it, and the next work starts the new one
+        const was = this.ctx.storage.kv.get<string>(IMAGE);
+        if (was !== image) {
+          console.log('KEVOS CAD: the running server is from an earlier deploy; it is replaced once free');
+          this.gate.replaceWhenFree();
+        }
+        await this.ctx.storage.setAlarm(Date.now() + (was !== image ? 5_000 : ALARM_EVERY_MS));
       });
     }
   }
@@ -96,12 +110,20 @@ export class CadHost extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     if (!this.box.running) return;  // stopped: no more alarms until the next start
+    // the next alarm first: if this one fails half way (on 27 Nov 2026 one ended with "Promise will never complete"),
+    // the server is still checked a minute later
+    await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
+    // running but not known to answer (made again while it ran, adopt cut short): ask it, so the idle check counts it
+    await this.box.recheck();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await this.gate.idleCheck();
+      const gaveUp = new Promise<'late'>((r) => { timer = setTimeout(() => r('late'), CHECK_LIMIT_MS); });
+      if (await Promise.race([this.gate.idleCheck(), gaveUp]) === 'late') console.warn('KEVOS CAD: the idle check took too long');
     } catch (e) {
       console.error('KEVOS CAD idle check', e);
+    } finally {
+      clearTimeout(timer);
     }
-    if (this.box.running) await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
   }
 
   /** Stops a running server (SIGTERM: it copies its last changes to R2 first) and starts nothing. */
@@ -116,6 +138,8 @@ export class CadHost extends DurableObject<Env> {
     return {
       running: this.box.running, starts: this.ctx.storage.kv.get<number>(STARTS) ?? 0,
       lastWorkAt: this.gate.lastWorkAt, workInFlight: this.gate.workInFlight, heldPolls: this.gate.heldCount,
+      ready: this.box.ready, gate: this.gate.state,
+      current: this.box.running ? this.ctx.storage.kv.get<string>(IMAGE) === this.ctx.container?.images?.server : null,
     };
   }
 

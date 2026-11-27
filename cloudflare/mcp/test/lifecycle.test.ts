@@ -199,3 +199,40 @@ describe('ContainerLifecycle readiness (requests during a start)', () => {
     expect(again.ready).toBe(true);
   });
 });
+
+describe('ContainerLifecycle recovers from a start or a take-over that never finished', () => {
+  it('recheck: a running server not known to answer counts as ready once /healthz answers', async () => {
+    const f = fakeContainer();
+    const { o } = options();
+    f.s.running = true;  // running, but this copy of the Durable Object never saw it answer
+    const box = new ContainerLifecycle(f.c, o);
+    expect(box.ready).toBe(false);
+    await box.recheck();
+    expect(box.ready).toBe(true);
+  });
+
+  it('recheck leaves a stopped server alone, and one that does not answer not ready', async () => {
+    const f = fakeContainer({ readyAfter: 1_000 });
+    const { o } = options();
+    const box = new ContainerLifecycle(f.c, o);
+    await box.recheck();
+    expect(f.s.probes).toBe(0);
+    f.s.running = true;
+    await box.recheck();
+    expect(box.ready).toBe(false);
+  });
+
+  it('begins a new start when the earlier one outlived its time limit', async () => {
+    let t = 0;
+    const f = fakeContainer();
+    let hang = true;
+    const { o } = options({ now: () => t, intercept: () => (hang ? new Promise<void>(() => {}) : Promise.resolve()) });
+    const box = new ContainerLifecycle(f.c, o);
+    void box.start();  // never finishes
+    hang = false;
+    t = o.startWaitMs + 31_000;
+    await box.start();
+    expect(box.ready).toBe(true);
+    expect(f.s.starts).toHaveLength(1);
+  });
+});

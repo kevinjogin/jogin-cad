@@ -75,13 +75,25 @@ export interface GateOptions {
   save?: (t: number) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
+  /** A stop still unfinished after this long is forgotten, so the next check can stop the server (default 90 s). */
+  stopStaleMs?: number;
 }
+
+/** An idle check still unfinished after this long is forgotten (the busy question itself gives up after 5 s). */
+export const CHECK_STALE_MS = 30_000;
 
 export class Gate {
   private lastWork: number;
   private working = 0;
   private stopping: Promise<void> | null = null;
-  private checking = false;
+  private stoppingSince = 0;
+  /** When the running idle check began (0: none). A flag that is never cleared would stop every later idle stop: on
+   * Cloudflare an alarm once ended with "Promise will never complete" in the middle of a check (27 Nov 2026), and
+   * that copy of the Durable Object never stopped its server again. So a check, and a stop, count only for a while. */
+  private checkingSince = 0;
+  /** The running server is outdated (a deploy brought a new image): stop it as soon as no work and no command runs. */
+  private replace = false;
+  private replacing: Promise<void> | null = null;
   private savedAt = 0;
   private readonly held = new Set<() => void>();
   private readonly now: () => number;
@@ -99,9 +111,34 @@ export class Gate {
   get heldCount(): number { return this.held.size; }
   get workInFlight(): number { return this.working; }
 
-  /** True when the server has had no work for idleMs and none is in flight. */
+  /** True when the server has had no work for idleMs (or is to be replaced) and none is in flight. */
   idle(): boolean {
-    return this.working === 0 && this.now() - this.lastWork >= this.opts.idleMs;
+    return this.working === 0 && (this.replace || this.now() - this.lastWork >= this.opts.idleMs);
+  }
+
+  /** Stops the running server once nothing runs on it, without waiting for the idle time (an outdated image). */
+  replaceWhenFree(): void { this.replace = true; }
+
+  /** A stop or an idle check is under way (and not yet forgotten as stale). */
+  private get checking(): boolean {
+    if (this.checkingSince && this.now() - this.checkingSince > CHECK_STALE_MS) {
+      console.warn('KEVOS CAD: an idle check did not finish; it is forgotten');
+      this.checkingSince = 0;
+    }
+    return this.checkingSince !== 0;
+  }
+
+  private get stopUnderWay(): boolean {
+    if (this.stopping && this.now() - this.stoppingSince > (this.opts.stopStaleMs ?? 90_000)) {
+      console.warn('KEVOS CAD: a stop did not finish; it is forgotten');
+      this.stopping = null;
+    }
+    return this.stopping !== null;
+  }
+
+  /** For the health answer: what the gate is doing. */
+  get state(): { checking: boolean; stopping: boolean; replace: boolean; idle: boolean } {
+    return { checking: this.checking, stopping: this.stopUnderWay, replace: this.replace, idle: this.idle() };
   }
 
   /** The time of the last work (for tests and the alarm). */
@@ -123,8 +160,9 @@ export class Gate {
    * true when it began a stop. The busy check runs beside the request: polls keep going through meanwhile.
    */
   async idleCheck(): Promise<boolean> {
-    if (!this.server.running() || this.stopping || this.checking || !this.idle()) return false;
-    this.checking = true;
+    if (!this.server.running() || this.stopUnderWay || this.checking || !this.idle()) return false;
+    const mine = this.now();
+    this.checkingSince = mine;
     try {
       let busy = true;
       try { busy = this.server.busy ? await this.server.busy() : false; } catch { busy = true; }
@@ -134,22 +172,22 @@ export class Gate {
         this.persist();
         return false;
       }
-      if (!this.idle() || this.stopping) return false;  // work arrived while asking
+      if (!this.idle() || this.stopUnderWay) return false;  // work arrived while asking
       this.beginStop();
       return true;
     } finally {
-      this.checking = false;
+      if (this.checkingSince === mine) this.checkingSince = 0;
     }
   }
 
   async handle(request: Request, kind: Kind, start: () => Promise<Response | null>): Promise<Response> {
     if (kind === 'work') return this.work(request, start);
-    if (this.server.running() && !this.stopping && this.idle() && !this.checking) this.server.waitUntil(this.idleCheck());
-    if (!this.server.running() || this.stopping) return kind === 'poll' ? this.hold(request) : heartbeatTaken(this.now());
+    if (this.server.running() && !this.stopUnderWay && this.idle() && !this.checking) this.server.waitUntil(this.idleCheck());
+    if (!this.server.running() || this.stopUnderWay) return kind === 'poll' ? this.hold(request) : heartbeatTaken(this.now());
     try {
       const r = await this.server.forward(request);
       // the server went away under the poll (stopped, restarted): nothing to do here, poll again
-      if (r.status >= 500 && (!this.server.running() || this.stopping)) return this.quiet(kind);
+      if (r.status >= 500 && (!this.server.running() || this.stopUnderWay)) return this.quiet(kind);
       return r;
     } catch {
       return this.quiet(kind);
@@ -161,16 +199,19 @@ export class Gate {
   }
 
   private beginStop(): void {
-    const p = (async () => {
+    let p: Promise<void> | null = null;
+    p = (async () => {
       try {
         await this.server.stop();
+        this.replace = false;
       } catch (e) {
         console.error('KEVOS CAD: the idle server did not stop', e);
       } finally {
-        this.stopping = null;
+        if (this.stopping === p) this.stopping = null;
       }
     })();
     this.stopping = p;
+    this.stoppingSince = this.now();
     this.server.waitUntil(p);
   }
 
@@ -179,10 +220,12 @@ export class Gate {
     this.touch();
     let passed = false;
     try {
-      if (this.stopping) await this.stopping;
+      if (this.replace && this.server.running() && !this.stopUnderWay) await this.replaceNow();
+      if (this.stopUnderWay) await this.stopping;
       if (!this.server.running()) {
         const failed = await start();
         if (failed) return failed;
+        this.replace = false;  // started now: from the current image
       }
       this.releaseHeld();
       const r = await this.server.forward(request);
@@ -196,6 +239,22 @@ export class Gate {
     } finally {
       if (!passed) this.done();
     }
+  }
+
+  /** The first work for an outdated server: stop it first (unless a CAD command runs on it), so the work reaches
+   * the new image. Requests that come meanwhile wait for the same answer. */
+  private replaceNow(): Promise<void> {
+    if (!this.replacing) {
+      let p: Promise<void> | null = null;
+      p = (async () => {
+        let busy = true;
+        try { busy = this.server.busy ? await this.server.busy() : false; } catch { busy = true; }
+        if (busy) return;  // a command still runs: the idle check replaces it once it is free
+        if (this.replace && !this.stopUnderWay && this.server.running()) this.beginStop();
+      })().finally(() => { if (this.replacing === p) this.replacing = null; });
+      this.replacing = p;
+    }
+    return this.replacing;
   }
 
   private done(): void {

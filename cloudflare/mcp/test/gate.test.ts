@@ -336,3 +336,87 @@ describe('Gate: the last work time survives the Durable Object being made again'
     expect(await r.text()).toBe('server /mcp');
   });
 });
+
+describe('Gate never stays stuck (27 Nov 2026: an alarm ended half way through a check on Cloudflare)', () => {
+  it('forgets an idle check that never finished, and the next check stops the idle server', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    let hang = true;
+    f.server.busy = () => (hang ? new Promise<boolean>(() => {}) : Promise.resolve(false));
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    c.advance(61_000);
+    void gate.idleCheck();  // never finishes
+    expect(gate.state.checking).toBe(true);
+    hang = false;
+    expect(await gate.idleCheck()).toBe(false);  // still under way
+    c.advance(31_000);
+    expect(await gate.idleCheck()).toBe(true);
+    await f.settle();
+    expect(f.state.stops).toBe(1);
+    expect(f.state.running).toBe(false);
+  });
+
+  it('forgets a stop that never finished', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    f.server.busy = async () => false;
+    let stops = 0;
+    f.server.stop = () => { stops++; return stops === 1 ? new Promise<void>(() => {}) : (f.state.running = false, Promise.resolve()); };
+    const gate = new Gate(f.server, { idleMs: 60_000, stopStaleMs: 90_000, ...c });
+    c.advance(61_000);
+    expect(await gate.idleCheck()).toBe(true);
+    expect(gate.state.stopping).toBe(true);
+    expect(await gate.idleCheck()).toBe(false);
+    c.advance(91_000);
+    expect(gate.state.stopping).toBe(false);
+    expect(await gate.idleCheck()).toBe(true);
+    expect(stops).toBe(2);
+  });
+});
+
+describe('Gate replaces an outdated server (a deploy brought a new image)', () => {
+  it('stops it before the first work and starts the new one for that work', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    f.server.busy = async () => false;
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    gate.replaceWhenFree();
+    const r = await gate.handle(new Request(`${BASE}/healthz`), 'work', f.start);
+    expect(await r.text()).toBe('server /healthz');
+    expect(f.state.stops).toBe(1);
+    expect(f.state.starts).toBe(1);
+    expect(gate.state.replace).toBe(false);
+    // the new server is not replaced again
+    await gate.handle(new Request(`${BASE}/`), 'work', f.start);
+    expect(f.state.stops).toBe(1);
+  });
+
+  it('is stopped by the idle check at once, without waiting for the idle time', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    f.server.busy = async () => false;
+    const gate = new Gate(f.server, { idleMs: 60 * 60_000, ...c });
+    gate.replaceWhenFree();
+    expect(await gate.idleCheck()).toBe(true);
+    await f.settle();
+    expect(f.state.running).toBe(false);
+  });
+
+  it('keeps it while a CAD command still runs on it', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    let busy = true;
+    f.server.busy = async () => busy;
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c });
+    gate.replaceWhenFree();
+    await (await gate.handle(new Request(`${BASE}/mcp`, { method: 'POST' }), 'work', f.start)).text();
+    await f.settle();
+    expect(f.state.stops).toBe(0);
+    expect(f.state.forwarded).toEqual(['/mcp']);
+    expect(await gate.idleCheck()).toBe(false);
+    busy = false;
+    expect(await gate.idleCheck()).toBe(true);
+    await f.settle();
+    expect(f.state.stops).toBe(1);
+  });
+});
