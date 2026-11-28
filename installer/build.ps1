@@ -17,7 +17,10 @@
 # Output in installer\out: the MSI, its SHA-256, and release.json (the record a KEVOS CAD server publishes as
 # bridge-release.json once msi_url points at where the MSI is hosted).
 param([string]$Version = "", [string]$Timestamp = "http://timestamp.digicert.com",
-      [string]$CertThumbprint = $env:KEVOS_SIGN_THUMBPRINT, [string]$SignToolPath = "", [string]$NameSuffix = "")
+      [string]$CertThumbprint = $env:KEVOS_SIGN_THUMBPRINT, [string]$SignToolPath = "", [string]$NameSuffix = "",
+      [string]$Engine = "")
+# -Engine <folder>: the KEVOS CAD Engine built by installer/engine/build_engine.py, installed as <install folder>\engine.
+# Without it the MSI has no engine (the Companion then announces none, and the kernel tools say what is needed).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -76,7 +79,13 @@ $out = Join-Path $PSScriptRoot 'out'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $name = "KEVOS-CAD-$Version-x64" + $(if ($sign) { $NameSuffix } else { '-UNSIGNED' }) + '.msi'
 $msi = Join-Path $out $name
-wix build installer\KEVOS-Bridge.wxs -arch x64 -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext -d "Version=$Version" -d "Source=$src" -o $msi
+$engineArgs = @()
+if ($Engine) {
+  $Engine = (Resolve-Path $Engine).Path
+  if (-not (Test-Path (Join-Path $Engine 'python.exe')) -or -not (Test-Path (Join-Path $Engine 'engine.json'))) { throw "$Engine is not a built KEVOS CAD Engine" }
+  $engineArgs = @('-d', "EngineSource=$Engine")
+}
+wix build installer\KEVOS-Bridge.wxs -arch x64 -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext -d "Version=$Version" -d "Source=$src" @engineArgs -o $msi
 if ($LASTEXITCODE -ne 0) { throw 'wix build failed' }
 if ($sign) { Sign $msi }
 

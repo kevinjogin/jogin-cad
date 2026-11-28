@@ -36,3 +36,4 @@ opensketch-data/
 *.sqlite-*
 *.db
 *.dump
+installer/engine-cache/

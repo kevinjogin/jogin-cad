@@ -334,7 +334,13 @@ def main(argv: list[str] | None = None) -> int:
     loop.run_until_complete(stop.wait())
     for t in list(tasks):
         t.cancel()
-    return 0
+    # the reader thread may still be blocked on standard input: leave without the interpreter's shutdown, which would
+    # wait for its lock and abort (on Windows an abort can show an error report to the person)
+    try:
+        out.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(0)
 
 
 if __name__ == "__main__":

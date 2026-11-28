@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <Version>0.15.0</Version>
+    <Version>0.16.0</Version>
     <Company>KEVOS CAD</Company>
     <Product>KEVOS CAD for SOLIDWORKS</Product>
     <Copyright>KEVOS CAD</Copyright>

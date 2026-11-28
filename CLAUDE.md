@@ -73,7 +73,7 @@ UpgradeCode. Everything people read says KEVOS CAD.
   Python pins in requirements.txt (image) and requirements-dev.txt (CI), with hashes.
 - Never create paid infrastructure or change a plan; never deploy untested changes.
 
-## Current state (server 0.8, KEVOS CAD for SOLIDWORKS 0.15.0, 27 Nov 2026)
+## Current state (server 0.8, KEVOS CAD for SOLIDWORKS 0.16.0, 28 Nov 2026)
 
 - Cloudflare (`cloudflare/mcp`, Worker `kevos-cad`, https://kevos.com, `workers_dev` on): every request
   goes to one Durable Object `CadHost` (`src/host.ts`, instance "main") on Cloudflare's `durable_object` scheduling
@@ -157,7 +157,7 @@ UpgradeCode. Everything people read says KEVOS CAD.
   sign-in pages (`auth.PAGE`). The installer download `/download/solidworks` (signed in) redirects to
   `OPENSKETCH_INSTALLER_URL`, else serves `<data>/downloads/KEVOS-CAD-x64.msi`, else the release record's `msi_url`,
   else `brand.installer_url()` (`KEVOS_DOWNLOADS_URL`, default `<service>/downloads/KEVOS-CAD-x64.msi`).
-- Windows: add-in 0.15.0 (`solidworks/Directory.Build.props`; 0.14.0 was JOGIN CAD): the KEVOS CAD tab, menu and task
+- Windows: add-in 0.16.0 (`solidworks/Directory.Build.props`; 0.16.0 adds the KEVOS CAD Engine; 0.14.0 was JOGIN CAD): the KEVOS CAD tab, menu and task
   pane (the JOGIN CAD, BIZOMAT, CADOS and KEVOS tabs are removed at start), Tools > Add-Ins title KEVOS CAD, default service address
   https://kevos.com for the direct link and the Companion's pairing window. `DeviceConfig.CurrentAddress`
   keeps every saved address: no computer is moved from another service by itself. Installer
@@ -224,7 +224,34 @@ UpgradeCode. Everything people read says KEVOS CAD.
   refusals, command status and cancel; the pairing page and its confirmation byte for byte). Differences on purpose:
   `sw_add_features` and `sw_batch` say there is no prediction (B4: the kernel moves to the computer); a screenshot
   has no download link (B5); the kernel tools and `sw_export`, `sw_import`, `request_upload` answer that this build
-  does not have them yet. Next: B4 the engine, B5 files and pages.
+  does not have them yet.
+  Phase B4 (the KEVOS CAD Engine, 28 Nov 2026; docs/BRIDGE-PROTOCOL.md section 10, protocol 2.1): the CAD kernel runs on
+  the SOLIDWORKS computer. `opensketch/engine.py` runs the Python server's own tool code unchanged (so it answers what the
+  server answers) as `python -I -m opensketch.engine`, JSON lines on standard input and output, no port, one job at a
+  time; `swbridge.LOCAL` and `inspection.SOLVER` (unset in a server) send its SOLIDWORKS work to the Companion and its
+  sketch solves to the service (`POST /v2/device/solve`, only for an engine command open on that computer: the engine
+  has no JavaScript). The gateway sends a signed `engine` command (job `tool` for sw_body_topology, sw_measure_items,
+  sw_preview rendered, sw_check_interference, sw_find_mate_candidates, sw_standard_part, sw_selftest; job `predict`
+  for sw_add_features and sw_batch) only to a computer that announces `engine` protocol 1 in hello/status; otherwise
+  the tools say what is needed, and unreachable SOLIDWORKS answers in the Python server's words (contract
+  `no_computer:*`). Companion: `solidworks/src/Core/Bridge2/EngineHost.cs` (starts `engine\python.exe -I -m
+  opensketch.engine` from the install folder on the first job, announces from `engine.json` without starting it,
+  below-normal priority, no PYTHON* settings, the allow-list of SOLIDWORKS operations per job (section 10.4; the same
+  table in tests/engine_host.py, checked by tests/test_engine_package.py), files only inside the job's spool folder,
+  cancel then end after 10 s, time limit, idle stop after 15 minutes, replaced above 1.5 GB, restarted after a crash);
+  `CompanionEngine` runs engine commands and each SOLIDWORKS operation the engine asks for as a sub-command to the
+  add-in (its own id, the parent's AI app and expiry; the add-in's checks and confirmations apply). Package:
+  `installer/engine/build_engine.py` (the PSF's CPython 3.12.10 from NuGet, pinned SHA-256; requirements.txt's pins
+  without `EXCLUDE`, Windows wheels only; the opensketch code; engine.json) and `smoke_engine.py`; the MSI installs it
+  as `<install folder>\engine` (`installer/KEVOS-Bridge.wxs` group Engine, `build.ps1 -Engine`, LZX); CI's installer
+  job builds and smoke-tests it on Windows. Measured from the real Windows wheels: 8,402 files, 537 MiB installed,
+  about 173 MiB (LZMA) to 222 MiB (deflate) compressed. Add-in and Companion 0.16.0. Tests: tests/test_engine.py (11:
+  every kernel tool and the prediction byte for byte against the Python server on SimSW, the three self-test stages,
+  allow-list, folder, cancel, restart, no port; also passed in an environment with only the engine's packages),
+  9 .NET EngineTests (a stand-in engine for the protocol; the real engine makes a standard part), scripts/e2e_bridge.py
+  87 of 87 (the B3 58, 26 kernel checks, 3 security checks), scripts/e2e_companion.py 12 of 12 (the real C#
+  Companion, add-in link and engine against the Python server, and after a Companion restart). Not yet: a real
+  SOLIDWORKS with the engine, the MSI built with the engine in CI (needs a run on Windows). Next: B5 files and pages.
 
 ## SOLIDWORKS add-in and tools
 

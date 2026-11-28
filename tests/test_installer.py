@@ -75,7 +75,9 @@ def test_the_ids_existing_installs_depend_on_are_unchanged():
     platform = (ROOT / "solidworks" / "src" / "Companion" / "Platform.cs").read_text()
     run = re.search(r'const string RunName = "([^"]+)";', platform).group(1)
     assert run == "KEVOS Companion" and f'CurrentVersion\\Run" Name="{run}"' in text
-    assert '<Directory Id="KevosDir" Name="KEVOS">' in text and '<Directory Id="INSTALLFOLDER" Name="Bridge" />' in text
+    assert '<Directory Id="KevosDir" Name="KEVOS">' in text
+    # the install folder keeps its id and name (it now holds the KEVOS CAD Engine's folder, engine)
+    assert re.search(r'<Directory Id="INSTALLFOLDER" Name="Bridge"(\s*/>|>)', text)
     assert 'Key="SOFTWARE\\KEVOS\\Bridge"' in text and 'Source="$(var.Source)/KEVOS.Companion.exe"' in text
     assert 'Source="$(var.Source)/OpenSketch.Sw.dll"' in text and "{275256ff-b73a-4e4f-9ea8-842b6626d471}" in text
     assert re.search(r'public const string PipeName\(|PipeName\(string userSid\) => "KEVOS\.Bridge\."',

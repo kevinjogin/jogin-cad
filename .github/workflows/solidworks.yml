@@ -74,11 +74,22 @@ jobs:
             [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($env:PFX))
             "KEVOS_SIGN_PFX=$p" | Out-File -FilePath $env:GITHUB_ENV -Append
           }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      # The KEVOS CAD Engine (docs/BRIDGE-PROTOCOL.md, section 10): CPython 3.12 from NuGet (pinned SHA-256), the kernel's
+      # hash-pinned Windows wheels and the opensketch package; then a real job with it, as the Companion runs it
+      - name: Build the KEVOS CAD Engine
+        shell: bash
+        run: python installer/engine/build_engine.py --out "$RUNNER_TEMP/engine" --cache "$RUNNER_TEMP/engine-cache"
+      - name: Smoke test the engine (a standard part made with the kernel on Windows)
+        shell: bash
+        run: python installer/engine/smoke_engine.py "$RUNNER_TEMP/engine"
       - name: Build the MSI
         shell: pwsh
         env:
           KEVOS_SIGN_PASSWORD: ${{ secrets.KEVOS_SIGN_PASSWORD }}
-        run: powershell -ExecutionPolicy Bypass -File installer\build.ps1
+        run: powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Engine "$env:RUNNER_TEMP\engine"
       - name: Remove the certificate
         if: always()
         shell: pwsh

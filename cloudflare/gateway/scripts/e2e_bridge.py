@@ -441,6 +441,16 @@ def main() -> int:
         same(py, gw, "sw_add_features", {"features": part, "predict": False}, "through the Companion")
         same(py, gw, "sw_edit_drawing", {"actions": [{"do": "note", "text": "SEE NOTE 2", "at": [20, 20], "height": 3.5}]}, "through the Companion")
         same(py, gw, "sw_status", {"device": "NOPE"}, "an unknown computer")
+        # B4 security: a computer without the engine is never sent an engine command; the solver is only for an open one
+        before = len(comps[1].got)
+        r = gw.call("sw_body_topology", {})
+        check(r.get("isError") and "needs the KEVOS CAD Engine on TESTPC" in r["content"][0]["text"] and len(comps[1].got) == before,
+              "a kernel tool on a computer without the engine says what is needed, and sends nothing", r["content"][0]["text"][:200])
+        last = comps[1].got[-1]["command_id"] if comps[1].got else "cmd_X"
+        rs = comps[1].post("/v2/device/solve", {"command_id": last, "sketches": [], "entities": False})
+        check(rs.status_code == 404, "the sketch solver refuses a computer with no open engine command (even with a real command id)", rs.status_code)
+        ru = httpx.post(gw.base + "/v2/device/solve", json={"command_id": last, "sketches": []}, timeout=30)
+        check(ru.status_code == 401, "the sketch solver refuses an unsigned request", ru.status_code)
         cmds = [s.web.get("/api/commands").json() for s in (py, gw)]
         check(norm(json.dumps(cmds[0])) == norm(json.dumps(cmds[1])), "History (/api/commands) lists the same commands",
               f"\n      python:  {norm(json.dumps(cmds[0]))[:600]}\n      gateway: {norm(json.dumps(cmds[1]))[:600]}")

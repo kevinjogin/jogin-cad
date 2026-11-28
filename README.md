@@ -130,7 +130,7 @@ permissions in docs/CLOUDFLARE-SECURITY.md; `CLOUDFLARE_ACCOUNT_ID`; for product
 
 ## 7. The add-in, the installer and releases
 
-`solidworks/Directory.Build.props` holds the version (0.15.0). `solidworks.yml` builds and tests the add-in on every
+`solidworks/Directory.Build.props` holds the version (0.16.0). `solidworks.yml` builds and tests the add-in on every
 change and the MSI on Windows (`KEVOS-CAD-<version>-x64.msi` and `KEVOS-CAD-x64.msi`); `installer-test.yml` installs,
 test-signs and upgrades it on Windows (from 0.13.0, built from ce0c810). Release signing waits for a commercial
 certificate (`docs/KEVOS-SIGNING.md`); development signing: `docs/BIZOMAT-DEV-SIGNING.md`. The owner publishes an

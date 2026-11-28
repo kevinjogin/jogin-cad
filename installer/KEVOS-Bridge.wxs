@@ -31,7 +31,8 @@
     <SummaryInformation Description="KEVOS CAD for SOLIDWORKS: your AI assistant works in SOLIDWORKS on this computer" Manufacturer="KEVOS CAD" />
     <MajorUpgrade DowngradeErrorMessage="A newer KEVOS CAD for SOLIDWORKS is already installed. To go back to an older one, uninstall the newer one first (your settings and this computer's registration are kept)."
                   Schedule="afterInstallInitialize" AllowSameVersionUpgrades="no" />
-    <MediaTemplate EmbedCab="yes" />
+    <!-- high: LZX, so the KEVOS CAD Engine (embedded Python and the CAD kernel, about 540 MB installed) is about 175 MB here -->
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Launch Condition="Installed OR VersionNT64" Message="KEVOS CAD for SOLIDWORKS needs 64-bit Windows 10 or 11." />
     <Launch Condition="Installed OR NETFRAMEWORK48" Message="KEVOS CAD for SOLIDWORKS needs .NET Framework 4.8 (part of Windows 10 version 1903 and later, and Windows 11). Install it from Microsoft, then run this again." />
@@ -53,7 +54,11 @@
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="KevosDir" Name="KEVOS">
-        <Directory Id="INSTALLFOLDER" Name="Bridge" />
+        <Directory Id="INSTALLFOLDER" Name="Bridge">
+          <!-- the KEVOS CAD Engine (installer/engine/build_engine.py): only an administrator can change files here, so the
+               Companion starts no Python from a folder the person, or a program of theirs, could write to -->
+          <Directory Id="ENGINEFOLDER" Name="engine" />
+        </Directory>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
@@ -64,6 +69,9 @@
     <Feature Id="Main" Title="KEVOS CAD for SOLIDWORKS" Level="1">
       <ComponentGroupRef Id="Files" />
       <ComponentGroupRef Id="Registration" />
+<?ifdef EngineSource ?>
+      <ComponentGroupRef Id="Engine" />
+<?endif ?>
       <ComponentRef Id="MenuShortcuts" />
     </Feature>
 
@@ -100,6 +108,13 @@
         <File Id="SourceNotice" Source="$(var.Source)/SOURCE.txt" KeyPath="yes" />
       </Component>
     </ComponentGroup>
+
+<?ifdef EngineSource ?>
+    <!-- every file of the engine folder; WiX makes each component's GUID from its path, so upgrades replace them in place -->
+    <ComponentGroup Id="Engine" Directory="ENGINEFOLDER">
+      <Files Include="$(var.EngineSource)\**" />
+    </ComponentGroup>
+<?endif ?>
 
     <ComponentGroup Id="Registration" Directory="INSTALLFOLDER">
       <!-- COM: the add-in class (SOLIDWORKS creates it) and the launcher class (the fallback macro), as regasm writes them -->
