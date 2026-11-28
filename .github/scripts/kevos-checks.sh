@@ -23,9 +23,11 @@ done
 check "the Worker $name answers with version $want (got: ${worker:-nothing})" worker_ok
 
 version=""
-for _ in $(seq 1 60); do  # a cold start restores the data from R2 and starts Python: up to a few minutes
+# a cold start restores the data from R2 and starts Python (up to a few minutes); a server an earlier deploy left
+# running is replaced by the Durable Object's alarm within about a minute (src/host.ts reportsEarlier)
+for _ in $(seq 1 60); do
   version="$(curl -fsS --max-time 20 "$base/healthz" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)"
-  [ -n "$version" ] && break
+  [ "$version" = "$want" ] && break
   sleep 5
 done
 server_ok() { [ "$version" = "$want" ]; }

@@ -156,6 +156,18 @@ export class ContainerLifecycle {
     return this.c.getTcpPort(this.o.port).fetch(new Request(url.toString(), request));
   }
 
+  /** The version the running server itself reports (/healthz), or null when it does not answer. */
+  async version(): Promise<string | null> {
+    try {
+      const r = await this.c.getTcpPort(this.o.port).fetch('http://container/healthz', { signal: AbortSignal.timeout(5_000) });
+      if (!r.ok) return null;
+      const body = (await r.json()) as { version?: unknown };
+      return typeof body.version === 'string' ? body.version : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** True while a CAD command still runs on a computer (the server's /healthz `busy`); unknown counts as busy. */
   async busy(): Promise<boolean> {
     try {

@@ -163,6 +163,12 @@ UpgradeCode. Everything people read says KEVOS CAD.
   and after every start the host compares what the server was started from with this deploy: an earlier deploy's
   server is stopped (SIGTERM) and the current one started, or, while a CAD command runs on it, replaced once free
   (`replaceIfEarlier`; `test/lifecycle.test.ts`, `test/gate.test.ts`).
+  Run 8 (28 Nov 2026, 13:47 UTC, staging switched to https://kevos.com) failed its live check with the earlier version
+  again: right after the deploy the container read as not running, the new object asked for a start, Cloudflare kept the
+  earlier server, and the start stamped it as this deploy's (`current: true` while /healthz said 3dd1212). The record is
+  no longer trusted alone: after a start and on every alarm the host asks the server which version it runs
+  (`ContainerLifecycle.version`, /healthz) and replaces one that reports another version than this deploy's
+  OPENSKETCH_VERSION (at most once in 10 minutes, `reportsEarlier`); the live check waits for the deployed version.
 - MCP (`mcp_server.py`): one MCPServer "KEVOS CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
   and `sw_selftest.py`, plus `request_upload`), at `/mcp` and `/solidworks/mcp` (Bearer, OAuth) and `<path>/<key>` (the
   private address). Stateless Streamable HTTP, event-stream answers with a comment every 15 s.

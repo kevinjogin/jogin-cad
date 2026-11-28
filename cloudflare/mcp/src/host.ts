@@ -33,6 +33,10 @@ const STARTS = 'starts';
  * with another version (a change to the Worker or the docs) must restart the server too, or it keeps answering with the
  * earlier version (staging run of 27 Nov 2026, 22:32 UTC). */
 const IMAGE = 'image';
+/** A server found to report an earlier version is replaced at most this often (if Cloudflare kept giving back the same
+ * container, replacing it on every request would never end). */
+const REPLACE_EVERY_MS = 10 * 60_000;
+const REPLACED_AT = 'replacedAt';
 /** An idle check that takes longer than this is given up (the busy question itself gives up after 5 s). */
 const CHECK_LIMIT_MS = 40_000;
 
@@ -123,7 +127,8 @@ export class CadHost extends DurableObject<Env> {
    * start took the old server over as if it were current (the live check got the earlier version).
    */
   private async replaceIfEarlier(): Promise<void> {
-    if (!this.box.running || this.ctx.storage.kv.get<string>(IMAGE) === this.identity) return;
+    if (!this.box.running) return;
+    if (this.ctx.storage.kv.get<string>(IMAGE) === this.identity && !(await this.reportsEarlier())) return;
     if (await this.box.busy()) {
       console.log('KEVOS CAD: a server from an earlier deploy runs a CAD command; it is replaced once free');
       this.gate.replaceWhenFree();
@@ -132,6 +137,26 @@ export class CadHost extends DurableObject<Env> {
     console.log('KEVOS CAD: replacing a server from an earlier deploy');
     await this.box.stop();
     await this.box.start();
+  }
+
+  /**
+   * The running server says it is another version than this deploy's (OPENSKETCH_VERSION, which a server this deploy
+   * started has in its environment). The record is then wrong and is dropped, so the server counts as outdated.
+   * Staging, 28 Nov 2026 (run 8): right after a deploy the container read as not running, the new object asked for a
+   * start, Cloudflare kept the earlier server, and the start stamped it as this deploy's (the live check got 3dd1212).
+   */
+  private async reportsEarlier(): Promise<boolean> {
+    const want = String((this.env as unknown as Record<string, unknown>).OPENSKETCH_VERSION ?? '');
+    if (!want || !this.box.running) return false;
+    const got = await this.box.version();
+    if (got === null || got === want) return false;
+    const last = this.ctx.storage.kv.get<number>(REPLACED_AT) ?? 0;
+    if (Date.now() - last < REPLACE_EVERY_MS) return false;
+    console.log(`KEVOS CAD: the running server reports ${got}, this deploy is ${want}: it is replaced`);
+    this.ctx.storage.kv.put(REPLACED_AT, Date.now());
+    this.ctx.storage.kv.delete(IMAGE);
+    this.outdatedNoted = false;
+    return true;
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -159,6 +184,7 @@ export class CadHost extends DurableObject<Env> {
     // the next alarm first: if this one fails half way (on 27 Nov 2026 one ended with "Promise will never complete"),
     // the server is still checked a minute later
     await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
+    if (this.box.ready) await this.reportsEarlier();   // drops a wrong record, so noteOutdated sees it
     this.noteOutdated();
     // running but not known to answer (made again while it ran, adopt cut short): ask it, so the idle check counts it
     await this.box.recheck();

@@ -271,3 +271,15 @@ describe('ContainerLifecycle takes over a server it did not start (staging, 28 N
     expect(box.ready).toBe(true);
   });
 });
+
+describe('ContainerLifecycle asks the server which version it runs', () => {
+  it('version: what /healthz reports, or null when it does not answer', async () => {
+    const f = fakeContainer({ healthz: () => Response.json({ ok: true, version: '3dd1212', busy: 0 }) });
+    const box = new ContainerLifecycle(f.c, options().o);
+    await box.start();
+    expect(await box.version()).toBe('3dd1212');
+    const g = fakeContainer({ readyAfter: 1_000 });
+    g.s.running = true;
+    expect(await new ContainerLifecycle(g.c, options().o).version()).toBeNull();
+  });
+});
