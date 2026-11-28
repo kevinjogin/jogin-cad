@@ -8,7 +8,38 @@ Owner's decisions (27 Nov 2026):
 No workflow in this repository changes DNS, rules or zone settings: the changes below were made in the dashboard or
 through Cloudflare's API with the owner's approval.
 
-## The zone now (27 Nov 2026, about 14:00 UTC)
+## Now: kevos.com shows staging (temporary, 28 Nov 2026)
+
+At the owner's request, kevos.com is a Custom Domain of the **staging** Worker `kevos-cad-staging`, so the owner can
+inspect the site before the production release. Production (`kevos-cad`) is not deployed; its release still waits
+for the owner's final approval.
+
+- **kevos.com:** attached to `kevos-cad-staging` through Cloudflare's Custom Domain API, 28 Nov 2026, 00:01:50 UTC.
+  Cloudflare made its own read-only record (`AAAA kevos.com 100::`) and certificate (Google Trust Services, valid to
+  26 Feb 2027). Earlier history:
+  - 27 Nov, from about 13:42 UTC: attached to the placeholder `msp`.
+  - 27 Nov, by 22:39 UTC at the latest: attached to `kevos-cad-staging` in the dashboard, not by KEVOS CAD.
+  - 27 Nov, 23:14:55 UTC: detached with the owner's approval, because crawlers kept the staging container running.
+  - 28 Nov, 00:01:50 UTC: attached again, as above.
+- **The staging address** https://kevos-cad-staging.kevinjogincom.workers.dev stays on.
+- **www and work:** `www.kevos.com` and `work.kevos.com` answer 301 to https://kevos.com with the same path and query.
+  This comes from the owner's Page Rules and the subdomain redirect rule.
+- **Other subdomains:** the wildcard record (re-made 27 Nov, 23:59 UTC, at the owner's request) and the same redirect
+  rule send every other subdomain to https://kevos.com.
+- **Staging's own settings are unchanged:** idle stop after 5 minutes, version 5d2e351, its own bucket
+  `kevos-cad-staging-data` and its own accounts.
+- **Addresses still point at workers.dev.** Staging's own address (`OPENSKETCH_PUBLIC_URL`) is still the workers.dev
+  one. So on kevos.com the pages' links, the OAuth issuer and `/mcp`'s challenge all name the workers.dev address. For
+  an AI app, use the workers.dev MCP address while staging serves kevos.com.
+- **Every page view wakes the container.** Crawlers do too, for 5 minutes each time (docs/COST-OPTIMISATION.md, on the
+  branch `cost/kevos-free-cloudflare`).
+- **A staging redeploy may detach kevos.com.** `wrangler.staging.jsonc` lists no routes, and Wrangler may remove a
+  domain it does not list. Check Workers & Pages > kevos-cad-staging > Domains & Routes after every staging deploy.
+- **For the production release:** detach kevos.com from `kevos-cad-staging` first (step 1 below, with staging in
+  place of `msp`).
+
+## The zone on 27 Nov 2026, about 14:00 UTC
+
 
 | What | State | Changed by |
 | --- | --- | --- |
@@ -33,7 +64,8 @@ Why shop and mail are not redirected:
 
 ## The cutover (the production deploy, docs/PRODUCTION-DEPLOYMENT.md)
 
-1. **Detach `kevos.com` from `msp`** (Workers & Pages > msp > Settings > Domains & Routes).
+1. **Detach `kevos.com` from the Worker that holds it** (since 28 Nov 2026 `kevos-cad-staging`, before that `msp`;
+   Workers & Pages > that Worker > Settings > Domains & Routes).
    - Wrangler will not attach a hostname that belongs to another Worker.
    - kevos.com answers with an error from this moment until step 2 has passed, so do steps 1 and 2 together.
 2. **Deploy production:** Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, branch `main`, `confirm` = `DEPLOY`.
