@@ -8,7 +8,17 @@ Owner's decisions (27 Nov 2026):
 No workflow in this repository changes DNS, rules or zone settings: the changes below were made in the dashboard or
 through Cloudflare's API with the owner's approval.
 
-## Now: kevos.com shows staging (temporary, 28 Nov 2026)
+## Now: kevos.com is attached to no Worker (28 Nov 2026, 01:08 UTC)
+
+The owner had kevos.com detached from `kevos-cad-staging` again at 01:08:06 UTC on 28 Nov 2026 to control cost.
+While attached (00:01 to 01:08 UTC), crawlers and visitors sent about 14 requests a minute, mostly to old-site
+addresses. That kept the 3 GiB staging container running, an estimated US$25 a month. kevos.com now has no web
+address. Mail is unaffected. www and work still redirect to it.
+
+Staging runs at https://kevos-cad-staging.kevinjogincom.workers.dev and stops after 5 idle minutes. On 28 Nov 2026 it
+stopped at 01:14 UTC and woke in 6.9 s with version 5d2e351.
+
+### Earlier: kevos.com showed staging (temporary, 28 Nov 2026, 00:01 to 01:08 UTC)
 
 At the owner's request, kevos.com is a Custom Domain of the **staging** Worker `kevos-cad-staging`, so the owner can
 inspect the site before the production release. Production (`kevos-cad`) is not deployed; its release still waits

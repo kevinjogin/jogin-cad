@@ -4,8 +4,9 @@ Staging is an isolated copy of KEVOS CAD on real Cloudflare. It tests a change, 
 Container policy (beta), before production. Nothing in staging can reach any DNS record, the production Worker or the
 production bucket.
 
-Temporary (28 Nov 2026, the owner's request): kevos.com is attached to this staging Worker as a Custom Domain, so the
-owner can inspect the site before the production release, which still waits for final approval. Staging still runs at
+From 00:01 to 01:08 UTC on 28 Nov 2026, at the owner's request, kevos.com was attached to this staging Worker as a
+Custom Domain for inspection. It was detached again because crawler traffic kept the container running. The production
+release still waits for final approval. Staging still runs at
 its workers.dev address, with its own data, its 5-minute idle stop and its workers.dev OAuth issuer. docs/DNS-MIGRATION.md,
 "Now", has the details.
 
@@ -14,7 +15,7 @@ its workers.dev address, with its own data, its 5-minute idle stop and its worke
 | | Staging | Production |
 | --- | --- | --- |
 | Worker | `kevos-cad-staging` | `kevos-cad` |
-| Address | https://kevos-cad-staging.kevinjogincom.workers.dev; also https://kevos.com for now (temporary Custom Domain) | https://kevos.com (after the release) |
+| Address | https://kevos-cad-staging.kevinjogincom.workers.dev | https://kevos.com (after the release) |
 | Wrangler configuration | `cloudflare/mcp/wrangler.staging.jsonc` | `cloudflare/mcp/wrangler.jsonc` |
 | R2 bucket | `kevos-cad-staging-data` | `kevos-cad-data` |
 | Accounts, sign-in, OAuth issuer, keys | its own, in its own bucket | its own |

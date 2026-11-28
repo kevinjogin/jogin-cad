@@ -65,8 +65,8 @@ secret set on one never reaches the other. The only shared things are the Cloudf
    wildcard record with a redirect rule for every other subdomain); Always Use HTTPS on; Email Address Obfuscation off;
    Browser Integrity Check left on (steps 5 and 7 show whether it challenges AI apps or the Companion; if so, turn it off
    for `/mcp*`, `/solidworks/mcp*`, `/oauth/*`, `/.well-known/*`, `/v2/*` and `/mcp/sw/*` only).
-2. **Detach `kevos.com` from the Worker that holds it**: since 28 Nov 2026 the staging Worker `kevos-cad-staging`
-   (temporary, for inspection), before that the placeholder `msp` (Workers & Pages > that Worker > Settings > Domains & Routes).
+2. **Detach `kevos.com` from any Worker that holds it.** Since 28 Nov 2026, 01:08 UTC, none does: it was on `msp`, then
+   on `kevos-cad-staging` for inspection (Workers & Pages > that Worker > Settings > Domains & Routes).
    Wrangler does not take a hostname attached to another Worker. kevos.com is down from here until step 3 passes.
 3. **Deploy**: Actions > Deploy KEVOS CAD (kevos-cad) > Run workflow, branch `main`, `confirm` = `DEPLOY`. The run
    tests, builds and smoke-tests the image, deploys the Worker (Wrangler attaches the Custom Domain kevos.com, with its
