@@ -2030,5 +2030,1069 @@
   "sw_list_devices": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"text\":\"{\\\"devices\\\": [], \\\"note\\\": \\\"No computer is registered yet. Install KEVOS CAD for SOLIDWORKS on the SOLIDWORKS computer; its Companion opens this site to add the computer.\\\"}\",\"type\":\"text\"}],\"isError\":false}}",
   "sw_status": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"text\":\"{\\\"connected\\\": false, \\\"how\\\": \\\"SOLIDWORKS is not connected. On the computer: check that the Companion is running and that SOLIDWORKS is open with the add-in loaded (its tab and task pane). Without the Companion, open KEVOS CAD > Status in SOLIDWORKS and connect. The setup steps are on the KEVOS CAD dashboard.\\\"}\",\"type\":\"text\"}],\"isError\":false}}",
   "unknown_tool": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"text\":\"Unknown tool: nope\",\"type\":\"text\"}],\"isError\":true}}"
+ },
+ "registry": {
+  "types": {
+   "plane": [
+    {
+     "name": "base",
+     "kind": "plane",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "The plane or planar face it is offset from. {\"ref\": \"Front Plane\"|\"Top Plane\"|\"Right Plane\"|<plane or sketch feature id>} or a planar face {\"type\": \"face\"|\"fixed\", \"origin\": [x,y,z], \"normal\": [x,y,z], \"xdir\": [x,y,z]}"
+    },
+    {
+     "name": "offset",
+     "kind": "length",
+     "required": false,
+     "default": 10,
+     "when": null,
+     "min": 0,
+     "max": null,
+     "min_text": "0",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Offset distance (mm). Default 10"
+    },
+    {
+     "name": "flip",
+     "kind": "bool",
+     "required": false,
+     "default": false,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Offset to the other side. Default false"
+    }
+   ],
+   "extrude": [
+    {
+     "name": "sketch",
+     "kind": "sketch",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "The sketch to extrude"
+    },
+    {
+     "name": "op",
+     "kind": "enum",
+     "required": false,
+     "default": "boss",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "boss",
+      "cut"
+     ],
+     "options_text": "\"boss\", \"cut\"",
+     "describe": "boss adds material, cut removes it. Default \"boss\""
+    },
+    {
+     "name": "end",
+     "kind": "enum",
+     "required": false,
+     "default": "blind",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "blind",
+      "through_all",
+      "up_to_next",
+      "midplane"
+     ],
+     "options_text": "\"blind\", \"through_all\", \"up_to_next\", \"midplane\"",
+     "describe": "End condition. Default \"blind\""
+    },
+    {
+     "name": "depth",
+     "kind": "length",
+     "required": false,
+     "default": 10,
+     "when": {
+      "end": [
+       "blind",
+       "midplane"
+      ]
+     },
+     "min": 0,
+     "max": null,
+     "min_text": "0",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Depth (mm). Default 10. Only used when end = [\"blind\", \"midplane\"]"
+    },
+    {
+     "name": "reverse",
+     "kind": "bool",
+     "required": false,
+     "default": false,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Extrude the other way. Default false"
+    },
+    {
+     "name": "draft",
+     "kind": "angle",
+     "required": false,
+     "default": 0,
+     "when": null,
+     "min": 0,
+     "max": 89,
+     "min_text": "0",
+     "max_text": "89",
+     "options": null,
+     "options_text": null,
+     "describe": "Draft angle of the side faces (degrees). Default 0"
+    },
+    {
+     "name": "draft_outward",
+     "kind": "bool",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Draft outward instead of inward"
+    },
+    {
+     "name": "dir2",
+     "kind": "object",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Second direction {\"end\": \"blind\"|\"through_all\", \"depth\": mm} or null"
+    },
+    {
+     "name": "flip_side",
+     "kind": "bool",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Cut: keep the inside and remove the rest"
+    },
+    {
+     "name": "merge",
+     "kind": "bool",
+     "required": false,
+     "default": true,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Boss: merge with the existing body. Default true"
+    }
+   ],
+   "revolve": [
+    {
+     "name": "sketch",
+     "kind": "sketch",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "The sketch to revolve"
+    },
+    {
+     "name": "axis",
+     "kind": "sketch_line",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Line or centerline id in that sketch"
+    },
+    {
+     "name": "angle",
+     "kind": "angle",
+     "required": false,
+     "default": 360,
+     "when": null,
+     "min": 0.001,
+     "max": 360,
+     "min_text": "0.001",
+     "max_text": "360",
+     "options": null,
+     "options_text": null,
+     "describe": "Angle (degrees). Default 360"
+    },
+    {
+     "name": "op",
+     "kind": "enum",
+     "required": false,
+     "default": "boss",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "boss",
+      "cut"
+     ],
+     "options_text": "\"boss\", \"cut\"",
+     "describe": "boss adds material, cut removes it. Default \"boss\""
+    },
+    {
+     "name": "end",
+     "kind": "enum",
+     "required": false,
+     "default": "blind",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "blind",
+      "midplane"
+     ],
+     "options_text": "\"blind\", \"midplane\"",
+     "describe": "blind or midplane (symmetric about the sketch). Default \"blind\""
+    },
+    {
+     "name": "reverse",
+     "kind": "bool",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Revolve the other way"
+    }
+   ],
+   "sweep": [
+    {
+     "name": "sketch",
+     "kind": "sketch",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "The closed profile sketch"
+    },
+    {
+     "name": "path",
+     "kind": "sketch",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "A different sketch holding the path"
+    },
+    {
+     "name": "op",
+     "kind": "enum",
+     "required": false,
+     "default": "boss",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "boss",
+      "cut"
+     ],
+     "options_text": "\"boss\", \"cut\"",
+     "describe": "boss adds material, cut removes it. Default \"boss\""
+    },
+    {
+     "name": "merge",
+     "kind": "bool",
+     "required": false,
+     "default": true,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Boss: merge with the existing body. Default true"
+    }
+   ],
+   "loft": [
+    {
+     "name": "profiles",
+     "kind": "features",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Profile sketch ids in section order (at least two different sketches)"
+    },
+    {
+     "name": "ruled",
+     "kind": "bool",
+     "required": false,
+     "default": false,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Straight (ruled) sections instead of smooth. Default false"
+    },
+    {
+     "name": "op",
+     "kind": "enum",
+     "required": false,
+     "default": "boss",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "boss",
+      "cut"
+     ],
+     "options_text": "\"boss\", \"cut\"",
+     "describe": "boss adds material, cut removes it. Default \"boss\""
+    },
+    {
+     "name": "merge",
+     "kind": "bool",
+     "required": false,
+     "default": true,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Boss: merge with the existing body. Default true"
+    }
+   ],
+   "hole": [
+    {
+     "name": "plane",
+     "kind": "plane",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "The plane or planar face the hole starts on. {\"ref\": \"Front Plane\"|\"Top Plane\"|\"Right Plane\"|<plane or sketch feature id>} or a planar face {\"type\": \"face\"|\"fixed\", \"origin\": [x,y,z], \"normal\": [x,y,z], \"xdir\": [x,y,z]}"
+    },
+    {
+     "name": "x",
+     "kind": "length",
+     "required": false,
+     "default": 0,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Position along the plane's x direction (mm). Default 0"
+    },
+    {
+     "name": "y",
+     "kind": "length",
+     "required": false,
+     "default": 0,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Position along the plane's y direction (mm). Default 0"
+    },
+    {
+     "name": "diameter",
+     "kind": "length",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Hole diameter (mm)"
+    },
+    {
+     "name": "end",
+     "kind": "enum",
+     "required": false,
+     "default": "blind",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "blind",
+      "through_all"
+     ],
+     "options_text": "\"blind\", \"through_all\"",
+     "describe": "End condition. Default \"blind\""
+    },
+    {
+     "name": "depth",
+     "kind": "length",
+     "required": false,
+     "default": 10,
+     "when": {
+      "end": [
+       "blind"
+      ]
+     },
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Depth (mm). Default 10. Only used when end = [\"blind\"]"
+    },
+    {
+     "name": "reverse",
+     "kind": "bool",
+     "required": false,
+     "default": false,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Go the other way along the plane normal. Default false"
+    },
+    {
+     "name": "style",
+     "kind": "enum",
+     "required": false,
+     "default": "simple",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "simple",
+      "counterbore",
+      "countersink"
+     ],
+     "options_text": "\"simple\", \"counterbore\", \"countersink\"",
+     "describe": "Hole type. Default \"simple\""
+    },
+    {
+     "name": "bore_diameter",
+     "kind": "length",
+     "required": false,
+     "default": null,
+     "when": {
+      "style": [
+       "counterbore"
+      ]
+     },
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Counterbore diameter (more than the hole) (mm). Only used when style = [\"counterbore\"]"
+    },
+    {
+     "name": "bore_depth",
+     "kind": "length",
+     "required": false,
+     "default": null,
+     "when": {
+      "style": [
+       "counterbore"
+      ]
+     },
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Counterbore depth (mm). Only used when style = [\"counterbore\"]"
+    },
+    {
+     "name": "sink_diameter",
+     "kind": "length",
+     "required": false,
+     "default": null,
+     "when": {
+      "style": [
+       "countersink"
+      ]
+     },
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Countersink diameter (more than the hole) (mm). Only used when style = [\"countersink\"]"
+    },
+    {
+     "name": "sink_angle",
+     "kind": "angle",
+     "required": false,
+     "default": 90,
+     "when": {
+      "style": [
+       "countersink"
+      ]
+     },
+     "min": 1,
+     "max": 179,
+     "min_text": "1",
+     "max_text": "179",
+     "options": null,
+     "options_text": null,
+     "describe": "Countersink included angle (degrees). Default 90. Only used when style = [\"countersink\"]"
+    }
+   ],
+   "fillet": [
+    {
+     "name": "radius",
+     "kind": "length",
+     "required": false,
+     "default": 2,
+     "when": null,
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Radius (mm). Default 2"
+    },
+    {
+     "name": "edges",
+     "kind": "edges",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Edges to round. Edges picked by their midpoint in part coordinates: [{\"mid\": [x,y,z]}]"
+    }
+   ],
+   "chamfer": [
+    {
+     "name": "distance",
+     "kind": "length",
+     "required": false,
+     "default": 1,
+     "when": null,
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Distance (mm). Default 1"
+    },
+    {
+     "name": "edges",
+     "kind": "edges",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Edges to bevel. Edges picked by their midpoint in part coordinates: [{\"mid\": [x,y,z]}]"
+    },
+    {
+     "name": "mode",
+     "kind": "enum",
+     "required": false,
+     "default": "angle_distance",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": [
+      "angle_distance",
+      "distance_distance"
+     ],
+     "options_text": "\"angle_distance\", \"distance_distance\"",
+     "describe": "Angle Distance or Distance Distance. Default \"angle_distance\""
+    },
+    {
+     "name": "angle",
+     "kind": "angle",
+     "required": false,
+     "default": 45,
+     "when": {
+      "mode": "angle_distance"
+     },
+     "min": 0.1,
+     "max": 89.9,
+     "min_text": "0.1",
+     "max_text": "89.9",
+     "options": null,
+     "options_text": null,
+     "describe": "Angle (degrees). Default 45. Only used when mode = \"angle_distance\""
+    },
+    {
+     "name": "distance2",
+     "kind": "length",
+     "required": false,
+     "default": null,
+     "when": {
+      "mode": "distance_distance"
+     },
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Second distance (mm). Only used when mode = \"distance_distance\""
+    }
+   ],
+   "shell": [
+    {
+     "name": "thickness",
+     "kind": "length",
+     "required": false,
+     "default": 1,
+     "when": null,
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Wall thickness (mm). Default 1"
+    },
+    {
+     "name": "faces",
+     "kind": "faces",
+     "required": false,
+     "default": [],
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Faces to remove (open faces); empty makes a closed hollow body. Faces picked by centre and outward normal in part coordinates: [{\"center\": [x,y,z], \"normal\": [x,y,z]}]. Default []"
+    },
+    {
+     "name": "outward",
+     "kind": "bool",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Add the wall outside the body"
+    }
+   ],
+   "mirror": [
+    {
+     "name": "plane",
+     "kind": "plane",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Mirror plane. {\"ref\": \"Front Plane\"|\"Top Plane\"|\"Right Plane\"|<plane or sketch feature id>} or a planar face {\"type\": \"face\"|\"fixed\", \"origin\": [x,y,z], \"normal\": [x,y,z], \"xdir\": [x,y,z]}"
+    },
+    {
+     "name": "features",
+     "kind": "features",
+     "required": false,
+     "default": [],
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Extrude or revolve feature ids; empty mirrors the whole body. Default []"
+    }
+   ],
+   "linear_pattern": [
+    {
+     "name": "features",
+     "kind": "features",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Extrude or revolve feature ids"
+    },
+    {
+     "name": "direction",
+     "kind": "direction",
+     "required": false,
+     "default": "X",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Direction 1. Default \"X\""
+    },
+    {
+     "name": "count",
+     "kind": "int",
+     "required": false,
+     "default": 3,
+     "when": null,
+     "min": 1,
+     "max": 500,
+     "min_text": "1",
+     "max_text": "500",
+     "options": null,
+     "options_text": null,
+     "describe": "Number of instances including the original. Default 3"
+    },
+    {
+     "name": "spacing",
+     "kind": "length",
+     "required": false,
+     "default": 20,
+     "when": null,
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Spacing (mm). Default 20"
+    },
+    {
+     "name": "reverse",
+     "kind": "bool",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Reverse direction 1"
+    },
+    {
+     "name": "direction2",
+     "kind": "direction",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Optional direction 2"
+    },
+    {
+     "name": "count2",
+     "kind": "int",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": 1,
+     "max": 500,
+     "min_text": "1",
+     "max_text": "500",
+     "options": null,
+     "options_text": null,
+     "describe": "Instances in direction 2"
+    },
+    {
+     "name": "spacing2",
+     "kind": "length",
+     "required": false,
+     "default": null,
+     "when": null,
+     "min": 0.0001,
+     "max": null,
+     "min_text": "0.0001",
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Spacing in direction 2 (mm)"
+    }
+   ],
+   "circular_pattern": [
+    {
+     "name": "features",
+     "kind": "features",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Extrude or revolve feature ids"
+    },
+    {
+     "name": "axis",
+     "kind": "axis",
+     "required": false,
+     "default": "Y",
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Axis through the part origin. Default \"Y\""
+    },
+    {
+     "name": "count",
+     "kind": "int",
+     "required": false,
+     "default": 4,
+     "when": null,
+     "min": 1,
+     "max": 500,
+     "min_text": "1",
+     "max_text": "500",
+     "options": null,
+     "options_text": null,
+     "describe": "Number of instances including the original. Default 4"
+    },
+    {
+     "name": "angle",
+     "kind": "angle",
+     "required": false,
+     "default": 360,
+     "when": null,
+     "min": 0.001,
+     "max": 360,
+     "min_text": "0.001",
+     "max_text": "360",
+     "options": null,
+     "options_text": null,
+     "describe": "Total angle (degrees). Default 360"
+    },
+    {
+     "name": "equal_spacing",
+     "kind": "bool",
+     "required": false,
+     "default": true,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Spread the instances evenly over the angle. Default true"
+    },
+    {
+     "name": "step",
+     "kind": "angle",
+     "required": false,
+     "default": 90,
+     "when": {
+      "equal_spacing": false
+     },
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Angle between instances (degrees). Default 90. Only used when equal_spacing = false"
+    }
+   ],
+   "draft": [
+    {
+     "name": "angle",
+     "kind": "angle",
+     "required": false,
+     "default": 1,
+     "when": null,
+     "min": 0.01,
+     "max": 45,
+     "min_text": "0.01",
+     "max_text": "45",
+     "options": null,
+     "options_text": null,
+     "describe": "Draft angle (degrees). Default 1"
+    },
+    {
+     "name": "neutral_plane",
+     "kind": "plane",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Neutral plane: the faces keep their size where they meet it. {\"ref\": \"Front Plane\"|\"Top Plane\"|\"Right Plane\"|<plane or sketch feature id>} or a planar face {\"type\": \"face\"|\"fixed\", \"origin\": [x,y,z], \"normal\": [x,y,z], \"xdir\": [x,y,z]}"
+    },
+    {
+     "name": "reverse",
+     "kind": "bool",
+     "required": false,
+     "default": false,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Reverse the pull direction. Default false"
+    },
+    {
+     "name": "faces",
+     "kind": "faces",
+     "required": true,
+     "default": null,
+     "when": null,
+     "min": null,
+     "max": null,
+     "min_text": null,
+     "max_text": null,
+     "options": null,
+     "options_text": null,
+     "describe": "Faces to draft. Faces picked by centre and outward normal in part coordinates: [{\"center\": [x,y,z], \"normal\": [x,y,z]}]"
+    }
+   ]
+  },
+  "other_types": [
+   "sketch",
+   "import",
+   "standard"
+  ],
+  "known": "sketch, plane, extrude, revolve, sweep, loft, hole, fillet, chamfer, shell, mirror, linear_pattern, circular_pattern, draft",
+  "pattern_max": 2000
  }
 }

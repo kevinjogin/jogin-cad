@@ -36,6 +36,15 @@ const MIGRATIONS: string[] = [
    CREATE TABLE invites (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, doc TEXT NOT NULL);
    CREATE TABLE sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
    CREATE INDEX sessions_user ON sessions(user);`,
+  // devicebridge.py's bridge.sqlite (the "company" column of the earlier server is not kept)
+  `CREATE TABLE devices (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, jwk TEXT NOT NULL,
+     jkt TEXT NOT NULL UNIQUE, created REAL NOT NULL, last_seen REAL, revoked REAL, is_default INTEGER DEFAULT 0, info TEXT);
+   CREATE TABLE pairings (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, jwk TEXT NOT NULL, jkt TEXT NOT NULL,
+     name TEXT, info TEXT, created REAL NOT NULL, expires REAL NOT NULL, status TEXT NOT NULL, device_id TEXT, owner TEXT, ip TEXT);
+   CREATE TABLE commands (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, owner TEXT NOT NULL, tool TEXT, op TEXT,
+     effect TEXT, risk TEXT, params_sha256 TEXT, status TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL,
+     updated REAL NOT NULL, attempts INTEGER DEFAULT 0, history TEXT, result TEXT, error TEXT, correlation TEXT, client TEXT);
+   CREATE INDEX commands_owner ON commands(owner, created);`,
 ];
 
 export function migrate(db: Sql): number {

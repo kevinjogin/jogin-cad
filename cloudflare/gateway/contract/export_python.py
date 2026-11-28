@@ -52,7 +52,24 @@ def export() -> dict:
         versions = {v: call(c, "initialize", {"protocolVersion": v, "capabilities": {},
                                               "clientInfo": {"name": "contract", "version": "1"}})["protocolVersion"]
                     for v in ("2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2099-01-01")}
-    return {"initialize": init, "tools": tools, "guide": guide, "versions": versions, "raw": raw}  # tools in the server's order
+    return {"initialize": init, "tools": tools, "guide": guide, "versions": versions, "raw": raw, "registry": _registry()}
+
+
+def _registry() -> dict:
+    """The feature registry (opensketch/features) as the gateway's feature check needs it, with Python's own texts."""
+    import json as _json
+    from opensketch import features
+    from opensketch.geometry import PATTERN_MAX
+    types = {}
+    for t, ft in features.REGISTRY.items():
+        types[t] = [{"name": p.name, "kind": p.kind, "required": p.required, "default": p.default, "when": p.when,
+                     "min": p.min, "max": p.max, "min_text": None if p.min is None else str(p.min),
+                     "max_text": None if p.max is None else str(p.max),
+                     "options": [o[0] for o in p.options] if p.options else None,
+                     "options_text": ", ".join(_json.dumps(o[0]) for o in p.options) if p.options else None,
+                     "describe": features.describe_param(p)} for p in ft.params]
+    return {"types": types, "other_types": list(features.OTHER_TYPES), "known": ", ".join(features.known_types()),
+            "pattern_max": PATTERN_MAX}  # tools in the server's order
 
 
 def main() -> None:
