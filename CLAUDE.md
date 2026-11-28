@@ -106,9 +106,11 @@ UpgradeCode. Everything people read says KEVOS CAD.
   `workos-platform-preview` (the owner deletes the ones not needed). The zone kevos.com (about 14:00 UTC, 27 Nov 2026;
   docs/DNS-MIGRATION.md): `kevos.com` was a Custom Domain of the placeholder Worker `msp` from 13:42 UTC; from 00:01 to
   01:08 UTC on 28 Nov 2026 it was, at the owner's request, a Custom Domain of the staging Worker `kevos-cad-staging` for
-  inspection, then detached again (crawlers kept the 3 GiB container running, about US$25 a month); since then kevos.com
-  is attached to no Worker and has no web address (mail unaffected); the production release (deploy `kevos-cad`, which
-  attaches it) waits for the owner's final approval; every
+  inspection, then detached again (crawlers kept the 3 GiB container running, about US$25 a month); later on 28 Nov the
+  owner attached it to `kevos-cad-staging` again (dashboard), and at the owner's request staging answers as
+  https://kevos.com (connector https://kevos.com/mcp, issuer https://kevos.com; its workers.dev address an alias,
+  `OPENSKETCH_ALIAS_HOSTS`; `wrangler.staging.jsonc` declares no route or domain; docs/STAGING.md); the production
+  release (deploy `kevos-cad`, which attaches it) waits for the owner's final approval; every
   subdomain goes to https://kevos.com (owner, 27 Nov 2026): the owner's Page Rules for `www` and `work` (A 192.0.2.1
   proxied each) and, made with the owner's approval, a proxied wildcard `*.kevos.com` A 192.0.2.1 and the redirect rule
   "KEVOS CAD: all subdomains to https://kevos.com" (`http.host ne "kevos.com"`, 301, same path and query); the Page Rule
@@ -121,8 +123,8 @@ UpgradeCode. Everything people read says KEVOS CAD.
   `/mcp`, the OAuth paths or `/v2/`.
   The live checks (`kevos-checks.sh`) require KEVOS CAD's own Bearer challenge and issuer (`tests/test_live_checks.py`).
   Nothing deployed from here.
-  Staging (`wrangler.staging.jsonc`, docs/STAGING.md): Worker `kevos-cad-staging` on workers.dev only (no route, no
-  zone), bucket `kevos-cad-staging-data`, its own SETUP_KEY, accounts, OAuth issuer and keys, `CAD_IDLE_MINUTES` 5,
+  Staging (`wrangler.staging.jsonc`, docs/STAGING.md): Worker `kevos-cad-staging` (no route or zone in its
+  configuration; kevos.com attached by the owner, see above), bucket `kevos-cad-staging-data`, its own SETUP_KEY, accounts, OAuth issuer and keys, `CAD_IDLE_MINUTES` 5,
   `CAD_WORKER_NAME` kevos-cad-staging; same code, image, host class, policy and migration as production
   (`test/sizing.test.ts`). `/__worker/health?server=1` reports `server` {running, starts, lastWorkAt, workInFlight,
   heldPolls} from the Durable Object (`serverState`) without starting or touching the server.

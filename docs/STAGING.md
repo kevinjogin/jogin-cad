@@ -5,9 +5,15 @@ Container policy (beta), before production. Nothing in staging can reach any DNS
 production bucket.
 
 From 00:01 to 01:08 UTC on 28 Nov 2026, at the owner's request, kevos.com was attached to this staging Worker as a
-Custom Domain for inspection. It was detached again because crawler traffic kept the container running. The production
-release still waits for final approval. Staging still runs at
-its workers.dev address, with its own data, its 5-minute idle stop and its workers.dev OAuth issuer. docs/DNS-MIGRATION.md,
+Custom Domain for inspection, then detached because crawler traffic kept the container running. Later on 28 Nov the
+owner attached it again (Cloudflare dashboard). Visitors who are not signed in no longer start the server (they get
+stored copies of the public pages), so crawlers cost nothing now. At the owner's request staging then answers as
+https://kevos.com: the connector is https://kevos.com/mcp and the OAuth issuer https://kevos.com
+(`OPENSKETCH_PUBLIC_URL`, `OPENSKETCH_MCP_URL`, `KEVOS_DOWNLOADS_URL` in `wrangler.staging.jsonc`). Its workers.dev
+address stays an alias (`OPENSKETCH_ALIAS_HOSTS`): served as it is, and programs there keep that address, so connections
+made with it keep working and the end-to-end test runs there. The configuration declares no route or Custom Domain, so
+a deploy never attaches or detaches kevos.com. Accounts, AI connections and computers made now live in the staging
+bucket; they do not carry over to the production release, which still waits for final approval. docs/DNS-MIGRATION.md,
 "Now", has the details.
 
 ## What it is
@@ -15,7 +21,7 @@ its workers.dev address, with its own data, its 5-minute idle stop and its worke
 | | Staging | Production |
 | --- | --- | --- |
 | Worker | `kevos-cad-staging` | `kevos-cad` |
-| Address | https://kevos-cad-staging.kevinjogincom.workers.dev | https://kevos.com (after the release) |
+| Address | https://kevos.com while the owner has it attached (alias: https://kevos-cad-staging.kevinjogincom.workers.dev) | https://kevos.com (after the release) |
 | Wrangler configuration | `cloudflare/mcp/wrangler.staging.jsonc` | `cloudflare/mcp/wrangler.jsonc` |
 | R2 bucket | `kevos-cad-staging-data` | `kevos-cad-data` |
 | Accounts, sign-in, OAuth issuer, keys | its own, in its own bucket | its own |
@@ -24,8 +30,7 @@ its workers.dev address, with its own data, its 5-minute idle stop and its worke
 | Deploy | by hand: `.github/workflows/kevos-staging.yml`, confirm `STAGING`, only on `migration/jogin-cloudflare` | `kevos-deploy.yml`, main only |
 | Deploy token | `CLOUDFLARE_STAGING_API_TOKEN`: no zone, no R2 (docs/CLOUDFLARE-SECURITY.md) | `CLOUDFLARE_API_TOKEN` |
 
-Both use KEVOS CAD's own MCP endpoint and OAuth, with no Cloudflare Access in front (docs/MCP-ENDPOINT.md). The MCP
-Server Portal on kevos.com does not reach staging's workers.dev address.
+Both use KEVOS CAD's own MCP endpoint and OAuth, with no Cloudflare Access in front (docs/MCP-ENDPOINT.md). 
 
 Both run the same code, image, Durable Object class and Container policy. `cloudflare/mcp/test/sizing.test.ts`
 checks this, and checks that staging names no production resource and production names no staging one.

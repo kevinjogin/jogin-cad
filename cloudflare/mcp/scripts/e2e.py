@@ -313,8 +313,14 @@ class Run:
         self.browser = b
         sw = b.get("/api/solidworks").json()
         self.private, self.key = sw.get("private_url") or "", sw.get("key") or ""
+        # the private address is on the service's connector address (staging: https://kevos.com/mcp while the owner has
+        # kevos.com attached to it); the test calls the same private path on the address under test
+        connector = (sw.get("url") or "").rstrip("/")
+        secret = self.private[len(connector) + 1:] if self.private.startswith(connector + "/") else ""
         check("2", "the private MCP address and the add-in key are issued",
-              self.private.startswith(self.base + "/mcp/") and self.key.startswith("oss_"))
+              connector.endswith("/mcp") and connector.startswith(("https://", self.base)) and len(secret) >= 20
+              and "/" not in secret and self.key.startswith("oss_"), connector)
+        self.private = self.base + "/mcp/" + secret
 
     # [3] [5] [4]
     def mcp_and_oauth(self):

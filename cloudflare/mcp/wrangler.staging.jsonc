@@ -1,7 +1,10 @@
 // kevos-cad-staging: an isolated copy of KEVOS CAD for testing on real Cloudflare before production (docs/STAGING.md).
 // Same code and image as kevos-cad (wrangler.jsonc), but its own Worker, Durable Object, Container application, R2
-// bucket, accounts, sign-in, OAuth issuer and secrets. Only the workers.dev address: no route, no Custom Domain, no
-// zone, so it can never touch kevos.com, any other domain or any DNS record. Deployed only by hand
+// bucket, accounts, sign-in, OAuth issuer and secrets. This file declares no route, Custom Domain or zone, so a deploy
+// never attaches, moves or detaches a domain or touches DNS. Since 28 Nov 2026 the owner has attached kevos.com to it
+// (Cloudflare dashboard) until the production release, and at the owner's request it answers as https://kevos.com:
+// connector https://kevos.com/mcp, OAuth issuer https://kevos.com. Its workers.dev address is an alias (served as it
+// is; programs there keep that address), where the end-to-end test runs. Deployed only by hand
 // (.github/workflows/kevos-staging.yml). Five minutes without work stop its server, so the idle stop and the cold
 // restart can be tested in minutes.
 {
@@ -10,7 +13,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  // https://kevos-cad-staging.kevinjogincom.workers.dev only
+  // no route or Custom Domain here: kevos.com is attached in the dashboard by the owner, never by a deploy
   "routes": [],
   "workers_dev": true,
   "preview_urls": false,
@@ -28,9 +31,11 @@
   "r2_buckets": [{ "binding": "DATA", "bucket_name": "kevos-cad-staging-data" }],
   "vars": {
     "CAD_WORKER_NAME": "kevos-cad-staging",
-    "OPENSKETCH_PUBLIC_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev",
-    "OPENSKETCH_MCP_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev/mcp",
-    "KEVOS_DOWNLOADS_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev/downloads",
+    // the owner's request (28 Nov 2026): kevos.com/mcp works while kevos.com is attached to staging
+    "OPENSKETCH_PUBLIC_URL": "https://kevos.com",
+    "OPENSKETCH_MCP_URL": "https://kevos.com/mcp",
+    "KEVOS_DOWNLOADS_URL": "https://kevos.com/downloads",
+    "OPENSKETCH_ALIAS_HOSTS": "kevos-cad-staging.kevinjogincom.workers.dev",
     "CAD_IDLE_MINUTES": "5"
   }
 }

@@ -152,7 +152,11 @@ def test_kevos_cad_signs_in_itself_with_no_cloudflare_access_in_front():
     cfg = (ROOT / "cloudflare/mcp/wrangler.jsonc").read_text(encoding="utf-8")
     assert '"OPENSKETCH_MCP_URL": "https://kevos.com/mcp"' in cfg and '"OPENSKETCH_PUBLIC_URL": "https://kevos.com"' in cfg
     staging = (ROOT / "cloudflare/mcp/wrangler.staging.jsonc").read_text(encoding="utf-8")
-    assert '"OPENSKETCH_MCP_URL": "https://kevos-cad-staging.kevinjogincom.workers.dev/mcp"' in staging
+    # staging answers as kevos.com while the owner has kevos.com attached to it; workers.dev stays an alias with its own
+    # address for programs (the end-to-end test); the file itself declares no route or domain
+    assert '"OPENSKETCH_MCP_URL": "https://kevos.com/mcp"' in staging and '"OPENSKETCH_PUBLIC_URL": "https://kevos.com"' in staging
+    assert '"OPENSKETCH_ALIAS_HOSTS": "kevos-cad-staging.kevinjogincom.workers.dev"' in staging
+    assert '"routes": []' in staging and "custom_domain" not in staging and "zone" not in staging.split("{", 1)[1]
     for p in [*(ROOT / "cloudflare/mcp/src").glob("*.ts"), *(ROOT / "cloudflare/mcp").glob("wrangler*.jsonc"),
               *(ROOT / ".github/workflows").glob("*.yml")]:
         text = p.read_text(encoding="utf-8").lower()

@@ -113,19 +113,23 @@ describe('Staging configuration (wrangler.staging.jsonc)', () => {
   const staging = jsonc('../wrangler.staging.jsonc');
   const STAGING_URL = 'https://kevos-cad-staging.kevinjogincom.workers.dev';
 
-  it('is its own Worker, bucket and address, on workers.dev only', () => {
+  it('is its own Worker and bucket; it answers as kevos.com (the owner attached it) and keeps workers.dev as an alias', () => {
     expect(staging.name).toBe('kevos-cad-staging');
     expect(staging.workers_dev).toBe(true);
+    // a deploy never attaches, moves or detaches a domain: kevos.com is attached by the owner in the dashboard
     expect(staging.routes).toEqual([]);
     expect(staging.r2_buckets).toEqual([{ binding: 'DATA', bucket_name: 'kevos-cad-staging-data' }]);
     expect(staging.vars.CAD_WORKER_NAME).toBe('kevos-cad-staging');
-    expect(staging.vars.OPENSKETCH_PUBLIC_URL).toBe(STAGING_URL);
-    expect(staging.vars.OPENSKETCH_MCP_URL).toBe(`${STAGING_URL}/mcp`);
-    expect(staging.vars.KEVOS_DOWNLOADS_URL).toBe(`${STAGING_URL}/downloads`);
+    expect(staging.vars.OPENSKETCH_PUBLIC_URL).toBe('https://kevos.com');
+    expect(staging.vars.OPENSKETCH_MCP_URL).toBe('https://kevos.com/mcp');
+    expect(staging.vars.KEVOS_DOWNLOADS_URL).toBe('https://kevos.com/downloads');
+    expect(staging.vars.OPENSKETCH_ALIAS_HOSTS).toBe(new URL(STAGING_URL).host);
   });
 
-  it('never names the production domain, its bucket or any other product, and holds no secret', () => {
-    const text = JSON.stringify(staging);
+  it('never names the production bucket or any other product, and holds no secret', () => {
+    const { OPENSKETCH_PUBLIC_URL, OPENSKETCH_MCP_URL, KEVOS_DOWNLOADS_URL, ...rest } = staging.vars;
+    const text = JSON.stringify({ ...staging, vars: rest });
+    // kevos.com only as its own address (the three settings above), never as a route, zone or bucket
     expect(text).not.toMatch(/"kevos-cad-data"|kevos\.com|bizomat|cados|\bjogin|\bmsp\b/i);
     expect(staging.vars.OPENSKETCH_REDIRECT_HOSTS).toBeUndefined();
     for (const k of ['SETUP_KEY', 'OPENSKETCH_PASSWORD', 'OPENSKETCH_MCP_TOKEN', 'GOOGLE_CLIENT_SECRET', 'CAD_PAUSED'])
