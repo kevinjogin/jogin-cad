@@ -1,7 +1,7 @@
 // What the Worker hands the container: its environment, and the answer while it cannot start.
 import { describe, expect, it } from 'vitest';
 import { PERSIST_HOST } from '../src/persist';
-import { forServer, FROM_FLY, isPaused, PASSED, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from '../src/settings';
+import { forServer, SECRETS, workerName, idleMinutes, isPaused, PASSED, PAUSED_DETAIL, serverEnv, unavailable, WORKER_HEALTH } from '../src/settings';
 
 describe('server environment', () => {
   it('always points the server at the data store and the edge address header', () => {
@@ -9,14 +9,26 @@ describe('server environment', () => {
       OPENSKETCH_DATA: '/data',
       OPENSKETCH_PERSIST_URL: `http://${PERSIST_HOST}`,
       OPENSKETCH_CLIENT_IP_HEADER: 'cf-connecting-ip',
+      OPENSKETCH_WAKE_GRACE: '30',
+      OPENSKETCH_CAD_LANES: '2',
+      OPENSKETCH_WORKER_MAX_MB: '800',
     });
+  });
+
+  it('reads the idle time in minutes, within 5 and 240, default 20', () => {
+    expect(idleMinutes({})).toBe(20);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: ' 45 ' })).toBe(45);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: '1' })).toBe(5);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: '100000' })).toBe(240);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: 'soon' })).toBe(20);
+    expect(idleMinutes({ CAD_IDLE_MINUTES: '0' })).toBe(20);
   });
 
   it('passes the listed settings, trimmed, and nothing else', () => {
     const env = serverEnv({
       OPENSKETCH_PUBLIC_URL: ' https://bizomat.ai/cad ',
       OPENSKETCH_MCP_URL: 'https://mcp.bizomat.ai/mcp',
-      OPENSKETCH_REDIRECT_HOSTS: 'mcp.bizomat.ai,cados.kevos.com',
+      OPENSKETCH_REDIRECT_HOSTS: 'www.kevos.com,kevos-cad.example.workers.dev',
       OPENSKETCH_ACCESS_CODE: '   ', // blank: left out, so the server's own setting applies
       OPENSKETCH_VERSION: 'abc1234',
       OPENSKETCH_DEBUG_ANYTHING: 'never passed', // not in the list
@@ -25,13 +37,19 @@ describe('server environment', () => {
     });
     expect(env.OPENSKETCH_PUBLIC_URL).toBe('https://bizomat.ai/cad');
     expect(env.OPENSKETCH_MCP_URL).toBe('https://mcp.bizomat.ai/mcp');
-    expect(env.OPENSKETCH_REDIRECT_HOSTS).toBe('mcp.bizomat.ai,cados.kevos.com');
+    expect(env.OPENSKETCH_REDIRECT_HOSTS).toBe('www.kevos.com,kevos-cad.example.workers.dev');
     expect(env.OPENSKETCH_VERSION).toBe('abc1234');
     expect(env).not.toHaveProperty('OPENSKETCH_ACCESS_CODE');
     expect(env).not.toHaveProperty('OPENSKETCH_DEBUG_ANYTHING');
     expect(env).not.toHaveProperty('OPENSKETCH_PASSWORD'); // not set here: a fresh server has none
     expect(env).not.toHaveProperty('DATA');
-    expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_'))).toBe(true);
+    expect(Object.keys(env).every((k) => k.startsWith('OPENSKETCH_') || k.startsWith('KEVOS_'))).toBe(true);
+  });
+
+  it('passes nothing of another product: no BIZOMAT setting reaches the server', () => {
+    const env = serverEnv({ BIZOMAT_ID_CLIENT_SECRET: 's', BIZOMAT_ID_CLIENT_ID: 'cad', BIZOMAT_ID_URL: 'https://x' });
+    expect(Object.keys(env).some((k) => k.startsWith('BIZOMAT'))).toBe(false);
+    for (const k of PASSED) expect(k.startsWith('BIZOMAT')).toBe(false);
   });
 
   it('passes the secrets a Fly server may have, when they are set as Worker secrets', () => {
@@ -39,7 +57,7 @@ describe('server environment', () => {
       GOOGLE_CLIENT_SECRET: 's', OPENSKETCH_MCP_TOKEN: 't', OPENSKETCH_ADDIN_URL: 'https://bizomat.ai/x' });
     expect(env).toMatchObject({ OPENSKETCH_PASSWORD: 'seed', OPENSKETCH_KEY_SECRET: 'k', GOOGLE_CLIENT_ID: 'id',
       GOOGLE_CLIENT_SECRET: 's', OPENSKETCH_MCP_TOKEN: 't', OPENSKETCH_ADDIN_URL: 'https://bizomat.ai/x' });
-    for (const k of FROM_FLY) expect(PASSED).toContain(k);
+    for (const k of SECRETS) expect(PASSED).toContain(k);
   });
 
   it('does not let a passed setting replace the data store or the address header', () => {
@@ -47,6 +65,7 @@ describe('server environment', () => {
     expect(PASSED).not.toContain('OPENSKETCH_PERSIST_URL');
     expect(PASSED).not.toContain('OPENSKETCH_CLIENT_IP_HEADER');
     expect(PASSED).not.toContain('OPENSKETCH_PERSIST_EMPTY_OK');
+    expect(PASSED).not.toContain('OPENSKETCH_WAKE_GRACE');
   });
 
   it('keeps the Worker health path away from the server paths', () => {
@@ -106,5 +125,13 @@ describe('while the server cannot start', () => {
     expect(body.detail).toBe('the container could not be reached');
     expect(body.error).toMatch(/starting or unavailable/);
     expect(body.error).not.toMatch(/OpenSketch|CADOS/);
+  });
+});
+
+describe('the Worker name in its health answer', () => {
+  it('is kevos-cad unless the staging configuration names itself', () => {
+    expect(workerName({})).toBe('kevos-cad');
+    expect(workerName({ CAD_WORKER_NAME: 'kevos-cad-staging' })).toBe('kevos-cad-staging');
+    expect(workerName({ CAD_WORKER_NAME: 'Not A Name!' })).toBe('kevos-cad');
   });
 });

@@ -193,7 +193,7 @@ if ($NoTimestamp) {
 # ------------------------------------------------------------------------------------------------ 4. build and sign
 if (-not $Version) { $Version = ([xml](Get-Content 'solidworks\Directory.Build.props')).Project.PropertyGroup.Version }
 $suffix = if ($selfSigned) { '-DEV' } else { '' }
-$msiName = "BIZOMAT-CAD-Automation-$Version-x64$suffix.msi"
+$msiName = "KEVOS-CAD-$Version-x64$suffix.msi"
 $commit = ''; $dirty = $false
 if (Get-Command git -ErrorAction SilentlyContinue) {
     $ErrorActionPreference = 'Continue'
@@ -219,7 +219,7 @@ foreach ($f in $OwnFiles) { if (-not (Test-Path (Join-Path $dist $f))) { Stop-He
 
 Step "Signing and packaging $msiName"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-$old = @('BIZOMAT-CAD-Automation-x64.msi', 'CADOS-for-SOLIDWORKS-x64.msi', $msiName, 'release.json', 'signing-report.txt', 'signing-report.json') |
+$old = @('KEVOS-CAD-x64.msi', 'BIZOMAT-CAD-Automation-x64.msi', 'CADOS-for-SOLIDWORKS-x64.msi', $msiName, 'release.json', 'signing-report.txt', 'signing-report.json') |
     ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path $_ }
 if ($old) {
     # an earlier build: kept, not overwritten
@@ -297,7 +297,7 @@ if (-not $SkipMsiContentCheck) {
 
 $msiHash = Sha256 $msi
 $sums = @()
-foreach ($n in @($msiName, 'BIZOMAT-CAD-Automation-x64.msi', 'CADOS-for-SOLIDWORKS-x64.msi')) {
+foreach ($n in @($msiName, 'KEVOS-CAD-x64.msi')) {
     $file = Join-Path $out $n
     $line = if (Test-Path "$file.sha256") { (Get-Content "$file.sha256" -Raw).Trim() } else { '' }
     $ok = (Test-Path $file) -and ((Sha256 $file) -eq $msiHash) -and ($line -eq "$msiHash  $n")

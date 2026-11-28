@@ -10,7 +10,7 @@ using OpenSketch.Sw.Core;
 namespace Kevos.Companion
 {
     /// <summary>
-    /// KEVOS.Companion.exe, the BIZOMAT Companion. Normally started by Windows at logon ("--background": tray icon only). One per Windows user:
+    /// KEVOS.Companion.exe, the KEVOS CAD Companion. Normally started by Windows at logon ("--background": tray icon only). One per Windows user:
     /// a second start brings the first one's window up instead. Command line (installer and support):
     ///   --background   start quietly (no window unless the computer still needs pairing)
     ///   --pair         open the pairing window
@@ -57,7 +57,7 @@ namespace Kevos.Companion
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += (s, e) => Fatal(e.Exception, args);
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => Fatal(e.ExceptionObject as Exception, args);
-                Log.Write($"BIZOMAT Companion {Updater.Current.ToString(3)} starting ({string.Join(" ", args)}) from {Paths.Exe}");
+                Log.Write($"KEVOS CAD Companion {Updater.Current.ToString(3)} starting ({string.Join(" ", args)}) from {Paths.Exe}");
                 if (a.Contains("--diagnose"))
                 {
                     Application.Run(new TrayApp(sid, background: true, pair: false, diagnose: true));
@@ -84,7 +84,7 @@ namespace Kevos.Companion
                     Log.Write("unpaired " + name + " from the command line");
                 }
                 CngDeviceKey.Delete();
-                if (!quiet) MessageBox.Show("This computer was removed from CAD Automation and its key was deleted. To use it again, open the BIZOMAT Companion and pair it.", BrandArt.Companion);
+                if (!quiet) MessageBox.Show("This computer was removed from KEVOS CAD and its key was deleted. To use it again, open the KEVOS CAD Companion and pair it.", BrandArt.Companion);
                 return 0;
             }
             catch (Exception ex)

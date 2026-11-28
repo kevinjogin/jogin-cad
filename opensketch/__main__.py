@@ -1,4 +1,4 @@
-"""Run the CAD Automation server: python -m opensketch [--port 8000] [--no-browser] [--supervise]
+"""Run the KEVOS CAD server: python -m opensketch [--port 8000] [--no-browser] [--supervise]
 
 Recovery, run on the server itself (on Fly: fly ssh console -a cados -C "python -m opensketch --reset-password EMAIL"):
 --reset-password EMAIL gives that account a new strong password, prints it once and signs the account out everywhere.
@@ -6,7 +6,7 @@ Whoever can run commands on the server can already read its data, so this needs 
 account files from a second process: run it while nobody is signing up or being changed on the Admin page.
 
 --host :: listens on every address, IPv6 and IPv4 (one dual-stack socket; where the system cannot make one, an IPv6
-socket and an IPv4 one; with no IPv6 at all, IPv4 only). On Fly the BIZOMAT router reaches this app over the private
+socket and an IPv4 one; with no IPv6 at all, IPv4 only). A proxy can reach this app over a private
 network, which is IPv6 (cados.internal), while Fly's own proxy and the supervisor's check come in over IPv4."""
 
 import argparse
@@ -82,7 +82,7 @@ def main():
     sockets = listen_sockets(args.host, args.port)
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    print(f"CAD Automation running at {url}" + (" (every address)" if sockets else ""), flush=True)
+    print(f"KEVOS CAD running at {url}" + (" (every address)" if sockets else ""), flush=True)
     # on a stop, open connections (the add-in's long polls) get 3 s to finish instead of holding the restart up
     config = uvicorn.Config("opensketch.server:app", host=_bare(args.host) or "127.0.0.1", port=args.port,
                             log_level="warning", timeout_graceful_shutdown=3)

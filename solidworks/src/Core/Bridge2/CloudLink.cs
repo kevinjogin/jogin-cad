@@ -19,27 +19,19 @@ namespace OpenSketch.Sw.Bridge
         public Dictionary<string, object> GatewayJwk;
         public string PairedAt;
         public bool Revoked;
+        /// <summary>The person chose Disconnect: no requests to the service until they choose Connect.</summary>
+        public bool Disconnected;
 
         public bool Paired => !string.IsNullOrEmpty(DeviceId) && GatewayJwk != null && !Revoked;
 
-        /// <summary>CAD Automation's address under the BIZOMAT platform.</summary>
-        public const string Address = "https://bizomat.ai/cad";
-
-        /// <summary>Its earlier addresses: the same server and the same pairings, now under bizomat.ai/cad.</summary>
-        public static readonly string[] OldAddresses = { "https://cados.kevos.com", "https://cados.fly.dev", "https://cad.bizomat.ai" };
+        /// <summary>KEVOS CAD's own service.</summary>
+        public const string Address = BrandArt.ServiceUrl;
 
         /// <summary>
-        /// The address to use for a saved one: an earlier address of CAD Automation becomes https://bizomat.ai/cad, any
-        /// other (a server of your own) stays. The computer stays paired: it signs each request's path relative to the
-        /// address, and the server checks that path below /cad, as on its own host.
+        /// The address to use for a saved one: always the saved one. KEVOS CAD never moves a computer from another
+        /// service by itself (a computer paired with an earlier service stays with it until the person pairs it here).
         /// </summary>
-        public static string CurrentAddress(string url)
-        {
-            var u = (url ?? "").Trim().TrimEnd('/');
-            foreach (var old in OldAddresses)
-                if (string.Equals(u, old, StringComparison.OrdinalIgnoreCase)) return Address;
-            return url;
-        }
+        public static string CurrentAddress(string url) => url;
 
         public static DeviceConfig Load(string path)
         {
@@ -51,7 +43,7 @@ namespace OpenSketch.Sw.Bridge
                 {
                     GatewayUrl = J.Str(o, "gateway_url"), DeviceId = J.Str(o, "device_id"), DeviceName = J.Str(o, "device_name"),
                     Account = J.Str(o, "account"), GatewayJwk = J.Obj(o, "gateway_jwk"), PairedAt = J.Str(o, "paired_at"),
-                    Revoked = J.Bool(o, "revoked")
+                    Revoked = J.Bool(o, "revoked"), Disconnected = J.Bool(o, "disconnected")
                 };
             }
             catch (Exception)
@@ -65,7 +57,8 @@ namespace OpenSketch.Sw.Bridge
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, Json.Write(J.O("gateway_url", GatewayUrl, "device_id", DeviceId, "device_name", DeviceName, "account", Account,
-                                                  "gateway_jwk", GatewayJwk, "paired_at", PairedAt, "revoked", Revoked)));
+                                                  "gateway_jwk", GatewayJwk, "paired_at", PairedAt, "revoked", Revoked,
+                                                  "disconnected", Disconnected)));
             if (File.Exists(path)) File.Delete(path);
             File.Move(tmp, path);
         }
@@ -81,7 +74,7 @@ namespace OpenSketch.Sw.Bridge
     }
 
     /// <summary>
-    /// The companion's signed HTTPS link to the CAD Automation gateway (devicebridge.py). Every request carries a device proof:
+    /// The companion's signed HTTPS link to the KEVOS CAD gateway (devicebridge.py). Every request carries a device proof:
     /// a JWS by this computer's key over the method, path and query, the time, a one-time id and the body's SHA-256,
     /// so no password, token or key is ever sent. The server's clock (KEVOS-Server-Time) corrects ours.
     /// </summary>
@@ -115,7 +108,7 @@ namespace OpenSketch.Sw.Bridge
         public HttpReply Send(string method, string pathQs, byte[] body, string contentType, TimeSpan timeout, CancellationToken stop = default(CancellationToken))
         {
             if (!Gateway.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !IsLoopback(Gateway))
-                throw new IOException("The CAD Automation service address must start with https:// (plain http only on this computer).");
+                throw new IOException("The KEVOS CAD service address must start with https:// (plain http only on this computer).");
             body = body ?? new byte[0];
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(stop))
             using (var req = new HttpRequestMessage(new HttpMethod(method), Gateway + pathQs))

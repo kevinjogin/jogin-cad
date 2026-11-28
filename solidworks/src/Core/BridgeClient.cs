@@ -57,7 +57,7 @@ namespace OpenSketch.Sw.Core
         /// <summary>
         /// Adds TLS 1.2 to the protocols .NET Framework offers, when it would not offer it. Inside SOLIDWORKS (a native
         /// program, not built for .NET 4.7 or later) .NET Framework 4.8 offers only SSL 3 and TLS 1.0 unless the
-        /// computer's registry says otherwise, and bizomat.ai refuses both: the direct link then failed with
+        /// computer's registry says otherwise, and Cloudflare refuses both: the direct link then failed with
         /// "Authentication failed because the remote party has closed the transport stream". The system default (the
         /// Windows choice, TLS 1.3 included where Windows has it) is left as it is, and nothing is taken away, so other
         /// add-ins in the same SOLIDWORKS keep what they had.
@@ -117,7 +117,7 @@ namespace OpenSketch.Sw.Core
             }
             if (!key.StartsWith("oss_"))
             {
-                Set("The key must start with oss_ (copy it from CAD Automation: Settings > Add-in key).", false);
+                Set("The key must start with oss_ (copy it from KEVOS CAD: Settings > Add-in key).", false);
                 return;
             }
             var backoff = 2;
@@ -125,10 +125,15 @@ namespace OpenSketch.Sw.Core
             {
                 try
                 {
-                    Hello();
+                    // After a network error the link polls again with the session it has (no hello): a service that
+                    // sleeps answers it without starting, and one that restarted asks for a hello (409 restarted).
+                    if (session == null)
+                    {
+                        Hello();
+                        log("connected, session " + session);
+                    }
                     backoff = 2;
                     Set("Connected to " + server, true);
-                    log("connected, session " + session);
                     var end = Poll(stop);
                     if (end != null)
                     {
@@ -136,6 +141,7 @@ namespace OpenSketch.Sw.Core
                         log("stopped: " + end);
                         return;
                     }
+                    session = null;  // the server restarted: hello again
                 }
                 catch (Fatal f)
                 {
@@ -148,7 +154,7 @@ namespace OpenSketch.Sw.Core
                     Set("Connection lost (" + Short(ex) + "). Trying again in " + backoff + " s...", false);
                     log("network: " + ex);
                     stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(backoff));
-                    backoff = Math.Min(backoff * 2, 30);
+                    backoff = Math.Min(backoff * 2, 60);
                 }
             }
             Set("Disconnected", false);
@@ -173,9 +179,9 @@ namespace OpenSketch.Sw.Core
             {
                 var text = r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
                 if (r.StatusCode == HttpStatusCode.Unauthorized)
-                    throw new Fatal(J.Str(SafeParse(text), "detail") ?? "The server did not accept this key. Copy it again from CAD Automation: Settings > Add-in key.");
+                    throw new Fatal(J.Str(SafeParse(text), "detail") ?? "The server did not accept this key. Copy it again from KEVOS CAD: Settings > Add-in key.");
                 if (r.StatusCode == HttpStatusCode.NotFound)
-                    throw new Fatal("This server has no SOLIDWORKS link. Check the address (it is the CAD Automation site, e.g. https://bizomat.ai/cad).");
+                    throw new Fatal("This server has no SOLIDWORKS link. Check the address (it is the KEVOS CAD service, e.g. https://kevos.com).");
                 if (!r.IsSuccessStatusCode) throw new IOException("hello: HTTP " + (int)r.StatusCode + " " + Trim(text));
                 var d = Json.ParseObject(text);
                 session = J.Str(d, "session");
@@ -267,7 +273,7 @@ namespace OpenSketch.Sw.Core
                     using (var r = c.http.SendAsync(req).GetAwaiter().GetResult())
                     {
                         if (!r.IsSuccessStatusCode)
-                            throw new IOException("Could not send " + name + " to CAD Automation: HTTP " + (int)r.StatusCode + " " +
+                            throw new IOException("Could not send " + name + " to KEVOS CAD: HTTP " + (int)r.StatusCode + " " +
                                                   Trim(r.Content.ReadAsStringAsync().GetAwaiter().GetResult()));
                     }
                 }

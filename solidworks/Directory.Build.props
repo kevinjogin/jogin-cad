@@ -8,9 +8,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <Version>0.13.2</Version>
-    <Company>BIZOMAT</Company>
-    <Product>BIZOMAT CAD Automation for SOLIDWORKS</Product>
-    <Copyright>BIZOMAT</Copyright>
+    <Version>0.15.0</Version>
+    <Company>KEVOS CAD</Company>
+    <Product>KEVOS CAD for SOLIDWORKS</Product>
+    <Copyright>KEVOS CAD</Copyright>
   </PropertyGroup>
 </Project>

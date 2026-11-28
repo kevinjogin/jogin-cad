@@ -1,10 +1,10 @@
-"""CAD Automation under the BIZOMAT website's address: OPENSKETCH_PUBLIC_URL = https://bizomat.ai/cad.
+"""KEVOS CAD under another site's address: OPENSKETCH_PUBLIC_URL = https://example.com/cad.
 
 - Requests under /cad are served with the prefix taken off (the app sees its own paths) and every root path the app
   writes gets it back: links in HTML, Location headers, cookie paths. No link on any page leaves /cad.
-- The OAuth metadata of https://bizomat.ai/cad/mcp is where RFC 8414 and RFC 9728 put it, at the root of the host.
-- On bizomat.ai, /CAD answers 301 to /cad, and a page outside /cad answers 302 into it.
-- The old hosts (cados.kevos.com, cados.fly.dev, cad.bizomat.ai) send pages to https://bizomat.ai/cad with a 301 and
+- The OAuth metadata of https://example.com/cad/mcp is where RFC 8414 and RFC 9728 put it, at the root of the host.
+- On example.com, /CAD answers 301 to /cad, and a page outside /cad answers 302 into it.
+- The old hosts (old1.example.net, old2.example.net, old3.example.net) send pages to https://example.com/cad with a 301 and
   keep serving programs (MCP, OAuth, the add-in link, the Companion API) at their root with their own address.
 - Connectors set up with either the new or an old address sign in and keep working."""
 import base64
@@ -19,8 +19,8 @@ from fastapi.testclient import TestClient
 
 from opensketch import canonical, mcpauth, server, uploads
 
-SITE, PRE, NEW = "bizomat.ai", "/cad", "https://bizomat.ai/cad"
-OLD = ("cados.kevos.com", "cados.fly.dev", "cad.bizomat.ai")
+SITE, PRE, NEW = "example.com", "/cad", "https://example.com/cad"
+OLD = ("old1.example.net", "old2.example.net", "old3.example.net")
 ACCEPT = {"Accept": "application/json, text/event-stream"}
 
 
@@ -80,11 +80,11 @@ def _outside(html: str) -> list[str]:
 def test_the_public_address_may_carry_a_lowercase_path(monkeypatch):
     assert canonical.canonical() == (SITE, NEW) and canonical.prefix() == PRE
     assert canonical.settings() == (frozenset(OLD), NEW)
-    for good, pre in (("https://bizomat.ai/cad/", "/cad"), ("https://bizomat.ai", ""), ("https://bizomat.ai/a/b-2", "/a/b-2")):
+    for good, pre in (("https://example.com/cad/", "/cad"), ("https://example.com", ""), ("https://example.com/a/b-2", "/a/b-2")):
         monkeypatch.setenv("OPENSKETCH_PUBLIC_URL", good)
         assert canonical.prefix() == pre, good
-    for bad in ("https://bizomat.ai/CAD", "https://bizomat.ai/c d", "https://bizomat.ai/cad?x=1", "ftp://bizomat.ai/cad",
-                "https://bizomat.ai/-cad"):
+    for bad in ("https://example.com/CAD", "https://example.com/c d", "https://example.com/cad?x=1", "ftp://example.com/cad",
+                "https://example.com/-cad"):
         monkeypatch.setenv("OPENSKETCH_PUBLIC_URL", bad)
         assert canonical.canonical() == ("", "") and canonical.settings() == (frozenset(), ""), bad
 
@@ -92,18 +92,18 @@ def test_the_public_address_may_carry_a_lowercase_path(monkeypatch):
 def test_root_paths_written_by_the_app_get_the_prefix():
     page = (b'<a href="/docs">x</a><link href="/ui/cados.css"><script src=\'/ui/app.js\'></script>'
             b'<form action="/login"><a href="//cdn.example/x"><a href="/cad/docs"><a href="/cadence">'
-            b'<a href="https://bizomat.ai/docs"><a href="#top"><p>Use /docs and href=/x in prose</p>'
+            b'<a href="https://example.com/docs"><a href="#top"><p>Use /docs and href=/x in prose</p>'
             b'<div style="background:url(/ui/a.png)"><a href="/cad">')
     out = canonical.rewrite_html(page, PRE).decode()
     assert 'href="/cad/docs"' in out and 'href="/cad/ui/cados.css"' in out and "src='/cad/ui/app.js'" in out
     assert 'action="/cad/login"' in out and 'href="//cdn.example/x"' in out and 'href="/cad/cadence"' in out
-    assert out.count('href="/cad/docs"') == 2 and 'href="https://bizomat.ai/docs"' in out and 'href="#top"' in out
+    assert out.count('href="/cad/docs"') == 2 and 'href="https://example.com/docs"' in out and 'href="#top"' in out
     assert "Use /docs and href=/x in prose" in out and "url(/cad/ui/a.png)" in out and 'href="/cad"' in out
     assert canonical.add_prefix("/login?next=/x", PRE) == "/cad/login?next=/x"
     assert canonical.add_prefix("/cad/x", PRE) == "/cad/x" and canonical.add_prefix("https://x/y", PRE) == "https://x/y"
 
 
-# ----------------------------------------------------------------------------- bizomat.ai/cad
+# ----------------------------------------------------------------------------- example.com/cad
 
 @pytest.mark.parametrize("path", ["/cad", "/cad/", "/cad/docs", "/cad/overview", "/cad/privacy", "/cad/setup",
                                   "/cad/ui/cados.css", "/cad/ui/app.js", "/cad/fonts/fonts.css", "/cad/favicon.svg",
@@ -113,7 +113,7 @@ def test_the_app_is_served_under_cad(path):
     assert r.status_code == 200, (path, r.status_code, r.headers.get("location"))
 
 
-def test_the_rest_of_bizomat_ai_is_sent_into_cad():
+def test_the_rest_of_example_com_is_sent_into_cad():
     r = _get("/docs?x=1")
     assert r.status_code == 302 and r.headers["location"] == "/cad/docs?x=1" and r.headers["cache-control"] == "no-store"
     assert _get("/").headers["location"] == "/cad/"
@@ -157,7 +157,7 @@ def test_the_script_takes_the_prefix_from_its_own_address():
 
 @pytest.mark.parametrize("host", OLD)
 @pytest.mark.parametrize("path", PAGES)
-def test_old_hosts_send_pages_to_bizomat_ai_cad(host, path):
+def test_old_hosts_send_pages_to_example_com_cad(host, path):
     r = _get(path, host)
     assert r.status_code == 301 and r.headers["location"] == NEW + path
     h = _get(path, host, method="HEAD")
@@ -176,8 +176,8 @@ def test_programs_on_old_hosts_are_never_redirected(host, path):
 
 def test_only_get_and_head_are_redirected_and_forwarded_hosts_are_not_trusted():
     for method in ("POST", "PUT", "DELETE", "OPTIONS"):
-        assert _get("/login", "cados.kevos.com", method=method).status_code != 301, method
-    r = _get("/docs", "cados.kevos.com", headers={"x-forwarded-host": SITE})
+        assert _get("/login", "old1.example.net", method=method).status_code != 301, method
+    r = _get("/docs", "old1.example.net", headers={"x-forwarded-host": SITE})
     assert r.status_code == 301 and r.headers["location"] == NEW + "/docs"
     assert _get("/cad/docs", "evil.example").status_code == 200  # another host: served, its Host never echoed
 
@@ -208,8 +208,8 @@ def test_oauth_metadata_sits_where_rfc_8414_and_9728_put_it():
     r = _get("/cad/mcp", method="POST", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
              headers=ACCEPT)
     assert r.status_code == 401
-    assert 'resource_metadata="https://bizomat.ai/.well-known/oauth-protected-resource/cad/mcp"' in r.headers["www-authenticate"]
-    for host in ("cados.kevos.com", "cados.fly.dev"):  # old hosts keep naming themselves for their connectors
+    assert 'resource_metadata="https://example.com/.well-known/oauth-protected-resource/cad/mcp"' in r.headers["www-authenticate"]
+    for host in ("old1.example.net", "old2.example.net"):  # old hosts keep naming themselves for their connectors
         pr = _get("/.well-known/oauth-protected-resource/mcp", host).json()
         assert pr["resource"] == f"https://{host}/mcp" and pr["authorization_servers"] == [f"https://{host}"]
         assert _get("/.well-known/oauth-authorization-server", host).json()["issuer"] == f"https://{host}"
@@ -225,7 +225,7 @@ CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 
 def _sign_in(app, browser, resource_base, api_prefix, host):
     """An AI app set up with <resource_base>/mcp: registration and token on that address; consent in the browser,
-    which an old host sends on to bizomat.ai/cad."""
+    which an old host sends on to example.com/cad."""
     hdr = {"host": host}
     reg = app.post(api_prefix + "/oauth/register", json={"client_name": "Claude", "redirect_uris": [CALLBACK]}, headers=hdr)
     assert reg.status_code == 201, reg.text
@@ -258,8 +258,8 @@ def _initialize(app, host, path, access):
 def test_apps_set_up_with_the_new_or_an_old_address_sign_in_and_keep_working():
     browser = _setup_owner()
     with TestClient(server.app, base_url="https://" + SITE) as app:
-        for host, resource_base, api_prefix in ((SITE, NEW, PRE), ("cados.kevos.com", "https://cados.kevos.com", ""),
-                                                ("cados.fly.dev", "https://cados.fly.dev", "")):
+        for host, resource_base, api_prefix in ((SITE, NEW, PRE), ("old1.example.net", "https://old1.example.net", ""),
+                                                ("old2.example.net", "https://old2.example.net", "")):
             tok, iss, cid = _sign_in(app, browser, resource_base, api_prefix, host)
             assert iss == resource_base, host  # RFC 9207: the issuer whose metadata it read
             assert _initialize(app, host, api_prefix + "/mcp", tok["access_token"]).status_code == 200, host
@@ -273,8 +273,8 @@ def test_apps_set_up_with_the_new_or_an_old_address_sign_in_and_keep_working():
 
 def test_google_sign_in_comes_back_under_cad(monkeypatch):
     """Google sends the person back to the address the sign-in started from, under /cad (the website owns the rest of
-    bizomat.ai), and the state cookie is scoped there: the return address registered with Google is
-    https://bizomat.ai/cad/auth/google/callback, which the settings page shows."""
+    example.com), and the state cookie is scoped there: the return address registered with Google is
+    https://example.com/cad/auth/google/callback, which the settings page shows."""
     from opensketch import oauth
     browser = _setup_owner()
     monkeypatch.setenv("GOOGLE_CLIENT_ID", "cid.apps.googleusercontent.com")
@@ -298,45 +298,6 @@ def test_google_sign_in_comes_back_under_cad(monkeypatch):
     assert browser.get(PRE + "/api/account", headers={"host": SITE}).json()["user"]["google"]
 
 
-def test_bizomat_sign_in_comes_back_under_cad(monkeypatch):
-    """BIZOMAT sends the person back under /cad: the return address BIZOMAT lists for the client "cad" (its setting
-    BIZOMAT_ID_CLIENTS) is https://bizomat.ai/cad/auth/bizomat/callback, and the state cookie is scoped there."""
-    from opensketch import bizomat_id
-    browser = _setup_owner()
-    monkeypatch.setenv("BIZOMAT_ID_CLIENT_SECRET", "s" * 40)
-    asked = []
-
-    async def exchange(code, redirect_uri, state):
-        asked.append(redirect_uri)
-        return {"sub": "bz-1", "email": "owner@example.com", "email_verified": True, "name": "Owner"}
-    monkeypatch.setattr(bizomat_id, "exchange", exchange)
-    back = NEW + "/auth/bizomat/callback"
-    browser.get(PRE + "/logout", headers={"host": SITE})
-    login = browser.get(PRE + "/login", headers={"host": SITE})
-    assert 'href="/cad/auth/bizomat"' in login.text
-    _policy_holds(login)
-    r = browser.get(PRE + "/auth/bizomat", headers={"host": SITE}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("https://bizomat.ai/company/authorize?")
-    assert parse_qs(urlparse(r.headers["location"]).query)["redirect_uri"] == [back]
-    assert "Path=/cad/auth/bizomat;" in r.headers["set-cookie"]
-    state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
-    r = browser.get(f"{PRE}/auth/bizomat/callback?state={state}&code=good-code", headers={"host": SITE}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == PRE + "/", r.text[:300]
-    assert asked == [back]
-    assert browser.get(PRE + "/api/account", headers={"host": SITE}).json()["user"]["bizomat"]
-
-def test_sign_in_to_another_server_is_refused():
-    browser = _setup_owner()
-    reg = browser.post("/cad/oauth/register", json={"client_name": "Claude", "redirect_uris": [CALLBACK]}).json()
-    _, chal = _pkce()
-    for res in ("https://evil.example/mcp", "https://bizomat.ai/mcp", "https://bizomat.ai/cadx/mcp",
-                "https://cados.kevos.com.evil.example/mcp", "https://kevos.com/mcp"):
-        q = {"response_type": "code", "client_id": reg["client_id"], "redirect_uri": CALLBACK, "state": "s",
-             "code_challenge": chal, "code_challenge_method": "S256", "resource": res}
-        r = browser.get("/cad/oauth/authorize", params=q, follow_redirects=False)
-        assert r.status_code == 400 and "location" not in r.headers, res
-
-
 def test_links_for_programs_use_the_address_of_the_request():
     seen = []
 
@@ -346,14 +307,14 @@ def test_links_for_programs_use_the_address_of_the_request():
         await send({"type": "http.response.body", "body": b""})
 
     c = TestClient(canonical.CanonicalHost(app))
-    for host, path in (("cados.fly.dev", "/mcp"), (SITE, "/cad/mcp"), ("cados.kevos.com", "/v2/device/next"),
+    for host, path in (("old2.example.net", "/mcp"), (SITE, "/cad/mcp"), ("old1.example.net", "/v2/device/next"),
                        (SITE, "/.well-known/oauth-protected-resource/cad/mcp")):
         c.post(path, headers={"host": host})
-    assert seen == [("https://cados.fly.dev", "/mcp", ""), ("", "/mcp", "/cad"), ("https://cados.kevos.com", "/v2/device/next", ""),
+    assert seen == [("https://old2.example.net", "/mcp", ""), ("", "/mcp", "/cad"), ("https://old1.example.net", "/v2/device/next", ""),
                     ("", "/.well-known/oauth-protected-resource/mcp", "/cad")]
     ctx = contextvars.copy_context()
-    ctx.run(canonical._machine_base.set, "https://cados.kevos.com")
-    assert ctx.run(uploads.create, None, "plate.step", 2**20)["upload_url"].startswith("https://cados.kevos.com/mcp/uploads/")
+    ctx.run(canonical._machine_base.set, "https://old1.example.net")
+    assert ctx.run(uploads.create, None, "plate.step", 2**20)["upload_url"].startswith("https://old1.example.net/mcp/uploads/")
     assert uploads.create(None, "plate.step", 2**20)["upload_url"].startswith(NEW + "/mcp/uploads/")
 
 

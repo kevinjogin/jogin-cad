@@ -10,10 +10,10 @@ using SolidWorks.Interop.sldworks;
 namespace OpenSketch.Sw
 {
     /// <summary>
-    /// The BIZOMAT CAD Automation task pane in SOLIDWORKS (a tab in the Task Pane, next to Design Library and File
-    /// Explorer): the connection state (BIZOMAT Companion, this computer, the direct link), Connect / Disconnect, the
+    /// The KEVOS CAD task pane in SOLIDWORKS (a tab in the Task Pane, next to Design Library and File
+    /// Explorer): the connection state (KEVOS CAD Companion, this computer, the direct link), Connect / Disconnect, the
     /// prompts to give the AI assistant, the confirmation setting, live activity, and links to the dashboard,
-    /// documentation and logs. CAD Automation runs no AI of its own: the assistant (Claude, ChatGPT...) does the work and
+    /// documentation and logs. KEVOS CAD runs no AI of its own: the assistant (Claude, ChatGPT...) does the work and
     /// this pane shows what happens.
     /// Made and used only on SOLIDWORKS' UI thread; every event from other threads comes in through BeginInvoke, and no
     /// exception leaves a handler (it would close SOLIDWORKS).
@@ -45,7 +45,7 @@ namespace OpenSketch.Sw
             if (view == null) view = app.CreateTaskpaneView2(KevosUi.MainIcons()[0], BrandArt.Product) as TaskpaneView;
             if (view == null) throw new InvalidOperationException("SOLIDWORKS did not make the task pane");
             if (!view.DisplayWindowFromHandlex64(control.Handle.ToInt64()))
-                Log.Write("task pane: SOLIDWORKS did not take the BIZOMAT panel");
+                Log.Write("task pane: SOLIDWORKS did not take the KEVOS CAD panel");
         }
 
         public void Show()
@@ -81,21 +81,21 @@ namespace OpenSketch.Sw
         }
     }
 
-    /// <summary>The panel itself (WinForms), in the BIZOMAT look: white, navy and ink text, BIZOMAT teal for the one
+    /// <summary>The panel itself (WinForms), in the KEVOS CAD look: white, navy and ink text, the KEVOS accent for the one
     /// action, amber for a state that needs the person.</summary>
     public sealed class CadosPaneControl : UserControl
     {
-        public const string DefaultGateway = "https://bizomat.ai/cad";
-        public const string VerifyPrompt = "Check the CAD Automation connection to SOLIDWORKS.";
+        public const string DefaultGateway = BrandArt.ServiceUrl;
+        public const string VerifyPrompt = "Check the KEVOS CAD connection to SOLIDWORKS.";
         public const string SelfTestPrompt = "Run the SOLIDWORKS self test, all three stages.";
 
-        static readonly Color Ink = BrandDraw.C(BrandArt.Ink);            // #0e1726
-        static readonly Color Ink2 = BrandDraw.C(BrandArt.Ink2);          // #334155
-        static readonly Color Ink3 = BrandDraw.C(BrandArt.Muted);         // #56657a
+        static readonly Color Ink = BrandDraw.C(BrandArt.Ink);            // #1c1b19
+        static readonly Color Ink2 = BrandDraw.C(BrandArt.Ink2);          // #3a3833
+        static readonly Color Ink3 = BrandDraw.C(BrandArt.Muted);         // #69665f
         static readonly Color Line = BrandDraw.C(BrandArt.Line);
-        static readonly Color Warm = BrandDraw.C(BrandArt.Paper);         // BIZOMAT paper #f7f9fb
-        static readonly Color Attention = BrandDraw.C(BrandArt.Amber);    // #f59e0b, a dot only (never text)
-        static readonly Color TealButton = BrandDraw.C(BrandArt.Teal);    // #0f766e, white text on it 5.5:1
+        static readonly Color Warm = BrandDraw.C(BrandArt.Paper);         // paper #fbfaf7
+        static readonly Color Attention = BrandDraw.C(BrandArt.Orange);   // #d24400, a dot only (never text)
+        static readonly Color AccentButton = BrandDraw.C(BrandArt.Accent);  // #c2410c, white text on it 5.2:1
         static readonly Color Ok = Color.FromArgb(6, 118, 71);            // #067647
         static readonly Color Idle = Color.FromArgb(135, 148, 166);
 
@@ -156,7 +156,7 @@ namespace OpenSketch.Sw
             Add(buttons, 0, 14);
 
             Add(Section("Ask your AI assistant"), 0, 4);
-            Add(Hint("Copy a prompt, then paste it into Claude, ChatGPT or another assistant connected to CAD Automation."), 0, 6);
+            Add(Hint("Copy a prompt, then paste it into Claude, ChatGPT or another assistant connected to KEVOS CAD."), 0, 6);
             Add(PromptButton("Check the connection", VerifyPrompt), 0, 4);
             Add(PromptButton("Run the self test", SelfTestPrompt), 0, 14);
 
@@ -182,18 +182,17 @@ namespace OpenSketch.Sw
             Add(activity, 0, 14);
 
             Add(Section("Help"), 0, 2);
-            Add(Link("Open your CAD Automation dashboard", () => Open(Gateway() + "/dashboard")));
+            Add(Link("Open your KEVOS CAD dashboard", () => Open(Gateway() + "/dashboard")));
             Add(Link("Documentation", () => Open(Gateway() + "/docs")));
             Add(Link("Troubleshooting", () => Open(Gateway() + "/docs#troubleshooting")));
             Add(Link("Connection details and direct link", () => host.ShowWindow()));
-            Add(Link("Open the BIZOMAT Companion", () =>
+            Add(Link("Open the KEVOS CAD Companion", () =>
             {
                 if (!CompanionPipe.StartCompanion())
-                    MessageBox.Show("The BIZOMAT Companion is not installed on this computer. Install " + BrandArt.Package + ".", BrandArt.Product);
+                    MessageBox.Show("The KEVOS CAD Companion is not installed on this computer. Install " + BrandArt.Package + ".", BrandArt.Product);
             }));
             Add(Link("Copy the add-in log", () => Clipboard.SetText(File.Exists(Log.FilePath) ? File.ReadAllText(Log.FilePath) : "(no log yet)")), 0, 12);
-            Add(new Label { Text = "CAD Automation for SOLIDWORKS " + Host.Version + "  ·  Part of the BIZOMAT platform", ForeColor = Ink3, AutoSize = true, MaximumSize = new Size(260, 0) });
-            Add(Link("bizomat.ai", () => Open(BrandArt.PlatformUrl)));
+            Add(new Label { Text = BrandArt.Package + " " + Host.Version, ForeColor = Ink3, AutoSize = true, MaximumSize = new Size(260, 0) });
 
             Controls.Add(col);
             foreach (var line in Log.Last(40)) activity.Items.Add(line);
@@ -248,7 +247,7 @@ namespace OpenSketch.Sw
             else if (host.PipeConnected)
             {
                 title = "Pair this computer";
-                detail = "Open the BIZOMAT Companion and pair this computer with your CAD Automation account.";
+                detail = "Open the KEVOS CAD Companion and pair this computer with your KEVOS CAD account.";
             }
             else if (host.Connected)
             {
@@ -258,7 +257,7 @@ namespace OpenSketch.Sw
             else
             {
                 title = "Not connected";
-                detail = "BIZOMAT Companion: " + host.PipeState + ". Direct link: " + host.State + ".";
+                detail = "KEVOS CAD Companion: " + host.PipeState + ". Direct link: " + host.State + ".";
             }
             stateTitle.Text = title;
             stateDetail.Text = detail;
@@ -309,7 +308,7 @@ namespace OpenSketch.Sw
             }
             catch (Exception ex)
             {
-                Log.Write("BIZOMAT panel: " + ex.Message);
+                Log.Write("KEVOS CAD panel: " + ex.Message);
             }
         }
 
@@ -326,10 +325,10 @@ namespace OpenSketch.Sw
             b.FlatStyle = FlatStyle.Flat;
             b.Font = new Font("Segoe UI Semibold", 9f);
             b.Cursor = Cursors.Hand;
-            b.BackColor = primary ? TealButton : Color.White;
+            b.BackColor = primary ? AccentButton : Color.White;
             b.ForeColor = primary ? Color.White : Ink;
-            b.FlatAppearance.BorderColor = primary ? TealButton : Color.FromArgb(184, 194, 207);
-            b.FlatAppearance.MouseOverBackColor = primary ? BrandDraw.C(BrandArt.TealHover) : Warm;
+            b.FlatAppearance.BorderColor = primary ? AccentButton : Color.FromArgb(201, 197, 188);
+            b.FlatAppearance.MouseOverBackColor = primary ? BrandDraw.C(BrandArt.AccentHover) : Warm;
         }
 
         static Label Section(string text) => new Label
@@ -360,12 +359,12 @@ namespace OpenSketch.Sw
 
         static LinkLabel Link(string text, Action go)
         {
-            var l = new LinkLabel { Text = text, AutoSize = true, LinkColor = TealButton, ActiveLinkColor = Ink, LinkBehavior = LinkBehavior.HoverUnderline };
+            var l = new LinkLabel { Text = text, AutoSize = true, LinkColor = AccentButton, ActiveLinkColor = Ink, LinkBehavior = LinkBehavior.HoverUnderline };
             l.LinkClicked += (s, e) => Safe(go);
             return l;
         }
 
-        /// <summary>The BIZOMAT wordmark (drawn from its paths: no image files to ship) and "CAD Automation" beside it.</summary>
+        /// <summary>The KEVOS CAD mark and name (BrandDraw.Wordmark).</summary>
         sealed class Brand : Control
         {
             public Brand()
@@ -387,7 +386,7 @@ namespace OpenSketch.Sw
                         g.DrawLine(line, w + 9, 7, w + 9, 23);
                     using (var f = new Font("Segoe UI Semibold", 11f, GraphicsUnit.Pixel))
                     using (var ink = new SolidBrush(Ink2))
-                        g.DrawString(BrandArt.ShortProduct, f, ink, w + 16, 7);
+                        g.DrawString("for SOLIDWORKS", f, ink, w + 16, 7);
                 }
                 catch (Exception)
                 {

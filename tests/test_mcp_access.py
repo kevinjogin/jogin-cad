@@ -1,4 +1,4 @@
-"""Who may use the CADOS MCP server. There is no server password: a person's own CADOS account is the only key.
+"""Who may use the KEVOS CAD MCP server. There is no server password: a person's own KEVOS CAD account is the only key.
 
 - A public server with no account answers no MCP request (setup mode) until its owner creates the first account.
 - Each MCP request is one signed-in person: an AI app's OAuth token (per person and app) or that person's own private

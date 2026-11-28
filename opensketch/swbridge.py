@@ -39,6 +39,12 @@ MAX_FILES_PER_CMD = 256 * 1024 * 1024  # held in the web server's memory until t
 BLOB_LIFETIME = 900             # s a file for SOLIDWORKS stays downloadable
 BLOBS_PER_PERSON = 2            # files waiting for SOLIDWORKS per person (the oldest goes first)
 PROTOCOL = 1
+# On a server that sleeps when idle (Cloudflare: cloudflare/mcp/src/gate.ts) the computers say hello again about a
+# second after it starts. OPENSKETCH_WAKE_GRACE (seconds, default 0: off) lets the first tool call of each person in
+# the first WAKE_WINDOW seconds after a start wait that long for one, instead of saying none is connected.
+WAKE_WINDOW = 180
+_STARTED = time.monotonic()
+_waited: set[str] = set()
 
 _lock = threading.Lock()
 
@@ -157,16 +163,6 @@ def drop(pid: str, why: str) -> None:
     if s is not None:
         _ended[pid] = (why, time.time())
         _close(s, why)
-        _changed()
-
-
-def _changed() -> None:
-    """Tell the BIZOMAT ERP status reporter (erpstatus.py) that what it shows changed. It only sets a flag."""
-    try:
-        from . import erpstatus
-        erpstatus.changed()
-    except Exception:
-        pass
 
 
 def _close(s: Session, why: str) -> None:
@@ -195,7 +191,6 @@ def hello(user: dict | None, info: dict) -> dict:
     s = Session(pid, {k: info.get(k) for k in ("client", "version", "sw_version", "machine", "user", "protocol", "path")
                       if info.get(k) is not None})
     _sessions[pid] = s
-    _changed()
     return {"session": s.id, "protocol": PROTOCOL, "wait": WAIT,
             "server": os.environ.get("OPENSKETCH_VERSION", "dev")}
 
@@ -206,7 +201,7 @@ def _session(user: dict | None, sid: str) -> Session:
         ended = _ended.get(person_id(user))
         if ended and time.time() - ended[1] < 300:  # a poll that raced the close: say why, not "restarted"
             raise Gone(ended[0], "closed")
-        raise Gone("The CAD Automation server restarted; connecting again.", "restarted")
+        raise Gone("The KEVOS CAD server restarted; connecting again.", "restarted")
     if s.id != sid:
         raise Gone("Another SOLIDWORKS connected with this key, so this one stopped.", "replaced")
     if s.closed:
@@ -310,9 +305,9 @@ def status(user: dict | None, device: str | None = None) -> dict:
                "solidworks": sel.get("solidworks") or [], "devices": d["devices"]}
         if not sel.get("solidworks"):
             out["note"] = (f"SOLIDWORKS is not running on {sel['name']} (or the add-in is not loaded). Open "
-                           "SOLIDWORKS there; CAD Automation connects by itself.")
+                           "SOLIDWORKS there; KEVOS CAD connects by itself.")
         if sel.get("paused"):
-            out["note"] = f"CAD Automation is paused on {sel['name']} by the person at that computer."
+            out["note"] = f"KEVOS CAD is paused on {sel['name']} by the person at that computer."
         return out
     if d.get("code") == "DEVICE_AMBIGUOUS":
         return {"connected": True, "via": "companion", "ambiguous": True, "note": d["error"], "devices": d["devices"],
@@ -374,8 +369,8 @@ def addin_too_old(user: dict | None, needed: str, what: str, device: str | None 
         have = (inst or {}).get("addin_version")
         if inst is None or version_tuple(have) >= version_tuple(needed):
             return None
-        return (f"{what} needs the CAD Automation add-in {needed} or newer; SOLIDWORKS on {target['name']} runs {have}. "
-                "Install the latest CAD Automation for SOLIDWORKS on that computer (it updates the add-in), then reopen "
+        return (f"{what} needs the KEVOS CAD add-in {needed} or newer; SOLIDWORKS on {target['name']} runs {have}. "
+                "Install the latest KEVOS CAD for SOLIDWORKS on that computer (it updates the add-in), then reopen "
                 "SOLIDWORKS.")
     s = _sessions.get(person_id(user))
     if s is None or not s.alive():
@@ -384,7 +379,7 @@ def addin_too_old(user: dict | None, needed: str, what: str, device: str | None 
     if version_tuple(have) >= version_tuple(needed):
         return None
     where = s.info.get("path")
-    return (f"{what} needs the CAD Automation add-in {needed} or newer; SOLIDWORKS is running {have or 'an unknown version'}"
+    return (f"{what} needs the KEVOS CAD add-in {needed} or newer; SOLIDWORKS is running {have or 'an unknown version'}"
             + (f" from {where}" if where else "") + ". To update: close SOLIDWORKS (check Task Manager for SLDWORKS.exe), "
             f"download the add-in package from {addin_download()}, unzip it over the old add-in folder (replace "
             "all files), run the setup program in that folder and click Install for me, then reopen SOLIDWORKS and "
@@ -393,7 +388,7 @@ def addin_too_old(user: dict | None, needed: str, what: str, device: str | None 
 
 NOT_CONNECTED = ("SOLIDWORKS is not connected. On the computer: check that the Companion is running and that "
                  "SOLIDWORKS is open with the add-in loaded (its tab and task pane). Without the Companion, "
-                 "open BIZOMAT > Status in SOLIDWORKS and connect. The setup steps are on the CAD Automation dashboard.")
+                 "open KEVOS CAD > Status in SOLIDWORKS and connect. The setup steps are on the KEVOS CAD dashboard.")
 
 
 def target_key(user: dict | None, device: str | None = None) -> str:
@@ -407,6 +402,31 @@ def target_key(user: dict | None, device: str | None = None) -> str:
     return t["id"] if t else "v1"
 
 
+def wake_grace() -> float:
+    try:
+        return min(max(float(os.environ.get("OPENSKETCH_WAKE_GRACE") or 0), 0.0), 120.0)
+    except ValueError:
+        return 0.0
+
+
+async def await_link(user: dict | None, device: str | None = None) -> None:
+    """Right after the server started (WAKE_WINDOW), wait up to wake_grace() seconds, once per person, for one of
+    their computers (or the add-in's direct link) to connect again. Returns at once otherwise."""
+    grace = wake_grace()
+    if grace <= 0:
+        return
+    now = time.monotonic()
+    who = person_id(user)
+    if now - _STARTED > WAKE_WINDOW or who in _waited:
+        return
+    _waited.add(who)
+    deadline = min(now + grace, _STARTED + WAKE_WINDOW)
+    while time.monotonic() < deadline:
+        if status(user, device).get("connected"):
+            return
+        await asyncio.sleep(0.25)
+
+
 async def call(user: dict | None, op: str, args: dict | None = None, timeout: float = DEFAULT_TIMEOUT,
                blobs: dict[str, str] | None = None, device: str | None = None,
                tool: str | None = None) -> tuple[dict, dict[str, bytes]]:
@@ -414,6 +434,7 @@ async def call(user: dict | None, op: str, args: dict | None = None, timeout: fl
     does not come back in time; a command SOLIDWORKS ran but failed comes back as {"ok": false, "error": ...}.
     A registered computer that is online (or the one `device` names) takes it; otherwise the v1 add-in link."""
     from . import devicebridge
+    await await_link(user, device)
     target = devicebridge.pick(user, device)
     if target is not None:
         return await devicebridge.call(user, target, op, args or {}, timeout, blobs, tool=tool)
@@ -459,3 +480,4 @@ def reset_for_tests() -> None:
     _ended.clear()
     _retired.clear()
     _blobs.clear()
+    _waited.clear()

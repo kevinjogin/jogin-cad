@@ -1,40 +1,46 @@
-// bizomat-mcp: CAD Automation's server as a Cloudflare Container behind this Worker.
-// Deploy from the owner's laptop: .\cloudflare.ps1 deploy mcp (tools/laptop), which passes the commit as
-// OPENSKETCH_VERSION. The image is the repository's Dockerfile (wrangler builds it with Docker, or Workers Builds
-// builds it in the cloud). Docs: cloudflare/mcp/README.md and gocore-website docs/BIZOMAT-CLOUDFLARE-MIGRATION.md.
+// kevos-cad: KEVOS CAD's server as a Cloudflare Container behind this Worker, at https://kevos.com.
+// Deployed by GitHub Actions (.github/workflows/kevos-deploy.yml), which passes the commit as OPENSKETCH_VERSION. The image
+// is the repository's Dockerfile (wrangler builds it with Docker on the runner). Docs: cloudflare/mcp/README.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "bizomat-mcp",
+  "name": "kevos-cad",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  // no workers.dev address: only mcp.bizomat.ai (created by the first deploy) and the website Worker reach the server
-  "workers_dev": false,
-  "routes": [{ "pattern": "mcp.bizomat.ai", "custom_domain": true }],
+  // the public address: https://kevos.com, the only Custom Domain of this Worker (the zone kevos.com is on the same
+  // account). Every subdomain (www included) is redirected to https://kevos.com by the zone's own redirect rule and a
+  // proxied wildcard record (owner, 27 Nov 2026; docs/DNS-MIGRATION.md), so none reaches this Worker. The
+  // workers.dev address sends pages to https://kevos.com (OPENSKETCH_REDIRECT_HOSTS).
+  "routes": [
+    { "pattern": "kevos.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
   "observability": { "enabled": true },
+  // Cloudflare's `durable_object` scheduling policy (the `default` policy is deprecated; a policy cannot change after the
+  // application exists): CadHost (src/host.ts) starts the Container with the image below and its size from
+  // src/sizing.ts (1 vCPU, 3072 MiB, 6144 MB), billed only while it runs.
   "containers": [
     {
-      "class_name": "CadServer",
-      "image": "../../Dockerfile",
-      "image_build_context": "../..",
-      // 1 vCPU, 6 GiB, 12 GB disk: the closest to the Fly machine it replaces (one dedicated core, 2 GB)
-      "instance_type": "standard-2",
-      // one instance: live sessions with the computers are in memory, and the server is its data's only writer
-      "max_instances": 1
+      "class_name": "CadHost",
+      "scheduling_policy": "durable_object",
+      "images": { "server": { "dockerfile": "../../Dockerfile", "build_context": "../.." } }
     }
   ],
-  "durable_objects": { "bindings": [{ "name": "CAD", "class_name": "CadServer" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CadServer"] }],
-  // the server's data folder (accounts, OAuth, paired computers, keys): opensketch/persist.py through src/persist.ts
-  "r2_buckets": [{ "binding": "DATA", "bucket_name": "bizomat-mcp-data" }],
+  "durable_objects": { "bindings": [{ "name": "CAD", "class_name": "CadHost" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CadHost"] }],
+  // the server's data folder (accounts, OAuth, paired computers, keys) and the files it keeps (exports for download):
+  // opensketch/persist.py through src/persist.ts
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "kevos-cad-data" }],
   "vars": {
-    // The product's public address stays https://bizomat.ai/cad (pages, sign-in, Google's callback, the computers);
-    // the website Worker hands it here. AI apps connect at mcp.bizomat.ai/mcp: pages asked for there go to
-    // bizomat.ai/cad, while MCP, OAuth, /v2/ and /api/ answer with that host's own address (canonical.py).
-    "OPENSKETCH_PUBLIC_URL": "https://bizomat.ai/cad",
-    "OPENSKETCH_MCP_URL": "https://mcp.bizomat.ai/mcp",
-    // cados.kevos.com and cad.bizomat.ai: earlier addresses, for connectors and computers set up with them if their DNS
-    // is ever pointed here (cados.fly.dev is Fly's own name: it can only reach Fly)
-    "OPENSKETCH_REDIRECT_HOSTS": "mcp.bizomat.ai,cados.kevos.com,cad.bizomat.ai"
+    "OPENSKETCH_PUBLIC_URL": "https://kevos.com",
+    "OPENSKETCH_MCP_URL": "https://kevos.com/mcp",
+    // other addresses of this Worker: pages there go to https://kevos.com; programs keep working at their root
+    "OPENSKETCH_REDIRECT_HOSTS": "www.kevos.com,kevos-cad.kevinjogincom.workers.dev",
+    // the installer, its checksum and the release record, served by this Worker from R2 (src/downloads.ts)
+    "KEVOS_DOWNLOADS_URL": "https://kevos.com/downloads",
+    // minutes without work (an AI app's call, a page, a sign-in) before the server is stopped; the computers stay
+    // connected to the Worker meanwhile
+    "CAD_IDLE_MINUTES": "20"
   }
 }

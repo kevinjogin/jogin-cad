@@ -1,8 +1,8 @@
 """Keeps the data folder in an object store when the server runs where local disk does not last.
 
 Cloudflare Containers start from a fresh disk after every sleep, restart, host move or deploy ("All disk is
-ephemeral", Cloudflare's Containers FAQ). With OPENSKETCH_PERSIST_URL set (the Worker bizomat-mcp sets
-http://persist.bizomat.internal, cloudflare/mcp), the supervisor (supervisor.py):
+ephemeral", Cloudflare's Containers FAQ). With OPENSKETCH_PERSIST_URL set (the Worker kevos-cad sets
+http://persist.kevos.internal, cloudflare/mcp), the supervisor (supervisor.py):
 
 - restores the data folder from the store before the server starts, and does not start the server when the store
   cannot be read or holds no accounts: an empty data folder would offer /setup to anyone, who would then own the

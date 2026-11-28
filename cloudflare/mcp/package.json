@@ -1,7 +1,7 @@
 {
-  "name": "bizomat-mcp",
+  "name": "kevos-cad",
   "private": true,
-  "description": "The Cloudflare Worker in front of CAD Automation's server (a Container): mcp.bizomat.ai",
+  "description": "The Cloudflare Worker kevos-cad in front of KEVOS CAD's server (a Container): https://kevos.com",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -1,0 +1,11 @@
+{
+  "_comment": "What KEVOS CAD's server answers (opensketch/server.py, devicebridge.py, auth.py's pages, the static files). tests/test_worker_routes.py keeps it equal to the server's routes. A path outside it is answered with the server's own 404 page without starting the server.",
+  "exact": ["/", "/healthz", "/login", "/logout", "/setup", "/signup", "/access", "/reset", "/privacy", "/overview", "/docs",
+            "/dashboard", "/assistant", "/solidworks", "/tools", "/history", "/settings", "/admin", "/favicon.svg", "/favicon.ico",
+            "/mcp", "/solidworks/mcp", "/devices/pair"],
+  "prefixes": ["/api/", "/mcp/", "/solidworks/mcp/", "/v2/", "/oauth/", "/.well-known/", "/download/", "/join/", "/auth/", "/ui/", "/fonts/"],
+  "public_pages": ["/", "/overview", "/docs", "/privacy", "/login"],
+  "public_files": ["/favicon.svg", "/favicon.ico"],
+  "public_dirs": ["/ui/", "/fonts/"],
+  "session_cookies": ["opensketch_user", "opensketch_session"]
+}

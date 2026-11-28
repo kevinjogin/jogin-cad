@@ -141,7 +141,7 @@ def bases(headers: dict) -> list[str]:
 
 def issuer_for(resource: str, headers: dict) -> str:
     """The issuer an app expects back (RFC 9207 iss): the address it signed in through, which is the one of this
-    server's own addresses (with its path, e.g. https://bizomat.ai/cad) that the resource it asked for lives under."""
+    server's own addresses (with its path, e.g. https://example.com/cad) that the resource it asked for lives under."""
     r = _canon(resource or "")
     mine = [b for b in bases(headers) if r == _canon(b) or r.startswith(_canon(b) + "/")]
     return max(mine, key=len) if mine else base_url(headers)
@@ -149,7 +149,7 @@ def issuer_for(resource: str, headers: dict) -> str:
 
 # The MCP endpoint's addresses (mcp_server.PATHS): /mcp, and /solidworks/mcp, a second address early connectors
 # used. Both are the same server, so a token from either works on both.
-RESOURCES = {"/mcp": "BIZOMAT CAD Automation", "/solidworks/mcp": "BIZOMAT CAD Automation"}
+RESOURCES = {"/mcp": "KEVOS CAD", "/solidworks/mcp": "KEVOS CAD"}
 
 
 def resource_url(headers: dict, path: str = "/mcp") -> str:
@@ -466,7 +466,7 @@ def check_authorize(params: dict, headers: dict) -> tuple[dict, dict]:
     link on this site bounce a signed-in person to any site (real apps always send a valid request)."""
     rec = client(params.get("client_id", ""), fetch=False)
     if rec is None:
-        raise OAuthError("invalid_client", "CAD Automation does not know this app, or could not read its details. Remove the connector in your AI app and add it again.")
+        raise OAuthError("invalid_client", "KEVOS CAD does not know this app, or could not read its details. Remove the connector in your AI app and add it again.")
     redirect = params.get("redirect_uri") or (rec["redirect_uris"][0] if len(rec["redirect_uris"]) == 1 else "")
     if redirect not in rec["redirect_uris"]:
         raise OAuthError("invalid_request", "The app sent a return address it did not register.")
@@ -488,7 +488,7 @@ def check_authorize(params: dict, headers: dict) -> tuple[dict, dict]:
     target = known.get(_canon(res or ""), resource_url(headers))
     scope = params.get("scope") or SCOPE
     if any(s not in (SCOPE, "openid", "profile", "email", "offline_access") for s in scope.split()):
-        raise OAuthError("invalid_scope", f"The app asked for more than CAD Automation offers (scope {SCOPE}).")
+        raise OAuthError("invalid_scope", f"The app asked for more than KEVOS CAD offers (scope {SCOPE}).")
     req = {"client_id": params["client_id"], "redirect_uri": redirect, "state": state,
            "code_challenge": params["code_challenge"], "resource": target, "scope": SCOPE}
     return rec, req
@@ -547,7 +547,7 @@ def _new_tokens(d: dict, grant_id: str) -> dict:
 
 
 def _user_exists(user_id: str, scope=None) -> bool:
-    """The grant's person can still use CAD Automation. Grants made before any account ("local": consent on a server open to
+    """The grant's person can still use KEVOS CAD. Grants made before any account ("local": consent on a server open to
     its own machine; "server": the old password sign-in) act as the owner once there is one, and with no account
     only "local" ones, and only for a request from that machine itself (open mode)."""
     from . import accounts, auth
@@ -582,9 +582,9 @@ def token(form: dict, basic: str = "", scope=None) -> dict:
                     _canon(c["resource"]), _canon(c["resource"].rsplit("/mcp", 1)[0]), _canon(_origin(c["resource"]))):
                 raise OAuthError("invalid_target", "This server only issues tokens for its own MCP endpoint.")
             if _suspended(c["user"]):
-                raise OAuthError("invalid_grant", "This CAD Automation account is suspended. Ask your administrator.")
+                raise OAuthError("invalid_grant", "This KEVOS CAD account is suspended. Ask your administrator.")
             if not _user_exists(c["user"], scope):
-                raise OAuthError("invalid_grant", "That CAD Automation account no longer exists.")
+                raise OAuthError("invalid_grant", "That KEVOS CAD account no longer exists.")
             d = _load()
             gid = "osg_" + secrets.token_urlsafe(12)
             now = int(time.time())
@@ -599,9 +599,6 @@ def token(form: dict, basic: str = "", scope=None) -> dict:
                 d["grants"].pop(k, None)
             d["grants"][gid] = {"user": c["user"], "client_id": cid, "name": rec["name"], "host": host,
                                 "resource": c["resource"], "created": now, "last_used": now}
-            # Inside BIZOMAT ERP an AI connection works in one company, chosen on the consent page (erplink.py).
-            if c.get("company"):
-                d["grants"][gid]["company"] = c["company"]
             out = _new_tokens(d, gid)
             _save(d)
             return out
@@ -616,11 +613,11 @@ def token(form: dict, basic: str = "", scope=None) -> dict:
             if g is None or g["client_id"] != cid or g.get("refresh_exp", 0) < now:
                 raise OAuthError("invalid_grant", "This connection was ended or has expired. Connect again.")
             if _suspended(g["user"]):  # refused, but kept: it works again once the owner resumes the account
-                raise OAuthError("invalid_grant", "This CAD Automation account is suspended. Ask your administrator.")
+                raise OAuthError("invalid_grant", "This KEVOS CAD account is suspended. Ask your administrator.")
             if not _user_exists(g["user"], scope):
                 d["grants"].pop(gid, None)
                 _save(d)
-                raise OAuthError("invalid_grant", "That CAD Automation account no longer exists.")
+                raise OAuthError("invalid_grant", "That KEVOS CAD account no longer exists.")
             out = _new_tokens(d, gid)
             g["last_used"] = int(now)
             _save(d)
@@ -686,7 +683,7 @@ def grant_info(tok: str) -> dict | None:
     d = _view()
     a = d["access"].get(_h(tok))
     g = d["grants"].get(a["grant"]) if a else None
-    return {"id": a["grant"], "name": g.get("name") or "AI app", "company": g.get("company")} if g else None
+    return {"id": a["grant"], "name": g.get("name") or "AI app"} if g else None
 
 
 # ----------------------------------------------------------------------------- the person's own list
@@ -716,34 +713,3 @@ def drop_user(user_id: str) -> None:
         _save(d)
 
 
-# ----------------------------------------------------------------------------- BIZOMAT ERP (erplink.py)
-
-def grants_where(pred) -> list[dict]:
-    """Connections matching pred(grant): {id, user, name, host, created, last_used, company}, newest use first."""
-    d = _view()
-    out = [{"id": k, "user": g["user"], "name": g["name"], "host": g.get("host", ""), "created": g["created"],
-            "last_used": g.get("last_used"), "company": g.get("company")} for k, g in d["grants"].items() if pred(g)]
-    return sorted(out, key=lambda g: -(g["last_used"] or 0))
-
-
-def drop_grant_by_id(grant_id: str) -> dict | None:
-    """Ends one connection whoever it belongs to (the caller has checked they may); returns what it was."""
-    with _lock:
-        d = _load()
-        g = d["grants"].pop(grant_id, None)
-        if g is None:
-            return None
-        _save(d)
-        return {"id": grant_id, "user": g["user"], "name": g["name"], "company": g.get("company")}
-
-
-def set_grant_company(grant_id: str, company: str, user_id: str | None = None, only_if_unset: bool = False) -> dict | None:
-    """Binds a connection to a company (the person chose it, or their only company at migration)."""
-    with _lock:
-        d = _load()
-        g = d["grants"].get(grant_id)
-        if g is None or (user_id is not None and g["user"] != user_id) or (only_if_unset and g.get("company")):
-            return None
-        g["company"] = company
-        _save(d)
-        return {"id": grant_id, "user": g["user"], "name": g["name"], "company": company}

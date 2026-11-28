@@ -39,14 +39,16 @@ def test_pages_load_no_fonts_from_other_sites():
         assert anon.get("/ui/" + name).status_code == 200, name
     for name, html in {"product": anon.get("/").text, "docs": anon.get("/docs").text}.items():
         assert "googleapis" not in html and "/ui/cados.css" in html, name
-    # the BIZOMAT design tokens (linked before the app's own CSS) and the heading face, Oxanium, come from here too
+    # the KEVOS design tokens (linked before the app's own CSS); one family, Inter Tight, as on kevos.com
     for name, html in pages.items():
-        assert html.index("/ui/bizomat-tokens.css") < html.index("/ui/cados.css"), name
-    tokens = anon.get("/ui/bizomat-tokens.css")
-    # relative to the stylesheet, so under bizomat.ai/cad the font is /cad/fonts/..., not the website's /fonts/
-    assert tokens.status_code == 200 and "url('../fonts/oxanium-latin.woff2')" in tokens.text and "googleapis" not in tokens.text
-    assert "--bz-teal: #0f766e" in tokens.text and "'Oxanium'" in anon.get("/ui/cados.css").text.replace('"', "'")
-    for font in ("oxanium-latin.woff2", "inter-tight-latin.woff2"):
+        assert html.index("/ui/kevos-tokens.css") < html.index("/ui/cados.css"), name
+    tokens = anon.get("/ui/kevos-tokens.css")
+    # relative to the stylesheet, so under a path prefix the font is <prefix>/fonts/..., not the site root's /fonts/
+    assert tokens.status_code == 200 and "url('../fonts/inter-tight-latin.woff2')" in tokens.text and "googleapis" not in tokens.text
+    assert "--kv-accent: #c2410c" in tokens.text and "--kv-orange: #d24400" in tokens.text and "--kv-paper: #fbfaf7" in tokens.text
+    for page in pages.values():
+        assert "oxanium" not in page.lower()
+    assert "Oxanium" not in tokens.text and "Oxanium" not in anon.get("/ui/cados.css").text
+    for font in ("inter-tight-latin.woff2",):
         r = anon.get("/fonts/" + font)
         assert r.status_code == 200 and r.headers["content-type"] == "font/woff2" and r.content[:4] == b"wOF2", font
-    assert "Open Font License" in anon.get("/fonts/OFL-Oxanium.txt").text

@@ -1,4 +1,4 @@
-"""The device bridge (protocol 2; built as the KEVOS Bridge): registered Windows computers ("devices") that run
+"""The device bridge (protocol 2; first built as KEVOS Bridge): registered Windows computers ("devices") that run
 SOLIDWORKS commands for their owner, through the Companion on each computer and the add-in inside SOLIDWORKS.
 The wire names (the KEVOS-Device proof scheme, the kevos-* JWS types, the KEVOS-* headers) are the protocol's own and
 stay as they are: docs/BRIDGE-PROTOCOL.md.
@@ -42,7 +42,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from . import store
 
@@ -264,8 +264,8 @@ def _db() -> sqlite3.Connection:
             if key not in _db_ready:
                 con.execute("PRAGMA journal_mode=WAL")
                 con.executescript(SCHEMA)
-                # CAD Automation inside BIZOMAT ERP (erplink.py): the company a computer, pairing or command belongs to.
-                # NULL: from before, or used outside the ERP (by person, as always).
+                # The column "company" (from the server this one was split from) stays for the data's sake; this
+                # server never sets or reads it.
                 for table in ("devices", "pairings", "commands"):
                     if "company" not in {c[1] for c in con.execute(f"PRAGMA table_info({table})")}:
                         con.execute(f"ALTER TABLE {table} ADD COLUMN company TEXT")
@@ -386,17 +386,6 @@ def _note(p: Pending, status: str, hop: str = "gateway", note: str | None = None
     p.history.append({k: v for k, v in {"status": status, "at": iso(), "hop": hop, "note": note}.items() if v is not None})
     _exec("UPDATE commands SET status=?, updated=?, attempts=?, history=? WHERE id=?",
           (status, time.time(), p.attempts, json.dumps(p.history[-50:]), p.id))
-    if status in TERMINAL:
-        _changed()
-
-
-def _changed() -> None:
-    """Tell the BIZOMAT ERP status reporter (erpstatus.py) that what it shows changed. It only sets a flag."""
-    try:
-        from . import erpstatus
-        erpstatus.changed()
-    except Exception:
-        pass
 
 
 # ----------------------------------------------------------------------------- devices
@@ -435,13 +424,9 @@ def _instance_out(i: dict) -> dict:
 
 
 def devices_for(user: dict | None, include_revoked: bool = False) -> list[dict]:
-    """The person's computers; inside a company (tenancy.py: an AI connection or ERP request bound to one), only
-    those paired in that company."""
-    from . import tenancy
-    company = tenancy.company()
-    rows = _q("SELECT * FROM devices WHERE owner=?" + (" AND company=?" if company else "") +
-              ("" if include_revoked else " AND revoked IS NULL") + " ORDER BY created",
-              (person_id(user), company) if company else (person_id(user),))
+    """The person's computers."""
+    rows = _q("SELECT * FROM devices WHERE owner=?" + ("" if include_revoked else " AND revoked IS NULL") + " ORDER BY created",
+              (person_id(user),))
     return rows
 
 
@@ -492,7 +477,7 @@ def pick(user: dict | None, device: str | None):
         return default[0]
     names = ", ".join(r["name"] for r in (with_sw or online))
     raise BridgeError(f"Several computers are connected ({names}). Pass device=\"<name>\" to choose one, or set a "
-                      "default computer on the CAD Automation dashboard.", code="DEVICE_AMBIGUOUS")
+                      "default computer on the KEVOS CAD dashboard.", code="DEVICE_AMBIGUOUS")
 
 
 def status_for(user: dict | None, device: str | None = None) -> dict:
@@ -544,7 +529,7 @@ def set_device(user: dict | None, device_id: str, name: str | None = None, defau
     return _device_out(_q("SELECT * FROM devices WHERE id=?", (device_id,), one=True))
 
 
-def revoke_device(user: dict | None, device_id: str, why: str = "This computer was removed from your CAD Automation account.") -> bool:
+def revoke_device(user: dict | None, device_id: str, why: str = "This computer was removed from your KEVOS CAD account.") -> bool:
     n = _exec("UPDATE devices SET revoked=? WHERE id=? AND owner=? AND revoked IS NULL", (time.time(), device_id, person_id(user)))
     if not n:
         return False
@@ -558,7 +543,6 @@ def _end_session(device_id: str, reason: str, message: str) -> None:
     if s is not None:
         s.closed = (reason, message)
         s.poke()
-    _changed()
     for p in [p for p in _pending.values() if p.payload["device_id"] == device_id]:
         if p.status not in TERMINAL:
             _note(p, "unknown" if p.status == "running" else "failed", note=message)
@@ -571,7 +555,7 @@ def suspend_person(user_id: str) -> None:
     reason "suspended") and their waiting commands fail. The computers stay paired; their next request gets
     ACCOUNT_SUSPENDED until the account is resumed."""
     for d in devices_for({"id": user_id}):
-        _end_session(d["id"], "suspended", "This CAD Automation account is suspended. Ask your administrator.")
+        _end_session(d["id"], "suspended", "This KEVOS CAD account is suspended. Ask your administrator.")
 
 
 def _clean_name(name) -> str:
@@ -616,9 +600,8 @@ def pairing_by_code(code: str) -> dict | None:
     return r
 
 
-def approve_pairing(user: dict | None, code: str, name: str | None = None, company: str | None = None) -> dict:
-    """The signed-in person approves the code their computer shows: the device is made and bound to them (and, from
-    BIZOMAT ERP, to the company they paired it in: erplink.py)."""
+def approve_pairing(user: dict | None, code: str, name: str | None = None) -> dict:
+    """The signed-in person approves the code their computer shows: the device is made and bound to them."""
     r = pairing_by_code(code)
     if not r or r["status"] != "pending":
         raise ValueError("That code is not valid or has expired. Start pairing again in the Companion.")
@@ -633,10 +616,9 @@ def approve_pairing(user: dict | None, code: str, name: str | None = None, compa
         k += 1
     now = time.time()
     first = not devices_for(user)
-    _exec("INSERT INTO devices (id, owner, name, jwk, jkt, created, last_seen, is_default, info, company) VALUES (?,?,?,?,?,?,?,?,?,?)",
-          (did, owner, name, r["jwk"], r["jkt"], now, None, 1 if first else 0, r["info"], company))
-    _exec("UPDATE pairings SET status='approved', device_id=?, owner=?, company=? WHERE id=?", (did, owner, company, r["id"]))
-    _changed()
+    _exec("INSERT INTO devices (id, owner, name, jwk, jkt, created, last_seen, is_default, info) VALUES (?,?,?,?,?,?,?,?,?)",
+          (did, owner, name, r["jwk"], r["jkt"], now, None, 1 if first else 0, r["info"]))
+    _exec("UPDATE pairings SET status='approved', device_id=?, owner=? WHERE id=?", (did, owner, r["id"]))
     return {"device_id": did, "name": name}
 
 
@@ -700,12 +682,12 @@ def authenticate(request: Request, body: bytes, pairing: bool = False) -> dict:
         if not rec:
             raise BridgeAuthError(401, "DEVICE_UNKNOWN", "This computer is not registered. Pair it again in the Companion.")
         if rec["revoked"]:
-            raise BridgeAuthError(401, "DEVICE_REVOKED", "This computer was removed from your CAD Automation account. Pair it again.")
+            raise BridgeAuthError(401, "DEVICE_REVOKED", "This computer was removed from your KEVOS CAD account. Pair it again.")
         if rec["owner"] != "local":
             from . import accounts
             who = accounts.get_any(rec["owner"])
             if who and who.get("suspended"):
-                raise BridgeAuthError(401, "ACCOUNT_SUSPENDED", "This CAD Automation account is suspended. Ask your administrator.")
+                raise BridgeAuthError(401, "ACCOUNT_SUSPENDED", "This KEVOS CAD account is suspended. Ask your administrator.")
     try:
         _, payload = jws_verify(compact, jwk_public_key(json.loads(rec["jwk"])))
         claims = json.loads(payload)
@@ -817,7 +799,7 @@ async def call(user: dict | None, device: dict, op: str, args: dict, timeout: fl
         raise BridgeError(f"The command carries what looks like a password, key or token ({bad}); it was not sent. "
                           "SOLIDWORKS commands never need credentials.", code="INPUT_FORBIDDEN_FIELD")
     if s.paused:
-        raise BridgeError(f"CAD Automation is paused on {device['name']} (by the person at that computer). Ask them to "
+        raise BridgeError(f"KEVOS CAD is paused on {device['name']} (by the person at that computer). Ask them to "
                           "resume it from the Companion's icon in the Windows taskbar.", code="PAUSED")
     try:
         files_in = [dict(_blob_ref(bid), name=name) for name, bid in (blobs or {}).items()]
@@ -826,17 +808,6 @@ async def call(user: dict | None, device: dict, op: str, args: dict, timeout: fl
     now = time.time()
     effect, _ = OPS[op]
     risk = risk_of(op, params)
-    # Inside a company (BIZOMAT ERP): its fair-use limits, set by a platform admin (tenancy.py, erplink.py).
-    from . import tenancy
-    company = tenancy.company()
-    if company:
-        lim = tenancy.limits()
-        busy = _q("SELECT COUNT(*) AS n FROM commands WHERE company=? AND status NOT IN (%s) AND expires > ?"
-                  % ",".join("?" * len(TERMINAL)), (company, *TERMINAL, now), one=True)
-        if int((busy or {}).get("n") or 0) >= int(lim["concurrent"]):
-            raise BridgeError(f"Your company already has {lim['concurrent']} CAD Automation commands waiting or running, its "
-                              "fair-use limit. Wait for one to finish, or ask an administrator.", code="LIMIT_CONCURRENT")
-        timeout = min(float(timeout), float(lim["commandSeconds"]))
     window = max(5.0, min(float(timeout), MAX_START_WINDOW))
     from . import mcp_server
     payload = {"v": PROTOCOL, "type": "command", "command_id": command_id or ulid("cmd"), "device_id": device["id"],
@@ -852,9 +823,9 @@ async def call(user: dict | None, device: dict, op: str, args: dict, timeout: fl
     p = Pending(payload, jws, fut)
     _pending[p.id] = p
     _exec("INSERT INTO commands (id, device_id, owner, tool, op, effect, risk, params_sha256, status, created, expires, updated,"
-          " attempts, history, correlation, client, company) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          " attempts, history, correlation, client) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           (p.id, device["id"], person_id(user), payload["tool"], op, effect, risk, payload["params_sha256"], "created",
-           now, now + window, now, 0, "[]", payload["correlation_id"], payload["issued_by"]["client"]["name"], company))
+           now, now + window, now, 0, "[]", payload["correlation_id"], payload["issued_by"]["client"]["name"]))
     _note(p, "queued")
     _deliver(s, p)
     try:
@@ -970,7 +941,7 @@ def recent_commands(user: dict | None, limit: int = 50) -> list[dict]:
 def _session_for(rec: dict, sid: str) -> DeviceSession:
     s = _sessions.get(rec["id"])
     if s is None:
-        raise BridgeAuthError(409, "SESSION_RESTARTED", "The CAD Automation server restarted; say hello again.")
+        raise BridgeAuthError(409, "SESSION_RESTARTED", "The KEVOS CAD server restarted; say hello again.")
     if s.id != sid:
         raise BridgeAuthError(409, "SESSION_REPLACED", "This computer connected again from another session; this one stopped.")
     if s.closed:
@@ -1019,7 +990,6 @@ def hello(rec: dict, body: dict) -> dict:
     _sessions[rec["id"]] = s
     info = {k: body.get(k) for k in ("companion_version", "os", "installations") if body.get(k) is not None}
     _exec("UPDATE devices SET last_seen=?, info=? WHERE id=?", (time.time(), json.dumps(info), rec["id"]))
-    _changed()
     return {"v": PROTOCOL, "type": "device.welcome", "msg_id": ulid("msg"), "sent_at": iso(), "session_id": s.id,
             "protocol": PROTOCOL, "server_time": iso(), "device_name": rec["name"],
             "poll": {"wait_s": WAIT, "abort_after_s": WAIT + 15}, "heartbeat": {"online_window_s": ONLINE, "status_every_s": 60},
@@ -1229,7 +1199,6 @@ def result(rec: dict, body: dict) -> dict:
         hist = json.loads(row["history"] or "[]") + [{"status": final, "at": iso(), "hop": "addin", "note": "finished late"}]
         _exec("UPDATE commands SET status=?, history=? WHERE id=?", (final, json.dumps(hist[-50:]), cid))
         _drop_files(cid)
-        _changed()
     return {"v": PROTOCOL, "type": "result.receipt", "msg_id": ulid("msg"), "sent_at": iso(), "command_id": cid,
             "stored": True, "duplicate": False, "status": final}
 
@@ -1282,7 +1251,7 @@ async def pair_start(request: Request):
     try:
         raw, body = await _json(request)
         if _open_and_remote(request):
-            raise BridgeAuthError(403, "FORBIDDEN", "This CAD Automation server is not set up yet. Create the administrator "
+            raise BridgeAuthError(403, "FORBIDDEN", "This KEVOS CAD server is not set up yet. Create the administrator "
                                                     "account on its website, then pair this computer.")
         if not mcpauth._rate_ok("pair:" + _client_ip(request), PAIR_LIMIT, 3600, _pair_hits):
             raise BridgeAuthError(429, "RATE_LIMITED", "Too many pairing attempts from this network. Try again in an hour.")
@@ -1318,10 +1287,7 @@ async def pair_password(request: Request):
         raw, body = await _json(request)
         pair = authenticate(request, raw, pairing=True)
         if auth.mode() != "accounts":
-            raise BridgeAuthError(403, "FORBIDDEN", "This CAD Automation server has no accounts yet. Its owner creates the first one on the website.")
-        if auth._password_retired():  # one sign-in, BIZOMAT's: the computer is paired with the code instead
-            raise BridgeAuthError(403, "PASSWORD_RETIRED", "Password sign-in is retired. Pair this computer with its code: "
-                                  "in BIZOMAT ERP open CAD Automation, Computers, Pair a computer, and type the code shown here.")
+            raise BridgeAuthError(403, "FORBIDDEN", "This KEVOS CAD server has no accounts yet. Its owner creates the first one on the website.")
         email = str(body.get("email") or "").strip().lower()[:200]
         password = str(body.get("password") or "")[:500]
         keys = ("ip:" + _client_ip(request), "email:" + email)
@@ -1333,7 +1299,7 @@ async def pair_password(request: Request):
             await asyncio.sleep(1)  # slow down guessing, as the sign-in page does
             raise BridgeAuthError(401, "INVALID_CREDENTIALS", "The email or password is wrong.")
         if user.get("suspended"):
-            raise BridgeAuthError(403, "ACCOUNT_SUSPENDED", "This CAD Automation account is suspended. Ask your administrator.")
+            raise BridgeAuthError(403, "ACCOUNT_SUSPENDED", "This KEVOS CAD account is suspended. Ask your administrator.")
         if pair["status"] != "pending" or pair["expires"] < time.time():
             raise BridgeAuthError(410, "PAIRING_CLOSED", "This pairing expired or was already decided. Click Pair again.")
         try:
@@ -1441,7 +1407,7 @@ async def device_blob(request: Request, blob_id: str):
 
 @router.get("/v2/bridge/update.json")
 async def bridge_update(request: Request):
-    """The current release of CAD Automation for SOLIDWORKS for registered computers, signed with this server's command key (which each
+    """The current release of KEVOS CAD for SOLIDWORKS for registered computers, signed with this server's command key (which each
     companion pinned at pairing). The operator writes bridge-release.json in the data folder:
     {"version", "msi_url" (https), "sha256", "size", "signer_thumbprints": [...], "notes"}. The companion still checks
     the MSI's hash, its Authenticode signature and signer, and asks the person before installing."""
@@ -1454,7 +1420,7 @@ async def bridge_update(request: Request):
     except ValueError:
         return _err(BridgeAuthError(500, "INTERNAL", "The published release record is not valid."))
     if keep is None:
-        return _err(BridgeAuthError(404, "INPUT_INVALID", "No CAD Automation for SOLIDWORKS release is published on this server."))
+        return _err(BridgeAuthError(404, "INPUT_INVALID", "No KEVOS CAD for SOLIDWORKS release is published on this server."))
     return _ok({"manifest_jws": sign_message(dict(keep, type="kevos.update"), "kevos-update")})
 
 
@@ -1530,13 +1496,6 @@ def _pair_page(code: str = "", pairing: dict | None = None, error: str = "", don
 
 @router.get("/devices/pair")
 def pair_page(request: Request, code: str = ""):
-    from . import erplink
-    u = _user(request)
-    if u and not u.get("legacy") and erplink.redirect_on() and erplink.in_erp(u["id"]):
-        # inside BIZOMAT ERP a computer is added to a company: the same code, on the ERP's pairing page
-        from urllib.parse import quote
-        return RedirectResponse(erplink.erp_url("/erp/cad/pair") + ("?code=" + quote(code[:20], safe="") if code else ""),
-                                status_code=302, headers={"Cache-Control": "no-store"})
     p = pairing_by_code(code) if code else None
     return HTMLResponse(_pair_page(code if p else "", p, "" if p or not code else "That code is not valid or has expired."),
                         headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY"})
@@ -1546,7 +1505,7 @@ def pair_page(request: Request, code: str = ""):
 async def pair_page_post(request: Request):
     from urllib.parse import parse_qs
     if _open_and_remote(request):
-        raise HTTPException(403, "CAD Automation is not set up yet. Create the administrator account first.")
+        raise HTTPException(403, "KEVOS CAD is not set up yet. Create the administrator account first.")
     raw = await request.body()
     form = {k: v[0] for k, v in parse_qs(raw.decode(errors="ignore")).items()} if len(raw) < 20000 else {}
     code = form.get("code", "")

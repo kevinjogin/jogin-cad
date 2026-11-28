@@ -45,41 +45,11 @@ VERSION = _commit()
 @asynccontextmanager
 async def lifespan(_app):
     _warm_owner()  # CAD runs in worker processes, one per person (cadworker.py): start the owner's now
-    _erp_status("start")  # reports to BIZOMAT ERP when its client secret is set (erpstatus.py), in its own thread
-    _evidence_scan("start")  # scans BIZOMAT ERP's verification documents with ClamAV (evidencescan.py), its own thread
-    _erp_link("start")  # CAD Automation inside BIZOMAT ERP: the sync once a minute (erplink.py), its own thread
     try:
         async with mcp_server.lifespan_context():
             yield
     finally:
-        _erp_link("stop")
-        _evidence_scan("stop")
-        _erp_status("stop")
         cadworker.shutdown()
-
-
-def _erp_status(what: str) -> None:
-    try:
-        from . import erpstatus
-        erpstatus.start() if what == "start" else erpstatus.stop()
-    except Exception as e:  # a report to the ERP is never a reason for the server not to run
-        print(f"OpenSketch ERP status: could not {what} ({type(e).__name__})", flush=True)
-
-
-def _erp_link(what: str) -> None:
-    try:
-        from . import erplink
-        erplink.syncer.start() if what == "start" else erplink.syncer.stop()
-    except Exception as e:  # the ERP link is never a reason for the server not to run
-        print(f"CAD Automation ERP link: could not {what} ({type(e).__name__})", flush=True)
-
-
-def _evidence_scan(what: str) -> None:
-    try:
-        from . import evidencescan
-        evidencescan.start() if what == "start" else evidencescan.stop()
-    except Exception as e:  # the scanner is never a reason for the server not to run
-        print(f"OpenSketch evidence scan: could not {what} ({type(e).__name__})", flush=True)
 
 
 def _warm_owner() -> None:
@@ -208,7 +178,7 @@ def _inline_hash(tag: str) -> str:
 
 
 # Every page runs only the scripts this server wrote: /ui/app.js and the two inline scripts, by their hashes. Under
-# bizomat.ai the BIZOMAT website and Project Management share this origin, so a page here must never run a script
+# another site may share this origin (a server under a path prefix), so a page here must never run a script
 # from anywhere else. Style attributes need 'unsafe-inline'. Forms are not limited: the consent page's answer
 # redirects to the AI app's own address.
 PAGE_CSP = ("default-src 'self'; script-src 'self' " + " ".join(_inline_hash(t) for t in (brand.MENU_SCRIPT, auth.SHOW_SCRIPT))
@@ -241,7 +211,7 @@ class PagePolicy:
         return await self.app(scope, receive, with_policy)
 
 
-app = FastAPI(title="BIZOMAT CAD Automation", lifespan=lifespan, docs_url=None, redoc_url=None)  # /docs is the documentation page
+app = FastAPI(title="KEVOS CAD", lifespan=lifespan, docs_url=None, redoc_url=None)  # /docs is the documentation page
 app.add_middleware(auth.PasswordGate)
 app.add_middleware(RequestLog)
 app.add_middleware(BodyLimit)  # before the sign-in gate reads anything
@@ -276,7 +246,23 @@ async def healthz():
     """Asked every few seconds by the supervisor (python -m opensketch --supervise), which restarts the server when
     this stops answering. It needs the event loop and one free worker thread, like every other request."""
     await run_in_threadpool(lambda: None)
-    return {"ok": True, "version": VERSION}
+    return {"ok": True, "version": VERSION, "busy": busy_count()}
+
+
+def busy_count() -> int:
+    """CAD commands sent to a computer that have not come back yet (paired computers and the add-in's direct link).
+    The Cloudflare Worker asks before it stops an idle server, so a long SOLIDWORKS command is never cut off."""
+    from . import devicebridge, swbridge
+    n = 0
+    try:
+        n += sum(1 for p in list(devicebridge._pending.values()) if not p.fut.done())
+    except Exception:
+        n += 1  # unknown: count as busy
+    try:
+        n += sum(1 for s in list(swbridge._sessions.values()) for f in list(s.pending.values()) if not f.done())
+    except Exception:
+        n += 1
+    return n
 
 
 
@@ -286,7 +272,7 @@ def _base(request: Request) -> str:
 
 def _mcp_base(request: Request) -> str:
     """The connector address AI apps are given: OPENSKETCH_MCP_URL when it is an https address ending in /mcp (on
-    Cloudflare, https://mcp.bizomat.ai/mcp: the MCP server's own host), else the public address followed by /mcp.
+    Cloudflare, https://kevos.com/mcp: the MCP server's own host), else the public address followed by /mcp.
     The other addresses keep working for apps connected with them (canonical.py)."""
     v = os.environ.get("OPENSKETCH_MCP_URL", "").strip().rstrip("/")
     if v.startswith("https://") and v.endswith(mcp_server.PATHS[0]) and " " not in v:
@@ -311,9 +297,9 @@ def api_account(request: Request):
     from . import accounts
     u = _user(request)
     m = auth.mode(request.scope)
-    from . import bizomat_id, oauth
+    from . import oauth
     out = {"mode": m, "user": u, "can_setup": m in ("open", "setup"),
-           "google": oauth.enabled(), "bizomat": bizomat_id.enabled(), **accounts.settings()}
+           "google": oauth.enabled(), **accounts.settings()}
     if u and u.get("role") == "owner" and m == "accounts":
         out["users"] = accounts.list_users()
         out["invites"] = accounts.list_invites()
@@ -504,7 +490,7 @@ def api_remove_user(user_id: str, request: Request):
     mcpauth.drop_user(user_id)  # their connected AI apps stop working too
     _forget(user_id)
     for d in devicebridge.devices_for({"id": user_id}):  # and their paired computers are cut off at once
-        devicebridge.revoke_device({"id": user_id}, d["id"], "This computer's account was removed from CAD Automation.")
+        devicebridge.revoke_device({"id": user_id}, d["id"], "This computer's account was removed from KEVOS CAD.")
     return {"removed": user_id}
 
 
@@ -570,8 +556,8 @@ def api_suspend_user(user_id: str, req: Suspend, request: Request):
 
 @app.get("/api/admin/people")
 def api_admin_people(request: Request):
-    """Owner (Admin page): everyone with an account, their computers and connected AI apps; invites and sign-up settings;
-    whether the status report to BIZOMAT ERP is on, its last success and its last error (erpstatus.status)."""
+    """Owner (Admin page): everyone with an account, their computers and connected AI apps; invites and sign-up
+    settings."""
     from . import accounts, mcpauth
     _owner(request)
     people = []
@@ -579,14 +565,7 @@ def api_admin_people(request: Request):
         devs = devicebridge.list_devices({"id": u["id"]})
         people.append(dict(u, computers=len(devs), online=sum(1 for d in devs if d["online"]),
                            apps=[g["name"] for g in mcpauth.grants_for(u["id"])]))
-    from . import erpstatus, evidencescan
-    return {"people": people, "invites": accounts.list_invites(), "settings": accounts.settings(), "min_password": accounts.MIN_PASSWORD,
-            "erp": erpstatus.status(), "evidence_scan": evidencescan.status(),
-            "erp_link": {"on": erplink.syncer._thread is not None, "fresh": erplink.fresh(), "redirect": erplink.redirect_on(),
-                         "accounts_in_erp": sum(1 for v in erplink.state()["accounts"].values() if v.get("companies")),
-                         "password_retired": erplink.password_retired(),
-                         "downloads_waiting": len(erplink.state().get("downloads") or []),
-                         "last": erplink.syncer.last}}
+    return {"people": people, "invites": accounts.list_invites(), "settings": accounts.settings(), "min_password": accounts.MIN_PASSWORD}
 
 
 
@@ -597,14 +576,6 @@ def api_artifact(artifact_id: str, filename: str, expires: str = "", signature: 
         path, info = artifacts.resolve(artifact_id, filename, expires, signature)
     except artifacts.ArtifactError:
         raise HTTPException(404, "No such artifact") from None
-    # A company's export (BIZOMAT ERP): only while its owner's role there may download, and every download goes into
-    # the company's history at the next sync (erplink.py, contract 2). Previews are pictures, not CAD files.
-    from . import erplink
-    if info.get("format") != "png":
-        why = erplink.download_refused(info)
-        if why:
-            raise HTTPException(403, why)
-        erplink.record_download(info)
     return FileResponse(path, filename=info["filename"], media_type=info["media_type"],
                         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                  "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
@@ -627,7 +598,7 @@ async def api_upload(upload_id: str, request: Request, expires: str = "", signat
         link = uploads.check_link(upload_id, expires, signature)
     except uploads.UploadError as exc:
         return _upload_reply({"error": str(exc)}, exc.status)
-    cap = min(cap, int(link.get("cap") or cap))  # a company's smaller limit (tenancy.py), kept with the link
+    cap = min(cap, int(link.get("cap") or cap))  # a smaller limit kept with the link
     if request.headers.get("content-type", "").lower().startswith("multipart/"):
         return _upload_reply({"error": "Send the file's bytes as the request body (curl -T file '<link>'), not a form."}, 400)
     gz = (request.headers.get("content-encoding", "").strip().lower() == "gzip"
@@ -708,7 +679,7 @@ def _sw_person(request: Request):
     tok = authz[7:].strip() if authz[:7].lower() == "bearer " else ""
     ok, user = swbridge.resolve(tok)
     if not ok:
-        page = f"your CAD Automation dashboard, {auth.public_url(dict(request.headers))}"
+        page = f"your KEVOS CAD dashboard, {auth.public_url(dict(request.headers))}"
         if swbridge.retired(tok):
             raise HTTPException(401, f"A new SOLIDWORKS key was made, so this one stopped working. Paste the new key from {page}")
         raise HTTPException(401, f"This SOLIDWORKS key is not valid. Copy the key again from {page}")
@@ -835,19 +806,18 @@ def api_sw_key(request: Request):
 def api_sw_download():
     if not SW_DOWNLOAD.is_file():
         raise HTTPException(404, "The SOLIDWORKS add-in package is not on this server.")
-    return FileResponse(SW_DOWNLOAD, filename="BIZOMAT-CAD-Automation-SOLIDWORKS-addin.zip", media_type="application/zip",
+    return FileResponse(SW_DOWNLOAD, filename="KEVOS-CAD-SOLIDWORKS-addin.zip", media_type="application/zip",
                         headers={"Cache-Control": "no-cache"})
 
 
-# The Windows installer (CADOS for SOLIDWORKS, an MSI built by solidworks.yml on Windows). Public: it holds no data.
-# public, on bizomat.ai (the website Worker serves /downloads/ from R2; the GitHub repositories and releases are private)
-INSTALLER_DEFAULT = "https://bizomat.ai/downloads/cad/BIZOMAT-CAD-Automation-x64.msi"
+# The Windows installer (KEVOS CAD for SOLIDWORKS, an MSI built by solidworks.yml on Windows). Public: it holds no data.
+# Published under the service's own address: the Worker kevos-cad serves /downloads/ from R2 (cloudflare/mcp/src/downloads.ts;
+# the GitHub repositories and releases are private).
 
 
 def local_installer() -> Path | None:
-    """An installer the operator put in this server's own data folder (<data>/downloads/BIZOMAT-CAD-Automation-x64.msi,
-    on Fly the volume at /data): served by the server itself, for as long as bizomat.ai does not serve /downloads/
-    (the website on Fly has no such route; the Cloudflare Worker has). Never a file the server writes."""
+    """An installer the operator put in this server's own data folder (<data>/downloads/KEVOS-CAD-x64.msi, on a
+    self-hosted server): served by the server itself. Never a file the server writes."""
     p = store.data_dir() / "downloads" / brand.INSTALLER_NAME
     return p if p.is_file() else None
 
@@ -865,7 +835,7 @@ def installer_url() -> str:
             return rel["msi_url"]
     except Exception:
         pass
-    return INSTALLER_DEFAULT
+    return brand.installer_url()
 
 
 def _explicit_installer_url() -> bool:
@@ -914,9 +884,6 @@ def download_solidworks_sha256():
 from . import devicebridge  # noqa: E402
 
 app.include_router(devicebridge.router)
-# CAD Automation inside BIZOMAT ERP: the ERP's signed calls (erplink.py; docs/ERP-MODULE.md).
-from . import erplink  # noqa: E402
-app.include_router(erplink.router)
 
 
 # ----------------------------------------------------------------------------- the home page
@@ -941,57 +908,19 @@ def _is_owner(request: Request) -> bool:
     return bool(u and u.get("role") == "owner" and not u.get("legacy"))
 
 
-# Where each page opens in BIZOMAT ERP once CAD Automation works there (erplink.py; flag cad_redirect in the ERP). Owner,
-# 20 Nov 2026: everything of CAD Automation in the ERP, no pages at bizomat.ai/cad; the product page and the
-# documentation go there too. The privacy notice stays (a legal page anyone can read), and so do the programs: the AI
-# connector and its sign-in, the computers' link, the installer and /healthz.
-ERP_SECTIONS = {"home": "", "assistant": "/assistants", "solidworks": "/computers", "tools": "/tools", "history": "/history",
-                "settings": "/access", "overview": "", "docs": "/setup"}
-# Pages a visitor without a CAD Automation session opens: the ERP signs them in, then opens their company's module.
-VISITOR_SECTIONS = ("overview", "docs")
-
-
-def _erp_redirect(request: Request, name: str) -> Response | None:
-    """The same section in BIZOMAT ERP while the ERP says the old pages open there: for a person who works with CAD
-    Automation there, and for a visitor on the product page or the documentation; None otherwise (the page here, as
-    before, and after a rollback). ?here=1 keeps a page here, for support."""
-    from . import erplink
-    if name not in ERP_SECTIONS or request.query_params.get("here") == "1" or not erplink.redirect_on():
-        return None
-    u = _user(request)
-    if u is None and name in VISITOR_SECTIONS and auth.mode(request.scope) == "accounts":
-        return RedirectResponse(erplink.erp_url("/erp/cad" + ERP_SECTIONS[name]), status_code=302, headers={"Cache-Control": "no-store"})
-    if not u or u.get("legacy") or not erplink.in_erp(u["id"]):
-        return None
-    q = ""
-    if name == "history" and request.query_params.get("command"):
-        from urllib.parse import quote
-        q = "?command=" + quote(request.query_params["command"][:64], safe="")
-    return RedirectResponse(erplink.erp_url("/erp/cad" + ERP_SECTIONS[name]) + q, status_code=302,
-                            headers={"Cache-Control": "no-store"})
-
-
 async def _app_page(request: Request, name: str) -> Response:
     """One section of the signed-in app (app_pages.py); the sign-in gate sends visitors to /login first. The owner
     also sees the Admin section."""
     from . import app_pages
-    moved = _erp_redirect(request, name)
-    if moved is not None:
-        return moved
     return await _text_page(request.scope, app_pages.PAGES[name](_base(request), _is_owner(request)), "text/html; charset=utf-8",
                             PAGE_HEADERS)
 
 
 @app.get("/admin")
 async def admin_page(request: Request):
-    """The owner's Admin page; anyone else is sent to their Home. While CAD Automation works inside BIZOMAT ERP, the
-    owner manages it in the ERP console's CAD Automation panel (?here=1 keeps this page, for support)."""
-    from . import erplink
+    """The owner's Admin page; anyone else is sent to their Home."""
     if not _is_owner(request):
         return RedirectResponse("/dashboard", status_code=303)
-    u = _user(request)
-    if erplink.redirect_on() and request.query_params.get("here") != "1" and erplink.in_erp(u["id"]):
-        return RedirectResponse(erplink.erp_url("/erp/admin/cad"), status_code=302, headers={"Cache-Control": "no-store"})
     return await _app_page(request, "admin")
 
 
@@ -1031,21 +960,15 @@ def _signed_in(request: Request) -> bool:
 
 @app.get("/overview")
 async def overview_page(request: Request):
-    """The product page, for everyone (the sign-in gate lets it through); in BIZOMAT ERP while CAD Automation works there."""
+    """The product page, for everyone (the sign-in gate lets it through)."""
     from . import site
-    moved = _erp_redirect(request, "overview")
-    if moved is not None:
-        return moved
     return await _text_page(request.scope, site.landing(_signed_in(request), _base(request)), "text/html; charset=utf-8", PUBLIC_HEADERS)
 
 
 @app.get("/docs")
 async def docs_page(request: Request):
-    """Setup, connection, verification and troubleshooting, for everyone; in BIZOMAT ERP while CAD Automation works there."""
+    """Setup, connection, verification and troubleshooting, for everyone."""
     from . import site
-    moved = _erp_redirect(request, "docs")
-    if moved is not None:
-        return moved
     return await _text_page(request.scope, site.docs(_signed_in(request), _base(request)), "text/html; charset=utf-8", PUBLIC_HEADERS)
 
 
@@ -1140,7 +1063,7 @@ async def oauth_token(request: Request):
     try:
         out = await _oauth_client_call(request, mcpauth.token)
     except mcpauth.OAuthError as e:
-        extra = {"WWW-Authenticate": 'Basic realm="BIZOMAT CAD Automation"'} if e.status == 401 else {}
+        extra = {"WWW-Authenticate": 'Basic realm="KEVOS CAD"'} if e.status == 401 else {}
         return JSONResponse(e.body(), status_code=e.status, headers={**OAUTH_CORS, **extra})
     return JSONResponse(out, headers={**OAUTH_CORS, "Pragma": "no-cache"})
 
@@ -1172,13 +1095,8 @@ async def oauth_authorize(request: Request):
         return _auth_html(auth.oauth_problem_page(e.description), 400)
     u = _user(request)
     uid = u["id"] if u else "local"
-    from . import erplink
-    if u and erplink.in_erp(u["id"]) and not erplink.working_companies(u["id"]):
-        # read only in every company where they are inside BIZOMAT ERP: refused there, never by person (contract 2)
-        return _auth_html(auth.oauth_problem_page(erplink.read_only_error(u["id"], None).message), 403)
     return _auth_html(auth.consent_page(rec["name"], req["redirect_uri"], u, mcpauth.sign_request(req, uid),
-                                        rec.get("host", "") if rec.get("cimd") else "",
-                                        companies=erplink.working_companies(u["id"]) if u else None))
+                                        rec.get("host", "") if rec.get("cimd") else ""))
 
 
 @app.post("/oauth/authorize")
@@ -1200,13 +1118,6 @@ async def oauth_decide(request: Request):
     if form.get("action") == "deny":
         return RedirectResponse(mcpauth.with_query(req["redirect_uri"], error="access_denied", state=req["state"] or None,
                                                    iss=iss), status_code=303)
-    # Inside BIZOMAT ERP (erplink.py): the connection works in the company chosen on the page, one the person may use.
-    from . import erplink
-    if u and erplink.in_erp(u["id"]):
-        company = str(form.get("company") or "")
-        if not erplink.allowed(u["id"], company):
-            return _auth_html(auth.oauth_problem_page("Choose the company this AI assistant works in. Start connecting again from your AI app."), 400)
-        req = dict(req, company=company)
     code = await run_in_threadpool(mcpauth.issue_code, req, uid)
     return RedirectResponse(mcpauth.with_query(req["redirect_uri"], code=code, state=req["state"] or None, iss=iss),
                             status_code=303)

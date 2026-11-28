@@ -1,7 +1,7 @@
 """User accounts: people sign in with an email and a password.
 
 Stored in the data folder (OPENSKETCH_DATA):
-- `users.json`    {"users": [{id, email, name, role, salt, hash, created, email_verified, google?, bizomat?, mcp_n?}],
+- `users.json`    {"users": [{id, email, name, role, salt, hash, created, email_verified, google?, mcp_n?}],
                    "invites": [{id, hash, created, expires, by, note}], "settings": {...}}
 - `sessions.json` {sha256(cookie token): {user, created, expires}}
 
@@ -151,7 +151,7 @@ def _sha(token: str) -> str:
 
 def public(u: dict) -> dict:
     return {"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"], "created": u.get("created"),
-            "google": bool(u.get("google")), "bizomat": bool(u.get("bizomat")), "has_password": bool(u.get("hash")),
+            "google": bool(u.get("google")), "has_password": bool(u.get("hash")),
             "tester": u["role"] == "tester",
             # who chose the password (never the password itself: only its one-way hash is kept): "self" (the person),
             # "suggested" (the person kept the one the form filled in), "owner" (set on the Admin page); None if unrecorded
@@ -230,17 +230,15 @@ def _check_new(email: str, name: str, password: str | None, data: dict, me: str 
 
 
 def _new_user(email: str, name: str, password: str | None, role: str, google: str | None = None, verified: bool = False,
-              by: str = "self", bizomat: str | None = None) -> dict:
-    """A password of None (Google or BIZOMAT sign-up) stores no usable password until the person sets one. verified:
-    the email is proven (Google or BIZOMAT said so, or the owner set the server up); typed emails are not."""
+              by: str = "self") -> dict:
+    """A password of None (Google sign-up) stores no usable password until the person sets one. verified: the email
+    is proven (Google said so, or the owner set the server up); typed emails are not."""
     salt = secrets.token_bytes(16)
     u = {"id": uuid.uuid4().hex[:12], "email": email, "name": name, "role": role,
          "salt": salt.hex(), "hash": _hash(password, salt) if password else "", "created": int(time.time()),
-         "email_verified": bool(verified or google or bizomat)}
+         "email_verified": bool(verified or google)}
     if google:
         u["google"] = google
-    if bizomat:
-        u["bizomat"] = bizomat
     if password:
         _stamp(u, by)
     return u
@@ -251,7 +249,7 @@ def create_owner(email: str, name: str, password: str, by: str = "self") -> dict
     with _lock:
         data = _edit()
         if data["users"]:
-            raise AccountError("CAD Automation is already set up. Sign in instead.")
+            raise AccountError("KEVOS CAD is already set up. Sign in instead.")
         email, name = _check_new(email, name, password, data)
         u = _new_user(email, name, password, "owner", verified=True, by=by)
         data["users"].append(u)
@@ -294,16 +292,6 @@ def set_password(user_id: str, new: str, current: str | None = None, by: str = "
 def find_by_email(email: str) -> dict | None:
     email = (email or "").strip().lower()
     return next((public(u) for u in _users()["users"] if u["email"] == email), None)
-
-
-def confirmed_accounts() -> list[dict]:
-    """The accounts whose email address is proven, for the status report to BIZOMAT ERP (erpstatus.py): [{id, email,
-    bizomat}]. Proven means what `email_verified` records: the owner's own setup, a confirmed Google or BIZOMAT
-    sign-in, or a link to one. An email typed at sign-up, on an invite, by the owner on the Admin page or by an early
-    tester is never proven, so such an account is left out: matching on it could show one person's computers to
-    someone else. Suspended accounts are included (their computers then read as offline)."""
-    return [{"id": u["id"], "email": u["email"], "bizomat": u.get("bizomat")} for u in _users()["users"]
-            if u.get("email_verified") is True and u.get("email") and not u["email"].endswith("@" + TESTER_DOMAIN)]
 
 
 def rename(user_id: str, name: str) -> dict:
@@ -377,8 +365,7 @@ def invite_valid(token: str) -> bool:
     return any(hmac.compare_digest(i["hash"], h) and i["expires"] > now for i in _users()["invites"])
 
 
-def accept_invite(token: str, email: str, name: str, password: str | None, google: str | None = None, by: str = "self",
-                  bizomat: str | None = None) -> dict:
+def accept_invite(token: str, email: str, name: str, password: str | None, google: str | None = None, by: str = "self") -> dict:
     with _lock:
         data = _edit()
         now = int(time.time())
@@ -387,7 +374,7 @@ def accept_invite(token: str, email: str, name: str, password: str | None, googl
         if inv is None:
             raise AccountError("This invite link has expired or was already used. Ask for a new one.")
         email, name = _check_new(email, name, password, data)
-        u = _new_user(email, name, password, "member", google, by=by, bizomat=bizomat)
+        u = _new_user(email, name, password, "member", google, by=by)
         data["users"].append(u)
         data["invites"] = [i for i in data["invites"] if i is not inv]
         _write("users.json", data)
@@ -586,8 +573,7 @@ def remove_testers() -> list[str]:
     return gone
 
 
-def sign_up(email: str, name: str, password: str | None, google: str | None = None, by: str = "self",
-            bizomat: str | None = None) -> dict:
+def sign_up(email: str, name: str, password: str | None, google: str | None = None, by: str = "self") -> dict:
     """A new member without an invite: only when the owner turned on open sign-up."""
     with _lock:
         data = _edit()
@@ -596,7 +582,7 @@ def sign_up(email: str, name: str, password: str | None, google: str | None = No
         if not data.get("settings", {}).get("open_signup"):
             raise AccountError("This server is invite-only. Ask the owner for an invite link.")
         email, name = _check_new(email, name, password, data)
-        u = _new_user(email, name, password, "member", google, by=by, bizomat=bizomat)
+        u = _new_user(email, name, password, "member", google, by=by)
         data["users"].append(u)
         _write("users.json", data)
         return public(u)
@@ -612,48 +598,6 @@ def google_user(sub: str, email: str, verified: bool, managed: bool = True) -> d
     made it may not be the person Google just vouched for. So that person takes the account over: its password is
     cleared and every session, AI app and private AI address of it ends (they can set a new password)."""
     return _linked_user("google", sub, email, verified, managed)
-
-
-def bizomat_user(sub: str, email: str, verified: bool) -> dict | None:
-    """The account for a BIZOMAT sign-in (bizomat_id.py), by the same rules as Google: already linked to this BIZOMAT
-    account, or the account with the same email when BIZOMAT says the email is confirmed (BIZOMAT confirms every
-    address with a link sent to it, so the person holds that mailbox), which gets linked. None when there is no such
-    account. An account whose typed email was never proven is taken over as for Google."""
-    return _linked_user("bizomat", sub, email, verified, True)
-
-
-def erp_user(sub: str, email: str, verified: bool, name: str) -> dict:
-    """The CAD Automation account of a person BIZOMAT ERP vouches for (erplink.py: a signed assertion from the ERP,
-    whose sign-in this is): linked to their BIZOMAT account, else the account with the same email when BIZOMAT says it
-    is confirmed (the same rules as Sign in with BIZOMAT), else a new account linked to it, made even when open sign-up
-    is off, with no password (the ERP's sign-in is the one sign-in). Raises AccountError when there is no owner yet,
-    the account is suspended, or an account with that email exists and BIZOMAT has not confirmed the address."""
-    sub = str(sub or "").strip()
-    if not sub or len(sub) > 64:
-        raise AccountError("The ERP did not say who this is.")
-    u = bizomat_user(sub, email, verified)
-    if u is None:
-        with _lock:
-            data = _edit()
-            if not data["users"]:
-                raise AccountError("CAD Automation is not set up yet.")
-            hit = next((x for x in data["users"] if x.get("bizomat") == sub), None)
-            if hit is None:
-                addr = (email or "").strip().lower()
-                if not EMAIL_RE.match(addr) or len(addr) > 254:
-                    raise AccountError("The ERP account has no usable email address.")
-                if any(x["email"] == addr for x in data["users"]):
-                    raise AccountError("A CAD Automation account with this email already exists. Confirm your email "
-                                       "address in BIZOMAT, then open CAD Automation again.")
-                hit = _new_user(addr, (name or addr.split("@")[0]).strip()[:80] or addr, None, "member", bizomat=sub,
-                                verified=verified)
-                data["users"].append(hit)
-                _write("users.json", data)
-            u = public(hit)
-    full = _by_id().get(u["id"])
-    if full is None or full.get("suspended"):
-        raise AccountError("This CAD Automation account is suspended. Ask your administrator.")
-    return u
 
 
 def _linked_user(field: str, sub: str, email: str, verified: bool, managed: bool) -> dict | None:

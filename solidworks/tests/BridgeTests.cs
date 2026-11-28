@@ -104,6 +104,10 @@ namespace OpenSketch.Sw.Tests
         public readonly ConcurrentQueue<(string path, Dictionary<string, object> body, byte[] raw, string auth)> Got = new ConcurrentQueue<(string, Dictionary<string, object>, byte[], string)>();
         public readonly Dictionary<string, byte[]> Blobs = new Dictionary<string, byte[]>();
         public string Kid => Jwk.Thumbprint(Key.PublicJwk);
+        /// <summary>The next N polls fail as a network error would (a dropped connection, a PC waking up).</summary>
+        public int FailPolls;
+        /// <summary>The next poll is answered as by a service that restarted (409, reason restarted).</summary>
+        public bool RestartNext;
         public Dictionary<string, object> Jwk_ => new Dictionary<string, object>(Key.PublicJwk) { ["kid"] = Kid };
 
         public IEnumerable<Dictionary<string, object>> Posts(string path) => Got.Where(g => g.path.StartsWith(path)).Select(g => g.body);
@@ -136,6 +140,13 @@ namespace OpenSketch.Sw.Tests
                 return Json_(J.O("type", "device.welcome", "session_id", "ses_" + new string('A', 26), "keys", J.O("command_kids", J.L(Kid)), "device_name", "TESTPC", "reconcile", J.L()));
             if (path.StartsWith("/v2/device/next"))
             {
+                if (Interlocked.Decrement(ref FailPolls) >= 0) throw new HttpRequestException("connection reset");
+                Interlocked.Exchange(ref FailPolls, 0);
+                if (RestartNext)
+                {
+                    RestartNext = false;
+                    return Json_(J.O("type", "session.end", "reason", "restarted", "error", J.O("code", "SESSION_RESTARTED", "message", "restarted")), HttpStatusCode.Conflict);
+                }
                 for (var i = 0; i < 20; i++)
                 {
                     if (ToSend.TryDequeue(out var m)) return Json_(J.O("type", "gateway.messages", "messages", J.L(m)));
@@ -245,22 +256,19 @@ namespace OpenSketch.Sw.Tests
         }
 
         [Fact]
-        public void AComputerPairedWithAnEarlierAddressMovesToBizomatAiCadAndStaysPaired()
+        public void AComputerPairedWithAnotherServiceKeepsItsAddress()
         {
             Directory.CreateDirectory(dir);
             var cfg = Path.Combine(dir, "device.json");
-            new DeviceConfig { GatewayUrl = "https://cados.kevos.com", DeviceId = DeviceId, DeviceName = "TESTPC", GatewayJwk = gw.Jwk_ }.Save(cfg);
-            var opts = new CompanionOptions { DataDir = dir, GatewayUrl = "https://cados.fly.dev", HttpHandler = () => gw, VerifyPeer = _ => null };
+            new DeviceConfig { GatewayUrl = "https://bizomat.ai/cad", DeviceId = DeviceId, DeviceName = "TESTPC", GatewayJwk = gw.Jwk_ }.Save(cfg);
+            var opts = new CompanionOptions { DataDir = dir, GatewayUrl = "https://kevos.com", HttpHandler = () => gw, VerifyPeer = _ => null };
             using (var e = new CompanionEngine(opts, device, new TestListener(pipe) { Pid = 4242 }, Log))
             {
                 Assert.Equal("https://bizomat.ai/cad", e.Config.GatewayUrl);
                 Assert.True(e.Config.Paired);
                 Assert.Equal(DeviceId, e.Config.DeviceId);
             }
-            var saved = DeviceConfig.Load(cfg);
-            Assert.Equal("https://bizomat.ai/cad", saved.GatewayUrl);
-            Assert.Equal(DeviceId, saved.DeviceId);
-            lock (logs) Assert.Contains(logs, l => l.Contains("is now https://bizomat.ai/cad"));
+            Assert.Equal("https://bizomat.ai/cad", DeviceConfig.Load(cfg).GatewayUrl);
         }
 
         CompanionEngine StartEngine(Func<PeerInfo, string> verify = null, bool addin = true, Func<int, bool> alive = null)
@@ -401,6 +409,70 @@ namespace OpenSketch.Sw.Tests
             var q = gw.Command(DeviceId, "read", J.O());
             gw.ToSend.Enqueue(q);
             Assert.True(Until(() => ResultFor(J.Str(q, "command_id")) != null));
+        }
+
+        int Hellos => gw.Posts("/v2/device/hello").Count();
+        int Polls => gw.Got.Count(g => g.path.StartsWith("/v2/device/next"));
+
+        [Fact]
+        public void ANetworkErrorKeepsTheSessionSoASleepingServiceIsNotWoken()
+        {
+            StartEngine(addin: false);
+            Assert.Equal(1, Hellos);
+            var before = Polls;
+            gw.FailPolls = 3;   // the Wi-Fi drops, or the PC sleeps and wakes
+            engine.Kick();
+            Assert.True(Until(() => Polls >= before + 5, 15000), "polls did not resume: " + engine.Status().Cloud);
+            Assert.Equal(1, Hellos);   // polled again with the same session: no hello, so nothing starts the server
+            Assert.True(Until(() => engine.Status().CloudConnected));
+        }
+
+        [Fact]
+        public void AServiceThatRestartedGetsAHelloAgain()
+        {
+            StartEngine(addin: false);
+            gw.RestartNext = true;
+            Assert.True(Until(() => Hellos == 2), "no hello after the restart");
+            Assert.True(Until(() => engine.Status().CloudConnected));
+        }
+
+        [Fact]
+        public void DisconnectStopsEveryRequestUntilConnect()
+        {
+            StartEngine(addin: false);
+            engine.SetConnected(false);
+            Assert.True(Until(() => engine.Status().Disconnected), engine.Status().Cloud);
+            Thread.Sleep(300);   // a poll that was already on its way ends
+            var seen = gw.Got.Count;
+            Thread.Sleep(1500);
+            Assert.Equal(seen, gw.Got.Count);   // no poll, heartbeat or hello while disconnected
+            Assert.True(DeviceConfig.Load(Path.Combine(dir, "device.json")).Disconnected, "kept across restarts");
+            engine.SetConnected(true);
+            Assert.True(Until(() => gw.Got.Count > seen + 1 && engine.Status().CloudConnected), engine.Status().Cloud);
+            Assert.False(DeviceConfig.Load(Path.Combine(dir, "device.json")).Disconnected);
+            Assert.Equal(1, Hellos);   // the session was kept
+        }
+
+        [Fact]
+        public void DisconnectWaitsForTheRunningCommandAndDeliversItsResult()
+        {
+            StartEngine();
+            var release = new ManualResetEventSlim(false);
+            host.Run = (op, a, io, ctx) =>
+            {
+                release.Wait(10000);
+                return J.O("op", op, "done", true);
+            };
+            var cmd = gw.Command(DeviceId, "read", J.O());
+            gw.ToSend.Enqueue(cmd);
+            Assert.True(Until(() => host.Ops.Contains("read")));
+            engine.SetConnected(false);
+            Assert.True(engine.Status().DisconnectPending, "the running command keeps the link");
+            Assert.False(engine.Status().Disconnected);
+            release.Set();
+            Assert.True(Until(() => ResultFor(J.Str(cmd, "command_id")) != null), string.Join("\n", logs));
+            Assert.Equal("succeeded", J.Str(ResultFor(J.Str(cmd, "command_id")), "status"));
+            Assert.True(Until(() => engine.Status().Disconnected), engine.Status().Cloud);
         }
 
         [Fact]

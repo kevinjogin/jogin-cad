@@ -185,7 +185,7 @@ RECT = {"id": "s1", "type": "sketch", "name": "Sketch1", "plane": {"ref": "Front
 
 def test_not_connected_and_bad_key(base):
     res, out = _mcp(base, "sw_status", {})
-    assert out["connected"] is False and "BIZOMAT > Status" in out["how"] and "CAD Automation dashboard" in out["how"]
+    assert out["connected"] is False and "KEVOS CAD > Status" in out["how"] and "KEVOS CAD dashboard" in out["how"]
     res, out = _mcp(base, "sw_get_document", {})
     assert res["isError"] and "not connected" in out["error"]
     assert httpx.post(base + "/mcp/sw/hello", json={}, headers={"Authorization": "Bearer oss_" + "0" * 40}).status_code == 401
@@ -360,15 +360,15 @@ def test_an_add_in_too_old_for_drawings_is_told_how_to_update(base):
     try:
         n = len(old.got)
         res, out = _mcp(base, "sw_create_drawing", {})
-        assert res["isError"] and "needs the CAD Automation add-in 0.9.1" in out["error"] and "/api/sw/download" in out["error"]
+        assert res["isError"] and "needs the KEVOS CAD add-in 0.9.1" in out["error"] and "/api/sw/download" in out["error"]
         assert "github.com" not in out["error"], "the repositories are private: no download link may point there"
         res, out = _mcp(base, "sw_export", {"format": "dxf"})
         assert res["isError"] and "Exporting DXF needs" in out["error"]
         res, out = _mcp(base, "sw_edit_drawing", {"actions": [{"do": "arrange_dimensions"}]})
-        assert res["isError"] and "Editing drawings needs the CAD Automation add-in 0.10.0" in out["error"]
+        assert res["isError"] and "Editing drawings needs the KEVOS CAD add-in 0.10.0" in out["error"]
         assert len(old.got) == n, "nothing was sent to the old add-in"
         res, out = _mcp(base, "sw_status", {})
-        assert out["version"] == "0.1.0" and "needs the CAD Automation add-in 0.9.1" in out["update_needed"]
+        assert out["version"] == "0.1.0" and "needs the KEVOS CAD add-in 0.9.1" in out["update_needed"]
     finally:
         old.stop = True
     assert swbridge.version_tuple("0.10.0") > swbridge.version_tuple("0.9.0") and swbridge.version_tuple(None) == (0,)
@@ -405,3 +405,48 @@ def test_files_for_solidworks_do_not_pile_up_in_the_server(monkeypatch):
     assert other in swbridge._blobs and len(swbridge._blobs) == swbridge.BLOBS_PER_PERSON + 1
     swbridge.drop_blob(other)
     assert other not in swbridge._blobs
+
+
+def test_a_server_that_just_woke_waits_for_the_computer_once(base, monkeypatch):
+    """OPENSKETCH_WAKE_GRACE (the Cloudflare server, which sleeps when idle): right after a start, the first tool call
+    waits for the add-in to say hello again instead of saying SOLIDWORKS is not connected."""
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "5")
+    monkeypatch.setattr(swbridge, "_STARTED", time.monotonic())
+    started = []
+    timer = threading.Timer(0.6, lambda: started.append(FakeAddin(base, swbridge.key_for(None))))
+    timer.start()
+    try:
+        t0 = time.monotonic()
+        _, out = _mcp(base, "sw_status", {})
+        waited = time.monotonic() - t0
+        assert out["connected"] is True
+        assert 0.5 <= waited < 4.5
+    finally:
+        timer.join()
+        for f in started:
+            f.stop = True
+
+
+def test_the_wake_grace_waits_once_per_person_and_only_after_a_start(base, monkeypatch):
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "1")
+    monkeypatch.setattr(swbridge, "_STARTED", time.monotonic())
+    t0 = time.monotonic()
+    _, out = _mcp(base, "sw_status", {})
+    assert out["connected"] is False and time.monotonic() - t0 >= 0.9
+    t0 = time.monotonic()
+    _, out = _mcp(base, "sw_status", {})  # the same person again: no second wait
+    assert out["connected"] is False and time.monotonic() - t0 < 0.9
+    swbridge.reset_for_tests()
+    monkeypatch.setattr(swbridge, "_STARTED", time.monotonic() - swbridge.WAKE_WINDOW - 1)  # long after the start
+    t0 = time.monotonic()
+    _mcp(base, "sw_status", {})
+    assert time.monotonic() - t0 < 0.9
+
+
+def test_no_wake_grace_by_default(monkeypatch):
+    monkeypatch.delenv("OPENSKETCH_WAKE_GRACE", raising=False)
+    assert swbridge.wake_grace() == 0
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "lots")
+    assert swbridge.wake_grace() == 0
+    monkeypatch.setenv("OPENSKETCH_WAKE_GRACE", "999")
+    assert swbridge.wake_grace() == 120

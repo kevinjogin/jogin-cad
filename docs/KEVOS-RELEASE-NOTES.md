@@ -1,4 +1,27 @@
-# BIZOMAT CAD Automation for SOLIDWORKS release notes (CADOS for SOLIDWORKS in 0.12, KEVOS Bridge up to 0.11)
+# KEVOS CAD for SOLIDWORKS release notes (JOGIN CAD for SOLIDWORKS in 0.14.0, BIZOMAT CAD Automation for SOLIDWORKS in
+0.13, CADOS for SOLIDWORKS in 0.12, KEVOS Bridge up to 0.11)
+
+## 0.15.0 (KEVOS CAD for SOLIDWORKS)
+
+- KEVOS CAD: Tools > Add-Ins lists **KEVOS CAD**, with the **KEVOS CAD** tab, menu and task pane; the tray app is
+  **KEVOS CAD Companion**; Windows lists **KEVOS CAD for SOLIDWORKS** by KEVOS CAD; the Start menu folder is KEVOS CAD.
+  The earlier **JOGIN CAD**, **BIZOMAT**, **CADOS** and **KEVOS** tabs are removed from SOLIDWORKS when it starts.
+- The KEVOS K in the logo's orange on a light tile, in SOLIDWORKS, the tray and the programs; buttons and links in
+  kevos.com's colours.
+- The service is https://kevos.com: the Companion's pairing window and the add-in's direct link suggest it when no
+  address was set. A computer paired with another service keeps that address: nothing moves by itself. To use KEVOS
+  CAD, pair it again (Start menu > Pair this computer with KEVOS CAD).
+- Connect and Disconnect in the Companion's tray menu. Disconnected, the computer sends nothing to the service; a
+  command that is running finishes first and its result is delivered.
+- Fewer needless wake-ups of the service: after a network error the Companion and the add-in keep their session and
+  try again with a growing wait (up to 60 s), instead of signing in again each time.
+- The installer is `KEVOS-CAD-<version>-x64.msi` (also `KEVOS-CAD-x64.msi`). It upgrades every earlier version in
+  place: the UpgradeCode, the COM class ids, the install folder, the registry keys, the Companion's file name and Run
+  entry, and each person's settings, key and pairing are unchanged.
+
+## 0.14.0 (JOGIN CAD for SOLIDWORKS, built in CI only)
+
+- The product named JOGIN CAD, separated from BIZOMAT; the installer `JOGIN-CAD-<version>-x64.msi`.
 
 ## 0.13.2 (BIZOMAT CAD Automation for SOLIDWORKS)
 

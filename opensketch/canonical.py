@@ -1,7 +1,7 @@
 """One public address, and the other addresses the same app answers on.
 
-- OPENSKETCH_PUBLIC_URL: the canonical address. It may carry a path: "https://bizomat.ai/cad", where the BIZOMAT
-  website owns the rest of bizomat.ai. Links, canonical tags and the OAuth metadata of new connections use it.
+- OPENSKETCH_PUBLIC_URL: the canonical address. It may carry a path, as "https://example.com/cad", where another
+  site owns the rest of example.com. Links, canonical tags and the OAuth metadata of new connections use it.
 - OPENSKETCH_REDIRECT_HOSTS: old host names, comma separated. A browser asking one of them for a page gets a
   permanent redirect (301) to the same path and query under the canonical address; the browser keeps the #fragment.
 - OPENSKETCH_ALIAS_HOSTS: host names served as they are (no redirect).
@@ -26,7 +26,7 @@ Not redirected, on purpose:
 - anything but GET and HEAD (a 301 makes a browser drop a POST's body);
 - /healthz (the deploy check and the supervisor);
 - the paths programs call with their own credentials: the MCP endpoints and their uploads and downloads, OAuth
-  metadata, registration, token and revoke, the add-in's link (/mcp/sw/), the KEVOS Companion's API (/v2/), and the
+  metadata, registration, token and revoke, the add-in's link (/mcp/sw/), the KEVOS CAD Companion's API (/v2/), and the
   page API (/api/). A connector, add-in or computer set up with an old address keeps working until it is moved.
 
 On an old or alias host those paths keep that host as their own address (machine_base): the OAuth metadata names it
@@ -51,12 +51,12 @@ STATIC_DIRS = ("/ui/", "/fonts/")  # files with no root path in them: served as 
 STATIC_FILES = ("/favicon.ico", "/favicon.svg")
 _PREFIX = re.compile(r"(?:/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")
 
-# The old or alias host's base URL ("https://cados.fly.dev") while a request that came in on it is served, else "".
+# The old or alias host's base URL ("https://old.example.com") while a request that came in on it is served, else "".
 _machine_base: contextvars.ContextVar = contextvars.ContextVar("opensketch_machine_base", default="")
 
 
 def _host_only(value: str) -> str:
-    """'Cados.Fly.Dev:443' -> 'cados.fly.dev' (IPv6 literals keep their brackets)."""
+    """'Old.Example.Com:443' -> 'old.example.com' (IPv6 literals keep their brackets)."""
     v = (value or "").strip().lower().rstrip(".")
     if v.startswith("["):
         return v.split("]")[0] + "]"
@@ -68,7 +68,7 @@ def _hosts(name: str) -> frozenset[str]:
 
 
 def canonical() -> tuple[str, str]:
-    """(canonical host, canonical base URL with its path, e.g. "https://bizomat.ai/cad"), or ("", "") when
+    """(canonical host, canonical base URL with its path, e.g. "https://example.com/cad"), or ("", "") when
     OPENSKETCH_PUBLIC_URL is unset or not an origin with an optional lowercase path."""
     target = os.environ.get("OPENSKETCH_PUBLIC_URL", "").strip().rstrip("/")
     parts = urlsplit(target)
@@ -108,7 +108,7 @@ def _known_hosts() -> frozenset[str]:
 
 
 def legacy_bases() -> list[str]:
-    """Base URLs of the old and alias host names ("https://cados.fly.dev", ...), or []. Programs there use the root."""
+    """Base URLs of the old and alias host names ("https://old.example.com", ...), or []. Programs there use the root."""
     _, base = canonical()
     scheme = urlsplit(base).scheme if base else ""
     return [f"{scheme}://{h}" for h in sorted(_known_hosts())]

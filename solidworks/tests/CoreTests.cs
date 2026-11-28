@@ -325,38 +325,32 @@ namespace OpenSketch.Sw.Tests
         }
     }
 
-    /// <summary>The BIZOMAT names and logo the add-in and the Companion show (Core/BrandArt.cs).</summary>
+    /// <summary>The KEVOS CAD names and mark the add-in and the Companion show (Core/BrandArt.cs).</summary>
     public class BrandArtTests
     {
         [Fact]
-        public void EarlierAddressesOfCadAutomationMoveToBizomatAiCad()
+        public void ASavedAddressIsKeptAndNoComputerIsMovedFromAnotherService()
         {
-            foreach (var old in new[] { "https://cados.kevos.com", "https://cados.fly.dev/", "HTTPS://CAD.BIZOMAT.AI", " https://cados.kevos.com " })
-                Assert.Equal("https://bizomat.ai/cad", OpenSketch.Sw.Bridge.DeviceConfig.CurrentAddress(old));
-            foreach (var keep in new[] { "https://bizomat.ai/cad", "https://cad.example.com", "http://localhost:8080", "https://cados.kevos.com.example.org", "" })
+            foreach (var keep in new[] { "https://bizomat.ai/cad", "https://cados.kevos.com", "https://cad.example.com", "http://localhost:8080", "" })
                 Assert.Equal(keep, OpenSketch.Sw.Bridge.DeviceConfig.CurrentAddress(keep));
             Assert.Null(OpenSketch.Sw.Bridge.DeviceConfig.CurrentAddress(null));
+            Assert.Equal("https://kevos.com", OpenSketch.Sw.Bridge.DeviceConfig.Address);
         }
 
         [Fact]
-        public void TheLogoPathsAreClosedPolygonsInsideTheirBoxes()
+        public void TheMarkPathsAreClosedPolygonsInsideTheTile()
         {
-            var word = BrandArt.Polygons(BrandArt.WordmarkPath);
-            var b = BrandArt.Polygons(BrandArt.BPath);
-            var bar = BrandArt.Polygons(BrandArt.BarPath);
-            Assert.Equal(3, b.Count);            // the B, its upper counter and the forward arrow cut out of it
-            Assert.Single(bar);                  // the forward arrow (teal)
-            Assert.True(word.Count > 8);         // B, I, Z, O and its counter, M, A and its bar, T
-            foreach (var poly in word)
+            var k = BrandArt.Polygons(BrandArt.KPath);
+            Assert.Equal(2, k.Count);   // the arm and stem, and the leg
+            foreach (var poly in k)
             {
                 Assert.True(poly.Length % 2 == 0 && poly.Length >= 6);
                 for (var i = 0; i < poly.Length; i += 2)
                 {
-                    Assert.InRange(poly[i], 0f, BrandArt.WordmarkWidth);
-                    Assert.InRange(poly[i + 1], 0f, BrandArt.Height);
+                    Assert.InRange(poly[i], 0f, BrandArt.Tile);
+                    Assert.InRange(poly[i + 1], 0f, BrandArt.Tile);
                 }
             }
-            Assert.Equal(b[0], word[0]);         // the wordmark starts with the same B
         }
 
         [Fact]
@@ -367,13 +361,15 @@ namespace OpenSketch.Sw.Tests
         }
 
         [Fact]
-        public void TheTabIsBizomatAndTheOldTabsGo()
+        public void TheTabIsKevosCadAndTheOldTabsGo()
         {
-            Assert.Equal("BIZOMAT", BrandArt.TabName);
-            Assert.Equal(new[] { "KEVOS", "CADOS", "BIZOMAT" }, BrandArt.TabsToReplace());
-            Assert.Equal("BIZOMAT CAD Automation", BrandArt.Product);
-            Assert.Equal("BIZOMAT Companion", BrandArt.Companion);
-            Assert.DoesNotContain("KEVOS", BrandArt.Package + BrandArt.Product + BrandArt.Companion);
+            Assert.Equal("KEVOS CAD", BrandArt.TabName);
+            Assert.Equal(new[] { "KEVOS", "CADOS", "BIZOMAT", "JOGIN CAD", "KEVOS CAD" }, BrandArt.TabsToReplace());
+            Assert.Equal("KEVOS CAD", BrandArt.Product);
+            Assert.Equal("KEVOS CAD Companion", BrandArt.Companion);
+            Assert.Equal("KEVOS CAD for SOLIDWORKS", BrandArt.Package);
+            foreach (var old in new[] { "JOGIN", "BIZOMAT", "CADOS", "CAD Automation", "OpenSketch" })
+                Assert.DoesNotContain(old, BrandArt.Package + BrandArt.Product + BrandArt.Companion);
         }
     }
 }

@@ -10,7 +10,7 @@
 | Windows 10 1903 and later, Windows 11, 64-bit | Yes | .NET Framework 4.8 is built in. |
 | Windows Server | Not tested | |
 | 32-bit Windows or SOLIDWORKS | No | |
-| KEVOS gateway (this server) | Python 3.12 | Fly.io, Docker, or a Windows or Linux server. |
+| KEVOS gateway (this server) | Python 3.12 | Cloudflare Containers (the Worker kevos-cad), Docker, or a Windows or Linux server. |
 | AI apps | Any MCP client with remote (Streamable HTTP) connectors and OAuth, or with a fixed URL (private address) | Tested with the MCP Python SDK client and Claude Desktop's `mcp-remote`. ChatGPT and Grok connectors: not tested yet. |
 
 ## Real SOLIDWORKS: what is and is not verified
@@ -18,7 +18,7 @@
 Everything between the AI app and the add-in's command dispatcher is tested end to end (see the test report). The
 add-in's SOLIDWORKS calls themselves (features, sketches, drawings, the new document events, the CommandManager tab,
 the confirmation window, the modal-dialog check) compile against the SOLIDWORKS 2022 API but have not run in a real
-SOLIDWORKS in this release. KEVOS Bridge is not production-ready until the self test (all three stages) and the
+SOLIDWORKS in this release. KEVOS CAD is not production-ready until the self test (all three stages) and the
 manual checks in the test report pass on each SOLIDWORKS version you use.
 
 ## Adding a SOLIDWORKS version

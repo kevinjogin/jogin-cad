@@ -1,4 +1,4 @@
-# Upgrades BIZOMAT CAD Automation for SOLIDWORKS from an earlier MSI to a newer one, silently, and checks the upgrade
+# Upgrades KEVOS CAD for SOLIDWORKS from an earlier MSI to a newer one, silently, and checks the upgrade
 # in place: one installed product, the new version in the install record and in Windows' list of apps, the new files,
 # the add-in still registered, the Companion still starting at sign-in, and each person's settings and pairing kept
 # (HKCU\Software\KEVOS and %LOCALAPPDATA%\KEVOS are never touched by the MSI). Then it uninstalls and checks that nothing
@@ -6,7 +6,7 @@
 # test PC, from an administrator PowerShell:
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\test-upgrade.ps1 -Old <older .msi> -New <newer .msi>
 param([Parameter(Mandatory = $true)][string]$Old, [Parameter(Mandatory = $true)][string]$New,
-      [string]$Gateway = 'https://bizomat.ai/cad')
+      [string]$Gateway = 'https://kevos.com')
 $ErrorActionPreference = 'Stop'
 $Old = (Resolve-Path $Old).Path
 $New = (Resolve-Path $New).Path
@@ -36,7 +36,7 @@ function MsiVersion([string]$path) {
 function Entries {
   Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
     ForEach-Object { Get-ItemProperty $_.PSPath } |
-    Where-Object { $_.DisplayName -match '^(BIZOMAT CAD Automation for SOLIDWORKS|CADOS for SOLIDWORKS|KEVOS Bridge)' }
+    Where-Object { $_.DisplayName -match '^(KEVOS CAD for SOLIDWORKS|BIZOMAT CAD Automation for SOLIDWORKS|CADOS for SOLIDWORKS|KEVOS Bridge)' }
 }
 function FileVersion([string]$path) { if (Test-Path $path) { (Get-Item $path).VersionInfo.FileVersion } else { $null } }
 
@@ -78,7 +78,7 @@ Check ("$companionAfter" -like "$newVersion*") "the Companion was replaced ($com
 Check ("$(FileVersion (Join-Path $dir 'OpenSketch.Sw.dll'))" -like "$newVersion*") "the add-in was replaced ($(FileVersion (Join-Path $dir 'OpenSketch.Sw.dll')))"
 $codebase = Value "HKLM:\SOFTWARE\Classes\CLSID\$addin\InprocServer32" 'CodeBase'
 Check (("$codebase" -replace '\\', '/') -like '*/KEVOS/Bridge/OpenSketch.Sw.dll') "add-in COM class still registered ($codebase)"
-Check ((Value "HKLM:\SOFTWARE\SolidWorks\Addins\$addin" 'Title') -eq 'BIZOMAT CAD Automation') 'still listed in SOLIDWORKS Add-Ins'
+Check ((Value "HKLM:\SOFTWARE\SolidWorks\Addins\$addin" 'Title') -eq 'KEVOS CAD') 'still listed in SOLIDWORKS Add-Ins'
 Check ((Value $run 'KEVOS Companion') -like '*KEVOS.Companion.exe*') 'the Companion still starts when a person signs in'
 Check ((Value 'HKLM:\SOFTWARE\KEVOS\Bridge' 'GatewayUrl') -eq $Gateway) "service address $Gateway"
 Check ((Value $userKey 'UpgradeTest') -eq $marker) "the person's settings kept ($userKey)"

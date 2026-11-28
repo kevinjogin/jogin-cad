@@ -33,13 +33,13 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File installer\build.ps1
       - name: Install, check and uninstall
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\BIZOMAT-CAD-Automation-x64.msi
+        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\KEVOS-CAD-x64.msi
       - name: Development signing (a throwaway certificate that exists only on this runner)
         shell: pwsh
         run: |
           # the same steps as on the development computer (docs/BIZOMAT-DEV-SIGNING.md), with a certificate made here and
           # trusted machine-wide on this runner only (CurrentUser\Root would need a person to confirm a dialog)
-          $c = New-SelfSignedCertificate -Subject 'CN=BIZOMAT CI Test' -Type CodeSigningCert -CertStoreLocation Cert:\CurrentUser\My `
+          $c = New-SelfSignedCertificate -Subject 'CN=KEVOS CAD CI Test' -Type CodeSigningCert -CertStoreLocation Cert:\CurrentUser\My `
             -HashAlgorithm SHA256 -KeyAlgorithm RSA -KeyLength 3072 -NotAfter (Get-Date).AddDays(1) -KeyExportPolicy NonExportable
           $cer = Join-Path $env:RUNNER_TEMP 'ci-test.cer'
           Export-Certificate -Cert $c -FilePath $cer -Type CERT | Out-Null
@@ -50,7 +50,7 @@ jobs:
           Get-Content installer\out\signing-report.txt
       - name: Install the signed MSI, check and uninstall
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\BIZOMAT-CAD-Automation-x64.msi
+        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\KEVOS-CAD-x64.msi
 
   # An upgrade in place from the last released version, as people get it: the MSI of 0.13.0 (built from ce0c810, the
   # last commit with that version) installed first, then this one over it (.github/scripts/test-upgrade.ps1).
@@ -90,4 +90,4 @@ jobs:
         shell: pwsh
         run: >-
           powershell -ExecutionPolicy Bypass -File new\.github\scripts\test-upgrade.ps1
-          -Old old\installer\out\BIZOMAT-CAD-Automation-x64.msi -New new\installer\out\BIZOMAT-CAD-Automation-x64.msi
+          -Old old\installer\out\BIZOMAT-CAD-Automation-x64.msi -New new\installer\out\KEVOS-CAD-x64.msi

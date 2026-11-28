@@ -11,7 +11,7 @@ namespace Kevos.Companion
 {
     /// <summary>
     /// Updates, never silent and never unverified:
-    /// 1. the release manifest comes from the CAD Automation gateway, signed with the gateway key this computer pinned at pairing
+    /// 1. the release manifest comes from the KEVOS CAD gateway, signed with the gateway key this computer pinned at pairing
     ///    (a manifest from anywhere else does not verify);
     /// 2. the MSI is downloaded over https and must match the manifest's size and SHA-256;
     /// 3. Windows must trust its Authenticode signature, and its signer must be one the manifest names and the same
@@ -59,7 +59,7 @@ namespace Kevos.Companion
                 var r = c.Get("/v2/bridge/update.json", 30);
                 if (r.Status == 404)
                 {
-                    why = "No release is published on this CAD Automation server.";
+                    why = "No release is published on this KEVOS CAD server.";
                     return null;
                 }
                 if (r.Status != 200)
@@ -83,7 +83,7 @@ namespace Kevos.Companion
             var signers = J.Strs(m, "signer_thumbprints") ?? new List<string>();
             var dir = Path.Combine(Paths.Data, "updates");
             Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "BIZOMAT-CAD-Automation-" + ver.ToString(3) + ".msi");
+            var path = Path.Combine(dir, "KEVOS-CAD-" + ver.ToString(3) + ".msi");
             using (var http = new HttpClient(BridgeClient.DefaultHandler(), true) { Timeout = TimeSpan.FromMinutes(10) })
                 File.WriteAllBytes(path, http.GetByteArrayAsync(url).GetAwaiter().GetResult());
             var data = File.ReadAllBytes(path);

@@ -41,7 +41,7 @@ namespace OpenSketch.Sw.App
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "BIZOMAT CAD Automation for SOLIDWORKS", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "KEVOS CAD for SOLIDWORKS", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }
@@ -115,7 +115,7 @@ namespace OpenSketch.Sw.App
                     k.SetValue(null, 1, RegistryValueKind.DWord);
                     k.SetValue("Title", SwAddin.Title);
                     k.SetValue("Description", SwAddin.Description);
-                    var icon = Path.Combine(Folder, "BIZOMAT.bmp");   // the BIZOMAT mark in Tools > Add-Ins
+                    var icon = Path.Combine(Folder, "BIZOMAT.bmp");   // the KEVOS CAD mark in Tools > Add-Ins (the file keeps its earlier name)
                     if (File.Exists(icon)) k.SetValue("Icon Path", icon);
                 }
                 using (var k = hk.CreateSubKey(@"Software\SolidWorks\AddInsStartup\{" + SwAddin.ClassId + "}"))
@@ -126,7 +126,7 @@ namespace OpenSketch.Sw.App
             Log.Write($"installed for {Environment.UserName} from {Folder}; add-in list (needs admin): {(listed ? "yes" : "no")}; macro {macro}");
             return "Installed for " + Environment.UserName + ".\r\n\r\n" +
                    (listed
-                       ? "Restart SOLIDWORKS: BIZOMAT CAD Automation is in Tools > Add-Ins, on the BIZOMAT menu and the BIZOMAT tab.\r\n"
+                       ? "Restart SOLIDWORKS: KEVOS CAD is in Tools > Add-Ins, on the KEVOS CAD menu and the KEVOS CAD tab.\r\n"
                        : "Without admin rights SOLIDWORKS may not list the add-in. Then start it with the launcher macro (no admin needed):\r\n" +
                          "Tools > Macro > Run > " + macro + "\r\n(or Tools > Customize > Commands > Macro to give it a button).\r\n") +
                    "\r\nThe launcher macro only starts the add-in inside SOLIDWORKS. Paste your add-in key in the window it opens.";
@@ -143,7 +143,7 @@ namespace OpenSketch.Sw.App
                     k.SetValue(null, 1, RegistryValueKind.DWord);
                     k.SetValue("Title", SwAddin.Title);
                     k.SetValue("Description", SwAddin.Description);
-                    var icon = Path.Combine(Folder, "BIZOMAT.bmp");   // the BIZOMAT mark in Tools > Add-Ins
+                    var icon = Path.Combine(Folder, "BIZOMAT.bmp");   // the KEVOS CAD mark in Tools > Add-Ins (the file keeps its earlier name)
                     if (File.Exists(icon)) k.SetValue("Icon Path", icon);
                 }
                 return true;
@@ -155,7 +155,7 @@ namespace OpenSketch.Sw.App
         }
 
         public const string MacroText =
-            "' BIZOMAT CAD Automation for SOLIDWORKS: starts the add-in inside SOLIDWORKS (it is not the add-in itself).\r\n" +
+            "' KEVOS CAD for SOLIDWORKS: starts the add-in inside SOLIDWORKS (it is not the add-in itself).\r\n" +
             "' Tools > Macro > Run this file, or give it a button (Tools > Customize > Commands > Macro).\r\n" +
             "' It needs OpenSketchSW.exe > Install for me once (no admin rights).\r\n" +
             "Dim gOpenSketch As Object\r\n" +
@@ -166,7 +166,7 @@ namespace OpenSketch.Sw.App
             "    gOpenSketch.Start Application.SldWorks\r\n" +
             "    Exit Sub\r\n" +
             "failed:\r\n" +
-            "    MsgBox \"BIZOMAT CAD Automation is not installed for this Windows user. Install BIZOMAT CAD Automation for SOLIDWORKS, or run OpenSketchSW.exe and click Install for me.\" & vbCrLf & Err.Description, vbExclamation, \"BIZOMAT CAD Automation\"\r\n" +
+            "    MsgBox \"KEVOS CAD is not installed for this Windows user. Install KEVOS CAD for SOLIDWORKS, or run OpenSketchSW.exe and click Install for me.\" & vbCrLf & Err.Description, vbExclamation, \"KEVOS CAD\"\r\n" +
             "End Sub\r\n";
 
         /// <summary>The launcher macro as text (.swb runs from Tools > Macro > Run like a .swp) in Documents\OpenSketch.</summary>
@@ -238,7 +238,7 @@ namespace OpenSketch.Sw.App
             var sw = Find();
             if (sw == null)
             {
-                MessageBox.Show("Open SOLIDWORKS first, then connect.", "BIZOMAT CAD Automation for SOLIDWORKS", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Open SOLIDWORKS first, then connect.", "KEVOS CAD for SOLIDWORKS", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
             MessageFilter.Register();
@@ -292,14 +292,14 @@ namespace OpenSketch.Sw.App
 
         public MainForm()
         {
-            Text = "BIZOMAT CAD Automation for SOLIDWORKS " + Host.Version + " (manual installation)";
+            Text = "KEVOS CAD for SOLIDWORKS " + Host.Version + " (manual installation)";
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             ClientSize = new Size(520, 330);
             BackColor = Color.White;
             StartPosition = FormStartPosition.CenterScreen;
-            var title = new Label { Text = "BIZOMAT CAD Automation, for this Windows user", Font = new Font("Segoe UI Semibold", 12f), AutoSize = true, Location = new Point(16, 14) };
+            var title = new Label { Text = "KEVOS CAD, for this Windows user", Font = new Font("Segoe UI Semibold", 12f), AutoSize = true, Location = new Point(16, 14) };
             var l1 = new Label
             {
                 Text = "1. Install for me: sets up the add-in and the launcher macro for this Windows user (no admin rights).",
@@ -309,7 +309,7 @@ namespace OpenSketch.Sw.App
             var remove = new Button { Text = "Remove", Bounds = new Rectangle(164, 86, 90, 30) };
             var l2 = new Label
             {
-                Text = "2. In SOLIDWORKS: BIZOMAT > Status (the add-in), or start it with Tools > Macro > Run > Documents\\OpenSketch\\OpenSketch.swb. Paste your add-in key from your CAD Automation dashboard.",
+                Text = "2. In SOLIDWORKS: KEVOS CAD > Status (the add-in), or start it with Tools > Macro > Run > Documents\\OpenSketch\\OpenSketch.swb. Paste your add-in key from your KEVOS CAD dashboard.",
                 Location = new Point(16, 128), Size = new Size(488, 50)
             };
             var copy = new Button { Text = "Copy the macro text", Bounds = new Rectangle(16, 180, 160, 30) };
@@ -344,7 +344,7 @@ namespace OpenSketch.Sw.App
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "BIZOMAT CAD Automation for SOLIDWORKS", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(ex.Message, "KEVOS CAD for SOLIDWORKS", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             Refresh2();
         }

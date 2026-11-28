@@ -1,13 +1,13 @@
-# Code signing KEVOS Bridge
+# Code signing KEVOS CAD
 
 ## What gets signed
 
 | File | What it is | Runs where |
 |---|---|---|
 | `OpenSketch.Sw.dll` | The KEVOS SOLIDWORKS add-in (COM, .NET Framework 4.8, x64) | Inside SOLIDWORKS |
-| `KEVOS.Companion.exe` | The KEVOS Companion (tray app, .NET Framework 4.8, x64) | At Windows sign-in, as the user |
+| `KEVOS.Companion.exe` | The KEVOS CAD Companion (tray app, .NET Framework 4.8, x64) | At Windows sign-in, as the user |
 | `OpenSketchSW.exe` | The earlier per-user installer and fallback launcher | Only when the person runs it |
-| `BIZOMAT-CAD-Automation-<version>-x64.msi` | The installer, holding the three files above | Once per computer, elevated |
+| `KEVOS-CAD-<version>-x64.msi` | The installer, holding the three files above | Once per computer, elevated |
 
 All four are built by GitHub Actions (`.github/workflows/solidworks.yml`): the DLL and EXEs on a Linux runner and
 again on the Windows runner that builds the MSI (`installer/build.ps1`). Signing must happen on the Windows runner:
@@ -35,7 +35,7 @@ Level 2 hardware token or in the certificate authority's cloud signing service. 
 no longer gives EV certificates instant reputation, so both kinds build it as people download. An IV (individual
 validation) certificate shows a person's name instead of a business name.
 
-**Whose name it shows:** the validated legal name. For "BIZOMAT" to show as the publisher, BIZOMAT must be a registered
+**Whose name it shows:** the validated legal name. For "KEVOS CAD" to show as the publisher, its owner must be a registered
 company, or a registered business name with an ABN. The legal entity and ABN are not recorded yet; decide them first.
 
 **Validation documents** (typical; the authority's own list rules): the entity's registration (an ASIC company extract,
@@ -58,7 +58,7 @@ March 2026); check its current country list before relying on it.
    key, PIN or password goes into the repository, a commit or a log.
 2. Back up the signed MSI under `backups/installer/` on a branch (as for the development-signed 0.13.1), then run
    `installer-volume.yml` with `signer` = the new thumbprint: it checks the signature and puts the file where Download
-   for SOLIDWORKS serves it. `tools/laptop/cloudflare.ps1 publish installer` puts it on bizomat.ai/downloads once the
+   for SOLIDWORKS serves it. `wrangler r2 object put` puts it on the service's /downloads once the
    website has R2 read access.
 3. The Companion's updater installs only an MSI from the same publisher as the one installed. The first commercially
    signed release has a new publisher, so computers with a development-signed build install it once by hand (the MSI
@@ -104,13 +104,13 @@ Details for the application form:
 
 | Field | KEVOS answer |
 |---|---|
-| Project name | KEVOS Bridge |
-| Repository | https://github.com/kevinjogin/bizomat-cad (public since 14 Nov 2026; SignPath signs as "SignPath Foundation", not BIZOMAT, so a commercial certificate is the choice for a product sold under the BIZOMAT name) |
+| Project name | KEVOS CAD |
+| Repository | https://github.com/kevinjogin/jogin-cad (private; SignPath signs as "SignPath Foundation", not the product's owner, so a commercial certificate is the choice for a product sold under the BIZOMAT name) |
 | Licence | GNU Affero General Public License v3.0 only |
 | Description | Connects AI apps (Claude, ChatGPT and other MCP clients) to SOLIDWORKS on the user's own Windows computer. A COM add-in runs inside SOLIDWORKS; a tray app keeps a signed outbound link to the user's KEVOS server. |
-| Files to sign | `OpenSketch.Sw.dll`, `KEVOS.Companion.exe`, `OpenSketchSW.exe`, `BIZOMAT-CAD-Automation-<version>-x64.msi` (Authenticode, SHA-256, timestamped) |
+| Files to sign | `OpenSketch.Sw.dll`, `KEVOS.Companion.exe`, `OpenSketchSW.exe`, `KEVOS-CAD-<version>-x64.msi` (Authenticode, SHA-256, timestamped) |
 | Build system | GitHub Actions, GitHub-hosted `windows-latest`, workflow `.github/workflows/solidworks.yml`, job `installer` |
-| Release channel | https://bizomat.ai/downloads/cad/ (`cloudflare.ps1 publish installer`; the GitHub releases are private) |
+| Release channel | https://kevos.com/downloads/ (R2, served by the Worker kevos-cad; the GitHub releases are private) |
 | Maintainers | (your name and GitHub account; reviewers and approvers) |
 
 Once approved, SignPath gives an organization id, a project slug, a signing policy and an API token. Then the

@@ -1,8 +1,8 @@
-/* BIZOMAT CAD Automation app script: fills the Home, CAD Assistant, SOLIDWORKS, Tools, History and Settings pages (app_pages.py) from
+/* KEVOS CAD app script: fills the Home, CAD Assistant, SOLIDWORKS, Tools, History and Settings pages (app_pages.py) from
    the server's API. One file for every page; each part runs only when its elements are on the page. No secret is ever
    written into the page source: keys and addresses are fetched after sign-in and shown only on request. */
 (() => {
-  // The path this app is served under: '' on a host of its own, '/cad' under bizomat.ai. Read from this script's own
+  // The path this app is served under: '' on a host of its own, or the prefix of its public address. Read from this script's own
   // address, so the same file works in both places (opensketch/canonical.py adds the prefix to the server's links).
   const BASE = (() => { try { return new URL(document.currentScript.src).pathname.replace(/\/ui\/app\.js$/, ''); } catch (_) { return ''; } })();
   const page = document.body.dataset.page || '';
@@ -88,12 +88,12 @@
     if ($('signout')) $('signout').hidden = !d.signin;
     return d;
   }
-  function failed(e) { if (!authFailed) { setState('error', 'Connection error'); err(e && e.message === 'Failed to fetch' ? 'This page cannot reach CAD Automation. Check your network; it retries by itself.' : (e && e.message) || 'Something went wrong.'); } }
+  function failed(e) { if (!authFailed) { setState('error', 'Connection error'); err(e && e.message === 'Failed to fetch' ? 'This page cannot reach KEVOS CAD. Check your network; it retries by itself.' : (e && e.message) || 'Something went wrong.'); } }
+  // Live status only while someone uses the page (static/ui/poll.js): nothing while it is hidden or nobody has used it
+  // for two minutes, so the service can sleep; backs off after errors. fn returns false when its request failed.
   function poll(fn, ms) {
-    let timer = null;
-    const run = () => { clearInterval(timer); timer = document.hidden ? null : setInterval(fn, ms); };
-    document.addEventListener('visibilitychange', () => { run(); if (!document.hidden) fn(); });
-    run();
+    if (window.KevosPoll) return window.KevosPoll.attach(fn, ms);
+    return null;
   }
 
   // ---------------------------------------------------------------- lists: assistants and computers
@@ -108,7 +108,7 @@
       const act = el('div', 'row-actions'); const x = el('button', 'link-btn danger', 'Disconnect'); x.type = 'button';
       x.setAttribute('aria-label', 'Disconnect ' + a.name);
       x.addEventListener('click', async () => {
-        if (!confirm('Disconnect ' + a.name + '? It loses access to CAD Automation until you connect it again.')) return;
+        if (!confirm('Disconnect ' + a.name + '? It loses access to KEVOS CAD until you connect it again.')) return;
         try { await api('/api/account/apps/' + encodeURIComponent(a.id), { method: 'DELETE' }); await refresh(); } catch (e) { err(e.message); }
       });
       act.append(x); li.append(dot(true), m, act); ul.append(li);
@@ -168,7 +168,8 @@
         m.append(el('div', '', c.title), el('div', 'meta', [c.device, c.app, when(c.created_at)].filter(Boolean).join(' · ')));
         li.append(m, badge(shown(c))); ul.append(li);
       }
-    } catch (_) { /* the next refresh tries again */ }
+      return true;
+    } catch (_) { return false; /* the next refresh tries again, after a back-off */ }
   }
   if (page === 'home') {
     const task = $('task');
@@ -242,27 +243,12 @@
   // who chose each password (the server keeps only a one-way hash, so nobody can read a password back)
   function pwCell(u) {
     const by = u.password_by;
-    const text = !u.has_password ? (u.bizomat && u.google ? 'BIZOMAT or Google sign-in only' : u.bizomat ? 'BIZOMAT sign-in only' : u.google ? 'Google sign-in only' : 'None yet')
+    const text = !u.has_password ? (u.google ? 'Google sign-in only' : 'None yet')
       : by === 'owner' ? 'Set by you' : by === 'suggested' ? 'Kept the suggested one'
       : by === 'self' ? (u.role === 'owner' ? 'Yours' : 'Chosen by them') : 'Not recorded';
     const td = el('td'); td.append(el('span', '', text));
     if (u.has_password && u.password_at) td.append(el('span', 'meta', 'Changed ' + new Date(u.password_at * 1000).toLocaleDateString()));
     return td;
-  }
-  // the status report to BIZOMAT ERP (erpstatus.py): on or off, the last report that went through, the last error
-  function paintErp(e) {
-    if (!$('erp-state') || !e) return;
-    const when = (t) => new Date(t * 1000).toLocaleString();
-    if (!e.on) {
-      $('erp-state').textContent = 'Off. It turns on with Sign in with BIZOMAT, when the BIZOMAT client secret is set on this server.';
-      $('erp-ok').textContent = ''; $('erp-err').textContent = ''; return;
-    }
-    $('erp-state').textContent = 'On. Reports go to ' + e.address + ' every ' + Math.round(e.every_s / 60) + ' minutes, and soon after a computer connects or a job finishes.'
-      + (e.running ? '' : ' The reporter is not running: restart the server.');
-    $('erp-ok').textContent = e.last_ok ? 'Last report: ' + when(e.last_ok) + ', ' + e.accounts + (e.accounts === 1 ? ' person' : ' people')
-      + (e.left_out ? '. Left out: ' + e.left_out + ' (email not confirmed).' : '.') : 'No report has gone through yet.';
-    $('erp-err').textContent = e.last_error ? 'Last error: ' + when(e.last_error.at) + ': ' + e.last_error.message
-      + (e.failures ? ' (' + e.failures + ' in a row)' : e.last_ok && e.last_ok > e.last_error.at ? ' Reports have gone through since.' : '') : 'No errors.';
   }
   async function loadPeople() {
     try {
@@ -307,7 +293,6 @@
         li.append(m, x); ul.append(li);
       }
       $('open-signup').checked = !!(d.settings && d.settings.open_signup);
-      paintErp(d.erp);
       err('');
     } catch (er) { failed(er); }
   }
@@ -322,7 +307,7 @@
           body: JSON.stringify({ email, name: $('add-name').value.trim(), password: pw }) });
         const box = $('add-done'); box.textContent = '';
         box.append(el('div', '', 'Account created for ' + email + '. Give them: the address ' + location.origin + ', their email and this password. '
-          + 'They install CAD Automation for SOLIDWORKS and sign in when the pairing step opens the browser. This is the last time it is shown.'));
+          + 'They install KEVOS CAD for SOLIDWORKS and sign in when the pairing step opens the browser. This is the last time it is shown.'));
         const row = el('div', 'input-group'); row.style.marginTop = 'var(--s-3)';
         const shown = el('input', 'input'); shown.readOnly = true; shown.defaultValue = pw; shown.spellcheck = false; shown.setAttribute('aria-label', 'Password for ' + email);
         const cb = el('button', 'btn', 'Copy'); cb.type = 'button'; cb.addEventListener('click', () => copy(pw, cb));
@@ -357,7 +342,8 @@
       }
       paintState(); renderApps(); renderPcs(); if (page === 'home') paintHome();
       if (!$('err').hidden && $('state') && $('state').dataset.state !== 'error') err('');
-    } catch (e) { failed(e); }
+      return true;
+    } catch (e) { failed(e); return false; }
   }
   if (['home', 'assistant', 'solidworks', 'settings', 'tools', 'admin'].includes(page)) {
     refresh(true);

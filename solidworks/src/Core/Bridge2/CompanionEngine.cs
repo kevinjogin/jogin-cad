@@ -123,6 +123,10 @@ namespace OpenSketch.Sw.Bridge
         public string Cloud = "Starting";
         public bool CloudConnected;
         public bool Paused;
+        /// <summary>Disconnected by the person (Connect turns it back on).</summary>
+        public bool Disconnected;
+        /// <summary>Disconnect was chosen while a command still ran: it takes effect when the command is done.</summary>
+        public bool DisconnectPending;
         public int SolidWorksProcesses;
         public List<Dictionary<string, object>> Instances = new List<Dictionary<string, object>>();
         public int CommandsRun;
@@ -134,7 +138,7 @@ namespace OpenSketch.Sw.Bridge
     }
 
     /// <summary>
-    /// The BIZOMAT Companion's core (KEVOS.Companion.exe): holds the computer's registration, keeps the signed long poll to the gateway alive
+    /// The KEVOS CAD Companion's core (KEVOS.Companion.exe): holds the computer's registration, keeps the signed long poll to the gateway alive
     /// (heartbeat, backoff, reconnect), accepts SOLIDWORKS add-ins on the local pipe, and moves each command from the
     /// gateway to the right SOLIDWORKS and its acknowledgment, progress and result back. Every command is checked
     /// here before it reaches SOLIDWORKS: the gateway's signature (key pinned at pairing), that it is for this
@@ -194,11 +198,11 @@ namespace OpenSketch.Sw.Bridge
             seen = new ReplayGuard(Path.Combine(o.DataDir, "seen.json"));
             Config = DeviceConfig.Load(cfgPath);
             if (string.IsNullOrEmpty(Config.GatewayUrl)) Config.GatewayUrl = DeviceConfig.CurrentAddress(o.GatewayUrl);
-            // A computer paired with an earlier address of CAD Automation moves to https://bizomat.ai/cad and stays paired.
+            // DeviceConfig.CurrentAddress keeps the saved address (KEVOS CAD moves no computer from another service).
             var current = DeviceConfig.CurrentAddress(Config.GatewayUrl);
             if (current != Config.GatewayUrl)
             {
-                this.log("CAD Automation's address " + Config.GatewayUrl + " is now " + current + "; this computer stays paired.");
+                this.log("KEVOS CAD's address " + Config.GatewayUrl + " is now " + current + "; this computer stays paired.");
                 Config.GatewayUrl = current;
                 if (Config.Paired) Config.Save(cfgPath);
             }
@@ -296,8 +300,39 @@ namespace OpenSketch.Sw.Bridge
             cloud?.Dispose();
         }
 
-        /// <summary>Retry the cloud link now (network came back, the PC woke up).</summary>
+        /// <summary>Retry the cloud link now (network came back, the PC woke up). It polls with the session it has: a
+        /// service that sleeps answers that poll without starting, and only a service that restarted asks for a hello.</summary>
         public void Kick() => kick.Set();
+
+        /// <summary>Connect (true) or Disconnect (false) this computer from the service. Disconnect stops every request
+        /// (no polls, no heartbeats, no hello), so the service is never woken for this computer; a command already running
+        /// in SOLIDWORKS finishes and its result is delivered first. Kept across restarts.</summary>
+        public void SetConnected(bool connect)
+        {
+            if (Config.Disconnected == !connect) return;
+            Config.Disconnected = !connect;
+            if (Config.Paired || !connect) Config.Save(cfgPath);
+            log(connect ? "connected by the user" : WorkLeft() ? "disconnect asked: after the running command" : "disconnected by the user");
+            BroadcastState();
+            Changed?.Invoke();
+            kick.Set();
+        }
+
+        public bool Disconnected => Config.Disconnected;
+
+        /// <summary>A command still runs in SOLIDWORKS, or a result waits to be delivered.</summary>
+        bool WorkLeft()
+        {
+            lock (gate) if (inflight.Count > 0) return true;
+            try
+            {
+                return Directory.GetFiles(outboxDir, "*.json").Length > 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
 
         public void SetPaused(bool paused)
         {
@@ -329,7 +364,8 @@ namespace OpenSketch.Sw.Bridge
             var s = new CompanionStatus
             {
                 Paired = Config.Paired, DeviceName = Config.DeviceName, DeviceId = Config.DeviceId, Account = Config.Account, Gateway = Config.GatewayUrl,
-                Cloud = cloudState, CloudConnected = cloudConnected, Paused = Paused, CommandsRun = commandsRun, LastCommand = lastCommand, LastError = lastError
+                Cloud = cloudState, CloudConnected = cloudConnected, Paused = Paused, CommandsRun = commandsRun, LastCommand = lastCommand, LastError = lastError,
+                Disconnected = Config.Disconnected && !WorkLeft(), DisconnectPending = Config.Disconnected && WorkLeft()
             };
             try
             {
@@ -366,7 +402,7 @@ namespace OpenSketch.Sw.Bridge
             using (var c = new CloudLink(gateway, key, "pairing", log, o.HttpHandler?.Invoke()))
             {
                 var r = c.PairStart(name, o.MachineName, o.OsName, o.Version);
-                if (r.Status != 200) throw new IOException("The CAD Automation server refused pairing: " + r.ErrorMessage);
+                if (r.Status != 200) throw new IOException("The KEVOS CAD server refused pairing: " + r.ErrorMessage);
                 var t = new PairingTicket
                 {
                     PairId = J.Str(r.Json, "pair_id"), UserCode = J.Str(r.Json, "user_code"), Url = J.Str(r.Json, "verification_uri_complete"),
@@ -492,21 +528,38 @@ namespace OpenSketch.Sw.Bridge
             {
                 if (!Config.Paired)
                 {
-                    SetCloud(Config.Revoked ? "Removed from your CAD Automation account: pair again" : "Not registered: pair this computer", false);
+                    SetCloud(Config.Revoked ? "Removed from your KEVOS CAD account: pair again" : "Not registered: pair this computer", false);
                     kick.WaitOne(TimeSpan.FromSeconds(5));
+                    continue;
+                }
+                if (Config.Disconnected && !WorkLeft())
+                {
+                    // nothing at all goes to the service until Connect (it wakes the loop with kick)
+                    SetCloud("Disconnected: choose Connect to use KEVOS CAD on this computer", false);
+                    kick.WaitOne(TimeSpan.FromMinutes(10));
                     continue;
                 }
                 try
                 {
                     var c = MakeCloud();
-                    Hello(c, stop);
-                    backoff = 1.0;
-                    SetCloud("Connected to " + c.Gateway, true);
+                    // After a network error, a sleep or a wake the link polls again with the session it has, without a
+                    // hello: a sleeping service answers that poll without starting (cloudflare/mcp/src/gate.ts), and a
+                    // service that restarted answers 409, and only then this computer says hello.
+                    if (session == null)
+                    {
+                        Hello(c, stop);
+                        SetCloud("Connected to " + c.Gateway, true);
+                    }
                     FlushOutbox(c, stop);
-                    while (!stop.IsCancellationRequested && session != null)
+                    while (!stop.IsCancellationRequested && session != null && !(Config.Disconnected && !WorkLeft()))
                     {
                         if (statusDirty || DateTime.UtcNow - lastStatusPost > TimeSpan.FromSeconds(60)) PostStatus(c, stop);
                         var r = c.Get($"/v2/device/next?session={Uri.EscapeDataString(session)}&wait=25", 40, stop);
+                        if (r.Status == 204 || r.Status == 200)
+                        {
+                            backoff = 1.0;
+                            if (!cloudConnected) SetCloud("Connected to " + c.Gateway, true);
+                        }
                         if (r.Status == 204) continue;
                         if (r.Status == 200)
                         {
@@ -537,7 +590,7 @@ namespace OpenSketch.Sw.Bridge
                 }
                 catch (Exception ex) when (!stop.IsCancellationRequested)
                 {
-                    session = null;
+                    // the session is kept: the next try polls with it (no hello, so a sleeping service stays asleep)
                     lastError = ex.Message;
                     var wait = backoff * (0.5 + rnd.NextDouble());   // jitter, so many PCs do not retry in step
                     SetCloud($"Offline ({Short(ex)}); retrying in {(int)Math.Ceiling(wait)} s", false);
@@ -558,7 +611,7 @@ namespace OpenSketch.Sw.Bridge
             Config.Revoked = true;
             Config.Save(cfgPath);
             session = null;
-            SetCloud("Removed from your CAD Automation account: pair again", false);
+            SetCloud("Removed from your KEVOS CAD account: pair again", false);
         }
 
         void Hello(CloudLink c, CancellationToken stop)
@@ -575,7 +628,7 @@ namespace OpenSketch.Sw.Bridge
                                 "os", o.OsName, "installations", o.Installations(), "instances", inst, "paused", Paused, "inflight", infl);
             var r = c.PostJson("/v2/device/hello", hello, 30, stop);
             if (r.Status == 401) throw new UnauthorizedAccessException(r.ErrorCode + ": " + r.ErrorMessage);
-            if (r.Status == 426) throw new IOException("This BIZOMAT Companion is too old for the server: update " + BrandArt.Package + ".");
+            if (r.Status == 426) throw new IOException("This KEVOS CAD Companion is too old for the server: update " + BrandArt.Package + ".");
             if (r.Status != 200) throw new IOException("hello: HTTP " + r.Status + " " + r.ErrorMessage);
             var kids = J.Strs(J.Obj(r.Json, "keys"), "command_kids") ?? new List<string>();
             if (!kids.Contains(gatewayKid))
@@ -742,7 +795,7 @@ namespace OpenSketch.Sw.Bridge
             }
             if (Paused)
             {
-                Reject(cid, "PAUSED", $"CAD Automation is paused on {Config.DeviceName} by the person at that computer.", "policy");
+                Reject(cid, "PAUSED", $"KEVOS CAD is paused on {Config.DeviceName} by the person at that computer.", "policy");
                 return;
             }
             var inst = Choose(cmd);
@@ -764,7 +817,7 @@ namespace OpenSketch.Sw.Bridge
                 var running = o.SolidWorksProcesses() > 0;
                 Reject(cid, "INSTANCE_NOT_RUNNING", running
                            ? $"SOLIDWORKS is running on {Config.DeviceName} but the add-in is not loaded. In SOLIDWORKS: Tools > Add-Ins, tick {BrandArt.Product} (Active and Start Up)."
-                           : $"SOLIDWORKS is not running on {Config.DeviceName}. Open SOLIDWORKS there; CAD Automation connects by itself.");
+                           : $"SOLIDWORKS is not running on {Config.DeviceName}. Open SOLIDWORKS there; KEVOS CAD connects by itself.");
                 return;
             }
             Ack(cid, "accepted");

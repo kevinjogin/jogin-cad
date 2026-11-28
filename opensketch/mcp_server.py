@@ -21,13 +21,13 @@ from mcp.server.streamable_http_manager import StreamableHTTPASGIApp
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
 
-from . import auth, tenancy, uploads
+from . import auth, uploads
 
-NAME = "BIZOMAT CAD Automation"  # the name AI apps show for this connector (it was "CADOS" until November 2026)
+NAME = "KEVOS CAD"  # the name AI apps show for this connector ("CADOS", "BIZOMAT CAD Automation", then "JOGIN CAD", until 27 Nov 2026)
 PATHS = ("/mcp", "/solidworks/mcp")  # the first is the address people are given; the second is kept for early connectors
 
-INSTRUCTIONS = """BIZOMAT CAD Automation: you build native SOLIDWORKS parts and assemblies in the user's own files, in
-the SOLIDWORKS running on their computer (through the BIZOMAT CAD Automation add-in). Everything you make is a real
+INSTRUCTIONS = """KEVOS CAD: you build native SOLIDWORKS parts and assemblies in the user's own files, in
+the SOLIDWORKS running on their computer (through the KEVOS CAD add-in). Everything you make is a real
 SOLIDWORKS feature:
 sketches with relations and dimensions, extrudes, revolves, holes, fillets, patterns, mates.
 
@@ -98,10 +98,7 @@ def request_upload(filename: Annotated[str, Field(description="The file's name, 
     link is for this account only, takes one upload, expires after 10 minutes, and carries no other access; the
     file waits 30 minutes for sw_import. Max 32 MiB."""
     try:
-        cap = MAX_IMPORT_BYTES
-        if tenancy.company():  # inside BIZOMAT ERP: the company's fair-use limit, never above the import limit
-            cap = min(cap, int(tenancy.limits()["uploadMb"]) * 2**20)
-        out = uploads.create(_who(), filename, cap, size_bytes, company=tenancy.company())
+        out = uploads.create(_who(), filename, MAX_IMPORT_BYTES, size_bytes)
     except uploads.UploadError as exc:
         return json.dumps({"error": f"Cannot make an upload link: {exc}"})
     out["how"] = f"curl -sS -T {_shell_quote(filename)} '{out['upload_url']}'"
@@ -120,25 +117,6 @@ def tool_names() -> list[str]:
 
 # ----------------------------------------------------------------------------- HTTP
 
-async def _company_refused(user: dict | None, grant: dict | None, send, headers: list) -> object | None:
-    """Inside BIZOMAT ERP (erplink.py) a request works in one company: the AI connection's, else the person's only
-    company there. Returns the tenancy token to reset afterwards, None outside the ERP, or False after answering 403
-    (the person reconnects the AI assistant and chooses the company)."""
-    if user is None:
-        return None
-    from . import erplink, tenancy
-    try:
-        company = erplink.company_for_connection(user["id"], grant)
-    except erplink.ErpError as e:
-        body = json.dumps({"error": e.code.lower(), "error_description": e.message}).encode()
-        await send({"type": "http.response.start", "status": 403, "headers": headers + [(b"content-type", b"application/json")]})
-        await send({"type": "http.response.body", "body": body})
-        return False
-    if not company:
-        return None
-    return tenancy.set_company(company, erplink.limits_for(company))
-
-
 class _TokenGate:
     """ASGI app for <path>/<key> (a class, so Starlette routes it as ASGI): 404 unless the key is right."""
 
@@ -151,9 +129,6 @@ class _TokenGate:
             await send({"type": "http.response.start", "status": 404, "headers": [(b"content-type", b"text/plain")]})
             await send({"type": "http.response.body", "body": b"Not found"})
             return
-        co = await _company_refused(user, None, send, [])
-        if co is False:
-            return
         token = _mcp_user.set(user)
         corr = _mcp_corr.set(_new_correlation())
         try:
@@ -161,9 +136,6 @@ class _TokenGate:
         finally:
             _mcp_corr.reset(corr)
             _mcp_user.reset(token)
-            if co is not None:
-                from . import tenancy
-                tenancy.reset(co)
 
 
 class _BearerGate:
@@ -197,7 +169,7 @@ class _BearerGate:
             grant = mcpauth.grant_info(tok) if ok else None
             if not ok:
                 body = json.dumps({"error": "invalid_token" if tok else "unauthorized",
-                                   "error_description": "Sign in to BIZOMAT CAD Automation to use it from this app."}).encode()
+                                   "error_description": "Sign in to KEVOS CAD to use it from this app."}).encode()
                 await send({"type": "http.response.start", "status": 401, "headers": cors + [
                     (b"content-type", b"application/json"),
                     (b"www-authenticate", mcpauth.challenge(headers, "invalid_token" if tok else "", path).encode())]})
@@ -208,9 +180,6 @@ class _BearerGate:
             if msg["type"] == "http.response.start":
                 msg = dict(msg, headers=list(msg.get("headers", [])) + cors)
             await send(msg)
-        co = await _company_refused(user, grant, send, cors)
-        if co is False:
-            return
         token = _mcp_user.set(user)
         gtok = _mcp_grant.set(grant)
         corr = _mcp_corr.set(_new_correlation())
@@ -220,9 +189,6 @@ class _BearerGate:
             _mcp_corr.reset(corr)
             _mcp_grant.reset(gtok)
             _mcp_user.reset(token)
-            if co is not None:
-                from . import tenancy
-                tenancy.reset(co)
 
 
 class Endpoint:
@@ -239,7 +205,7 @@ class Endpoint:
         # repeated test lifespans), behind the same mounted gates.
         # Answers stream as server-sent events: the headers go at once and a comment every 15 s (sse-starlette's
         # ping) keeps a tool that waits minutes for SOLIDWORKS (up to 900 s) alive through a proxy that ends a silent
-        # response. Cloudflare, in front of bizomat.ai/cad, answers 524 after 100 s without a byte.
+        # response. Cloudflare answers 524 after 100 s without a byte.
         mcp.streamable_http_app(stateless_http=True, json_response=False,
                                 max_request_body_size=4 * ((MAX_IMPORT_BYTES + 2) // 3) + 65536,
                                 transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
