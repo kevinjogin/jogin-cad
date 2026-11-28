@@ -1,0 +1,43 @@
+{
+ "users": [
+  {
+   "id": "26593a5f4f38",
+   "email": "owner@example.test",
+   "name": "Owner",
+   "role": "owner",
+   "salt": "9996e278e8669df0227912774b27d68a",
+   "hash": "b0cde0703aca6a3be63185b160a5e15e4c6067ba8c15a89ffc94afee902db9d0",
+   "created": 1795831268,
+   "email_verified": true,
+   "pw_by": "self",
+   "pw_at": 1795831268
+  },
+  {
+   "id": "2f1ad2ed3927",
+   "email": "member@example.test",
+   "name": "Member",
+   "role": "member",
+   "salt": "18e20c8428b89df03486a66174d1751d",
+   "hash": "e8d3ce4eece247b3b2d2eabc9f4783f1fdaf85e51f6eb4605157e29124d00075",
+   "created": 1795831268,
+   "email_verified": false,
+   "pw_by": "owner",
+   "pw_at": 1795831268,
+   "mcp_n": 1
+  },
+  {
+   "id": "727f02440808",
+   "email": "tester1-5412dc@testers.opensketch.app",
+   "name": "Internal tester 1",
+   "role": "tester",
+   "salt": "8e925c926e47ede98534457e2b596adc",
+   "hash": "",
+   "created": 1795831268,
+   "email_verified": false
+  }
+ ],
+ "passwords": {
+  "owner@example.test": "correct-horse-1",
+  "member@example.test": "changed-pass-3"
+ }
+}
