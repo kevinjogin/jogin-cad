@@ -12,5 +12,8 @@
   "durable_objects": { "bindings": [{ "name": "GATEWAY", "class_name": "Gateway" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Gateway"] }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "kevos-cad-gateway-dev" }],
+  // the Python server's own static files (style sheets, scripts, fonts, icons): served by Cloudflare without the Worker
+  // or the Durable Object (no request charge, nothing wakes)
+  "assets": { "directory": "../../opensketch/static" },
   "vars": { "KEVOS_PUBLIC_URL": "http://127.0.0.1:8790" }
 }

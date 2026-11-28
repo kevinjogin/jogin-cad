@@ -3,10 +3,11 @@
 //
 // B1: the guide, the computers' list, status, command status and cancel. B3: every SOLIDWORKS command the gateway
 // relays (documents, features with the registry check and the sketch solver, batches, edits, parameters, assemblies,
-// drawings, screenshots). The kernel tools (B4: the KEVOS CAD Engine on the computer) and the file tools (B5: uploads
-// and exports in R2) answer that this build does not have them yet.
+// drawings, screenshots). B4: the kernel tools, in the KEVOS CAD Engine on the computer. B5: files in and out
+// (request_upload, sw_import, sw_export, and the download link of every picture), kept in R2 (src/files.ts).
 
-import { dumps, PyFloat } from '../pyjson';
+import { dumps, parse, PyFloat } from '../pyjson';
+import { ArtifactError, b64decodeStrict, checkFilename, FORMATS, MAX_IMPORT_BYTES, shellQuote, UploadError, type Source } from '../files';
 import { TOOLS, text, textResult, type Content, type ToolFn, type ToolResult } from '../mcp/protocol';
 import { pyRepr, solve } from './features';
 import contract from '../../contract/python-mcp.json';
@@ -22,7 +23,7 @@ const NO_DEVICE_NOTE = 'No computer is registered yet. Install KEVOS CAD for SOL
   + 'Companion opens this site to add the computer.';
 
 /** A file SOLIDWORKS sent with a result. */
-export interface ResultFile { name: string; size: number; bytes(): Promise<Uint8Array> }
+export interface ResultFile { name: string; size: number; bytes(): Promise<Uint8Array>; chunks?(): AsyncIterable<Uint8Array> }
 
 /** One command's outcome as swbridge.call gives it: the body {ok, result, error, code} and the files. */
 export type CallOutcome = [Record<string, unknown>, Record<string, ResultFile>];
@@ -48,7 +49,26 @@ export interface Services {
   /** Can an `engine` command go to the computer `device` names (or the one picked)? Its context, or why not
    * (docs/BRIDGE-PROTOCOL.md, section 10). */
   engine?(device: string | null): EngineRoute;
+  /** This person's files (src/files.ts), with the caller's own address of the service for the links. */
+  files?: FileService;
 }
+
+/** What the file tools may do for one person. */
+export interface FileService {
+  requestUpload(filename: string, sizeBytes: number | null): Promise<Record<string, unknown>>;
+  take(uploadId: string): Promise<[Uint8Array, { filename: string }]>;
+  markImported(uploadId: string, docId: string): Promise<void>;
+  publish(src: Source, fmt: string, name: string): Promise<Record<string, unknown>>;
+  /** swbridge.add_blob / drop_blob: a file kept for SOLIDWORKS to fetch. */
+  addBlob(data: Uint8Array, filename: string): Promise<string>;
+  dropBlob(blobId: string): Promise<void>;
+}
+
+/** A file SOLIDWORKS (or the engine) sent, as a source to publish without holding it whole when it is big. */
+const sourceOfFile = (f: ResultFile): Source => ({
+  size: f.size,
+  chunks: f.chunks ? () => f.chunks!() : async function* () { yield await f.bytes(); },
+});
 
 export type EngineRoute = { ok: true; context: Record<string, unknown> } | { ok: false; message: string; code: string | null };
 
@@ -368,9 +388,23 @@ export function makeTools(s: Services): Record<string, ToolFn> {
     const f = files[(res?.file as string) ?? ''];
     if (err || !f) return json({ error: err || 'SOLIDWORKS sent no picture.' }, true);
     const raw = await f.bytes();
-    const content: Content[] = [{ text: dumps({ ...(res ?? {}) }), type: 'text' }, { data: Buffer.from(raw).toString('base64'), mimeType: 'image/png', type: 'image' }];
+    const meta = { ...(res ?? {}), ...(await pictureLink(raw, (res?.title as string) || 'SOLIDWORKS')) };
+    const content: Content[] = [{ text: dumps(meta), type: 'text' }, { data: Buffer.from(raw).toString('base64'), mimeType: 'image/png', type: 'image' }];
     return { content, isError: false };
   };
+
+  /** sw_preview's artifacts.publish(rec, raw, "png", title): the download_url and expires_at, or nothing when the
+   * picture cannot be stored (it still goes back with the answer). */
+  async function pictureLink(raw: Uint8Array, title: string): Promise<Record<string, unknown>> {
+    if (!s.files) return {};
+    try {
+      const info = await s.files.publish({ size: raw.length, async *chunks() { yield raw; } }, 'png', title);
+      return { download_url: info.download_url, expires_at: info.expires_at };
+    } catch (e) {
+      if (e instanceof ArtifactError) return {};
+      throw e;
+    }
+  }
 
   // ---------------------------------------------------------------- the kernel tools: in the KEVOS CAD Engine on the computer
   /** A kernel tool run whole in the engine (the Python server's own code, so its own answer); `unreachable` answers
@@ -384,13 +418,23 @@ export function makeTools(s: Services): Record<string, ToolFn> {
       return json(code ? { error_code: code, error: msg } : { error: msg }, true);
     }
     const content: Content[] = [];
+    let picture: Uint8Array | null = null;
     for (const c of (res?.content as Record<string, unknown>[]) ?? []) {
       if (c.type === 'image') {
         const f = files[c.file as string];
         if (!f) return json({ error: 'The KEVOS CAD Engine sent no picture.' }, true);
-        content.push({ data: Buffer.from(await f.bytes()).toString('base64'), mimeType: String(c.mimeType ?? 'image/png'), type: 'image' });
+        picture = await f.bytes();
+        content.push({ data: Buffer.from(picture).toString('base64'), mimeType: String(c.mimeType ?? 'image/png'), type: 'image' });
       } else {
         content.push({ text: String(c.text ?? ''), type: 'text' });
+      }
+    }
+    // sw_preview: the engine keeps no files for others to download; the service stores the picture and adds its link
+    // as the Python server's sw_preview does (dict(res, download_url=..., expires_at=...))
+    if (tool === 'sw_preview' && picture && !res?.isError && content[0]?.type === 'text') {
+      const meta = parse(content[0].text);
+      if (meta && typeof meta === 'object' && !Array.isArray(meta) && !(meta instanceof PyFloat)) {
+        content[0] = { text: dumps({ ...meta, ...(await pictureLink(picture, String((meta as Record<string, unknown>).title || 'SOLIDWORKS'))) }), type: 'text' };
       }
     }
     return { content, isError: !!res?.isError };
@@ -409,7 +453,73 @@ export function makeTools(s: Services): Record<string, ToolFn> {
     if (!st.connected) return json({ ...st, how: NOT_CONNECTED }, true);
     return viaEngine('sw_selftest', args, plainError);
   };
-  for (const name of ['sw_export', 'sw_import', 'request_upload']) tools[name] = notYet(name, NO_FILES);
+  // ---------------------------------------------------------------- files in and out (src/files.ts, R2)
+  tools.request_upload = async ({ args }) => {
+    const filename = args.filename as string;
+    if (!s.files) return textResult(dumps({ error: `Cannot make an upload link: request_upload ${NO_FILES}` }));
+    let out: Record<string, unknown>;
+    try { out = await s.files.requestUpload(filename, (args.size_bytes as number | null) ?? null); }
+    catch (e) {
+      if (e instanceof UploadError) return textResult(dumps({ error: `Cannot make an upload link: ${e.message}` }));
+      throw e;
+    }
+    out.how = `curl -sS -T ${shellQuote(filename)} '${out.upload_url}'`;
+    out.next = `sw_import(upload_id="${out.upload_id}")`;
+    return textResult(dumps(out));
+  };
+
+  tools.sw_import = async ({ args }) => {
+    if (!s.status(dev(args)).connected) return json({ error: NOT_CONNECTED }, true);  // before holding the file for SOLIDWORKS
+    if (!s.files) return json({ error: `sw_import ${NO_FILES}` }, true);
+    const uploadId = args.upload_id as string | null;
+    let raw: Uint8Array, filename: string;
+    try {
+      if (uploadId) {
+        const [bytes, meta] = await s.files.take(uploadId);
+        raw = bytes;
+        filename = checkFilename((args.filename as string) || meta.filename);
+      } else {
+        filename = checkFilename(args.filename);
+        if (!args.data) throw new TypeError('Give data or upload_id.');
+        raw = b64decodeStrict(args.data as string);
+      }
+      if (!raw.length || raw.length > MAX_IMPORT_BYTES) throw new TypeError('The file must be 1 byte to 32 MiB.');
+    } catch (e) {
+      if (e instanceof TypeError || e instanceof UploadError) return json({ error: `Cannot import: ${e.message}` }, true);
+      throw e;
+    }
+    const bid = await s.files.addBlob(raw, filename);
+    let res: Record<string, unknown> | null, err: string | null;
+    try {
+      [res, , err] = await run('sw_import', 'import', { filename, folder: args.folder }, dev(args), 600, { file: bid });
+    } finally {
+      await s.files.dropBlob(bid);   // SOLIDWORKS has it (or will never fetch it)
+    }
+    if (uploadId && !err) await s.files.markImported(uploadId, 'solidworks');
+    if (err) return json({ ...(res ?? {}), error: err }, true);
+    return json(res);
+  };
+
+  tools.sw_export = async ({ args }) => {
+    const format = args.format as string;
+    if (['dwg', 'dxf', 'slddrw'].includes(format)) {
+      const old = s.addinTooOld?.(DRAWINGS_FROM, `Exporting ${format.toUpperCase()}`, dev(args));
+      if (old) return json({ error: old }, true);
+    }
+    const [res, files, err] = await run('sw_export', 'export', { doc: args.doc, component: args.component, format }, dev(args), 600);
+    const f = files[(res?.file as string) ?? ''];
+    if (err || !f || !f.size) return json({ error: err || 'SOLIDWORKS sent no file.' }, true);
+    if (!s.files) return json({ error: `sw_export ${NO_FILES}` }, true);
+    // a native copy is named for what it is (a drawing asked for as sldprt is still an .slddrw)
+    const fmt = typeof res?.format === 'string' && Object.hasOwn(FORMATS, res.format) ? res.format : format;
+    let info: Record<string, unknown>;
+    try { info = await s.files.publish(sourceOfFile(f), fmt, (res?.title as string) || 'SOLIDWORKS'); }
+    catch (e) {
+      if (e instanceof ArtifactError) return json({ error: e.message }, true);
+      throw e;
+    }
+    return json({ ...res, ...info });
+  };
 
   // _routed: every tool with a device argument first waits for a computer that is reconnecting after a restart
   for (const t of TOOLS) {

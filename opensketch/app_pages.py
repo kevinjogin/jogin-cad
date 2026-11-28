@@ -199,12 +199,18 @@ def history(base: str = "", admin: bool = False) -> bytes:
     body = """<div class="app-title"><div><span class="eyebrow">History</span><h1>What your assistant has done.</h1>
 <p>Commands sent to your paired computers, newest first: which tool, which computer, which assistant and how it ended.</p></div>
 <button class="btn btn-secondary btn-sm" type="button" id="h-refresh">Refresh</button></div>
+<div class="stack">
 <section class="panel"><div class="panel-body">
 <p class="small muted" id="h-loading">Loading</p>
 <div class="table-wrap" id="h-wrap" hidden><table class="history-table"><thead><tr><th>When</th><th>What</th><th>Computer</th><th>Assistant</th><th>Result</th></tr></thead>
 <tbody id="h-rows"></tbody></table></div>
 <p class="empty" id="h-empty" hidden>No commands yet. When your assistant works on a paired computer, each command appears here.
-Commands over the direct link (without the Companion) are not recorded.</p></div></section>"""
+Commands over the direct link (without the Companion) are not recorded.</p></div></section>
+<section class="panel" aria-labelledby="files-h"><div class="panel-head"><h2 id="files-h">Files</h2><span class="small muted">Downloads last an hour, uploads 30 minutes.</span></div>
+<div class="panel-body"><div class="table-wrap" id="f-wrap" hidden><table class="history-table"><thead><tr><th>When</th><th>File</th><th>Size</th><th>Kind</th><th></th></tr></thead>
+<tbody id="f-rows"></tbody></table></div>
+<p class="empty" id="f-empty" hidden>No files. Exports, pictures and uploads from your assistant appear here while they last.</p></div></section>
+</div>"""
     return _shell("history", body, base, admin)
 
 

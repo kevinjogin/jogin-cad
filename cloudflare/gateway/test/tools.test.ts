@@ -90,8 +90,8 @@ describe('relay tools', () => {
     expect(res.content[1]).toEqual({ data: Buffer.from(png).toString('base64'), mimeType: 'image/png', type: 'image' });
   });
 
-  it('say what this build does not have yet', async () => {
-    const { s } = services(() => ok({}));
+  it('say so when the file store is not there', async () => {
+    const { s } = services(() => [{ ok: true, result: { file: 'a.step' } }, { 'a.step': { name: 'a.step', size: 1, bytes: async () => new Uint8Array(1) } }]);
     expect((await call(s, 'sw_export', { format: 'step' })).text).toBe('{"error": "sw_export is not available in this version of the service yet."}');
   });
 });

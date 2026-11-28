@@ -5,7 +5,8 @@
 // B1: SQLite and the MCP endpoint. B2: accounts, the sign-in gate and pages, OAuth, the MCP endpoint's sign-in (Bearer
 // token from OAuth, or a person's private address /mcp/<key>). B3: the computers (pairing, signed long polls, commands;
 // src/bridge/devices.ts), the add-in's direct link (src/bridge/swlink.ts) and the tools that relay SOLIDWORKS commands.
-// B4 (the engine) and B5 (files and pages) are added in their phases.
+// B4: the kernel tools run in the KEVOS CAD Engine on the computer. B5: files in and out (src/files.ts): upload links,
+// downloads of exports and pictures, in R2, each person's own, removed when they expire (the alarm).
 
 import { DurableObject } from 'cloudflare:workers';
 import { Accounts, type PublicUser } from './auth/accounts';
@@ -18,6 +19,8 @@ import { bridgeRoutes } from './bridge/routes';
 import { Link } from './bridge/swlink';
 import { handleMcp } from './mcp/protocol';
 import { dumps } from './pyjson';
+import { Files, memoryStore, r2Store, MAX_IMPORT_BYTES } from './files';
+import { addinPublished, appApi, appPages, notFoundPage, type AppContext } from './app';
 import { makeTools, RelayError, type EngineRoute, type Services } from './tools';
 import type { Env } from './index';
 
@@ -27,6 +30,7 @@ const OAUTH_CORS = {
 };
 const MCP_CORS = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'mcp-session-id, mcp-protocol-version, www-authenticate' };
 const MCP_PATHS = ['/mcp', '/solidworks/mcp'];
+const UPLOAD_HEADERS = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' };
 const WAKE_WINDOW_MS = 180_000;
 /** swbridge.addin_download(): the add-in package (B5 serves it from R2). */
 const a_download = (base: string) => base + '/api/sw/download';
@@ -50,6 +54,7 @@ export class Gateway extends DurableObject<Env> {
   readonly base: string;
   readonly bridge: Bridge;
   readonly link: Link;
+  readonly files: Files;
   private readonly alt: string[];
   private readonly started = Date.now();
   private readonly waited = new Set<string>();
@@ -71,6 +76,8 @@ export class Gateway extends DurableObject<Env> {
       consentKey: () => this.web.dataSecret('mcp-oauth-consent'),
     });
     const files = env.FILES ? r2Files(env.FILES) : memoryFiles();
+    this.files = new Files(this.db, env.FILES ? r2Store(env.FILES) : memoryStore(), (label) => this.web.dataSecret(label),
+      () => this.web.mcpToken(), (at) => this.wakeAt(at));
     const key = new SigningKey(() => getMeta(this.db, 'bridge-signing-key') ?? undefined, (j) => setMeta(this.db, 'bridge-signing-key', j));
     let bridge: Bridge | null = null;
     this.link = new Link(this.db, (label) => this.web.dataSecret(label), () => bridge!, files,
@@ -80,6 +87,25 @@ export class Gateway extends DurableObject<Env> {
       privateKey: (id) => { const u = this.accounts.getAny(id); return u ? this.web.mcpTokenFor(u) : null; },
       setupMode: () => this.web.mode() === 'setup',
     });
+  }
+
+  /** The alarm at `at` (ms) unless one is set earlier: files expire then (src/files.ts). */
+  private wakeAt(at: number): void {
+    this.ctx.waitUntil((async () => {
+      const cur = await this.ctx.storage.getAlarm();
+      if (cur === null || cur > at) await this.ctx.storage.setAlarm(Math.max(at, Date.now() + 1000));
+    })().catch(() => {}));
+  }
+
+  /** Expired upload links, uploads and downloads are removed; R2 objects without a record once a day. */
+  override async alarm(): Promise<void> {
+    const next = await this.files.sweep();
+    const day = Number(getMeta(this.db, 'files.leftovers') ?? '0');
+    if (Date.now() - day > 86_400_000) {
+      setMeta(this.db, 'files.leftovers', String(Date.now()));
+      await this.files.sweepLeftovers().catch(() => 0);
+    }
+    if (next !== null) await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 1000));
   }
 
   /** Commands waiting in SOLIDWORKS (the health check's busy). */
@@ -150,17 +176,49 @@ export class Gateway extends DurableObject<Env> {
     });
     if (machine) return machine;
     const signedIn = (f: (u: PublicUser) => Response) => user ? f(user) : json({ detail: 'Sign in first.' }, 401);
+    const download = await addinPublished(this.env.FILES ?? null);
     if (path === '/api/sw' && method === 'GET') {
-      return signedIn((u) => json({ key: this.link.keyFor(u.id), server: a.base, status: this.link.status(u.id), download: false }));
+      return signedIn((u) => json({ key: this.link.keyFor(u.id), server: a.base, status: this.link.status(u.id), download }));
     }
     if (path === '/api/sw/key' && method === 'POST') return signedIn((u) => json({ key: this.link.newKey(u.id) }));
     if (path === '/api/solidworks' && method === 'GET') {
       return signedIn((u) => json({
-        server: a.base, key: this.link.keyFor(u.id), status: this.link.status(u.id), download: false, url: a.base + '/mcp',
-        private_url: `${a.base}/mcp/${this.web.mcpTokenFor(u)}`, signin: true, apps: this.oauth.grantsFor(u.id),
+        server: a.base, key: this.link.keyFor(u.id), status: this.link.status(u.id), download, url: this.mcpBase(a.base),
+        private_url: `${this.mcpBase(a.base)}/${this.web.mcpTokenFor(u)}`, signin: true, apps: this.oauth.grantsFor(u.id),
         user: { name: u.name, email: u.email, password_by: u.password_by },
       }));
     }
+
+    // files: the one-time upload link (no sign-in: the link is the key) and the signed downloads
+    const up = /^\/mcp\/uploads\/([^/]+)$/.exec(path);
+    if (up && (method === 'PUT' || method === 'POST')) {
+      const [status, body] = await this.files.receive(up[1], url.searchParams, request);
+      return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...UPLOAD_HEADERS } });
+    }
+    const art = /^\/mcp\/artifacts\/([^/]+)\/([^/]+)$/.exec(path);
+    if (art && (method === 'GET' || method === 'HEAD')) {
+      const got = await this.files.open(art[1], art[2], url.searchParams.get('expires') ?? '', url.searchParams.get('signature') ?? '');
+      if (!got) return json({ detail: 'No such artifact' }, 404);
+      if (method === 'HEAD') await got.body.cancel().catch(() => {});
+      return new Response(method === 'HEAD' ? null : got.body, { headers: {
+        'content-type': got.a.media_type, 'content-length': String(got.size), 'content-disposition': `attachment; filename="${got.a.filename}"`,
+        'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox',
+      } });
+    }
+    // the person's files (the History page): what the service holds for them now, and removing one early
+    if (path === '/api/files' && method === 'GET') return signedIn((u) => json({ files: this.files.list(u.id, a.base) }));
+    const fileM = /^\/api\/files\/([0-9a-f]{32})$/.exec(path);
+    if (fileM && method === 'DELETE') {
+      if (!user) return json({ detail: 'Sign in first.' }, 401);
+      return (await this.files.remove(user.id, fileM[1])) ? json({ ok: true }) : json({ detail: 'No such file of yours.' }, 404);
+    }
+
+    // the account, admin and download APIs and the pages (src/app.ts: server.py's routes, app_pages.py, site.py)
+    const app = this.appContext(request, url, user, a.base);
+    const api = await appApi(app);
+    if (api) return api;
+    const shown = appPages(app);
+    if (shown) return shown;
 
     // OAuth (mcpauth.py and server.py's routes)
     if (method === 'OPTIONS' && (path.startsWith('/.well-known/') || path.startsWith('/oauth/'))) return new Response(null, { status: 204, headers: OAUTH_CORS });
@@ -209,7 +267,26 @@ export class Gateway extends DurableObject<Env> {
     if (['/api/', '/mcp', '/solidworks/mcp', '/v2/', '/oauth/', '/.well-known/', '/healthz'].some((pre) => path.startsWith(pre))) {
       return json({ detail: 'Not Found' }, 404);
     }
-    return new Response('Not found', { status: 404 });
+    return notFoundPage(app) ?? json({ detail: 'Not Found' }, 404);
+  }
+
+  /** The connector address AI apps are given: KEVOS_MCP_URL (an https address ending in /mcp), else <base>/mcp. */
+  mcpBase(base: string): string {
+    const v = ((this.env as unknown as Record<string, string | undefined>).KEVOS_MCP_URL ?? '').trim().replace(/\/+$/, '');
+    return v.startsWith('https://') && v.endsWith('/mcp') && !v.includes(' ') ? v : base + '/mcp';
+  }
+
+  private appContext(request: Request, url: URL, user: PublicUser | null, base: string): AppContext {
+    const e = this.env as unknown as Record<string, string | undefined>;
+    const downloads = (e.KEVOS_DOWNLOADS_URL ?? '').trim().replace(/\/+$/, '');
+    return {
+      request, url, path: url.pathname, method: request.method, user, base, mcpBase: this.mcpBase(base),
+      accounts: this.accounts, oauth: this.oauth, web: this.web, pages: this.web.pages, bridge: this.bridge, link: this.link,
+      files: this.files, bucket: this.env.FILES ?? null, installerUrl: e.KEVOS_INSTALLER_URL ?? null,
+      // brand.downloads_url(): KEVOS_DOWNLOADS_URL, else the service's own (https://kevos.com/downloads)
+      downloadsUrl: /^https?:\/\//.test(downloads) && !downloads.includes(' ') ? downloads : 'https://kevos.com/downloads',
+      release: () => { const r = getMeta(this.db, 'bridge-release'); return r ? JSON.parse(r) : null; },
+    };
   }
 
   private async authorize(request: Request, user: PublicUser | null, a: Addresses): Promise<Response> {
@@ -262,11 +339,13 @@ export class Gateway extends DurableObject<Env> {
 
   /** The MCP answer for a signed-in person: the tools work on that person's computers. */
   private mcp(request: Request, user: PublicUser, grant: { id: string; name: string } | null): Promise<Response> {
-    return handleMcp(request, { tools: makeTools(this.servicesFor(user, grant)), waitUntil: (p) => this.ctx.waitUntil(p) });
+    // links (uploads, downloads) on the address the AI app used (canonical.machine_base on the Python server)
+    const base = this.addresses(request).base;
+    return handleMcp(request, { tools: makeTools(this.servicesFor(user, grant, base)), waitUntil: (p) => this.ctx.waitUntil(p) });
   }
 
   /** What the tools may do for one person in one MCP request (one correlation id, as mcp_server.py gives). */
-  servicesFor(user: PublicUser, grant: { id: string; name: string } | null = null): Services {
+  servicesFor(user: PublicUser, grant: { id: string; name: string } | null = null, base = this.base): Services {
     const pid = user.id;
     const caller = { pid, grant, correlation: ulid('cor') };
     return {
@@ -286,6 +365,14 @@ export class Gateway extends DurableObject<Env> {
       },
       addinTooOld: (needed, what, device) => this.link.addinTooOld(pid, needed, what, device, a_download(this.base)),
       engine: (device) => this.engineRoute(pid, device),
+      files: {
+        requestUpload: (filename, sizeBytes) => this.files.createUpload(pid, filename, MAX_IMPORT_BYTES, sizeBytes, base),
+        take: (id) => this.files.take(id, pid),
+        markImported: (id, docId) => this.files.markImported(id, docId),
+        publish: (src, fmt, name) => this.files.publish(pid, { id: 'solidworks', version: 0, name: 'SOLIDWORKS' }, src, fmt, name, base),
+        addBlob: (data, filename) => this.link.addBlob(pid, data, filename),
+        dropBlob: (bid) => this.link.dropBlob(bid),
+      },
     };
   }
 

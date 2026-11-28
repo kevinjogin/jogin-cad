@@ -581,6 +581,23 @@ def api_artifact(artifact_id: str, filename: str, expires: str = "", signature: 
                                  "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"})
 
 
+@app.get("/api/files")
+def api_files(request: Request):
+    """The person's files the server holds now (History): downloads with their links, pictures, uploads."""
+    owner = store.owner_of(_user(request))
+    files = artifacts.list_for(owner, _base(request)) + uploads.list_for(owner)
+    return {"files": sorted(files, key=lambda f: f.get("created") or 0, reverse=True)}
+
+
+@app.delete("/api/files/{file_id}")
+def api_file_remove(file_id: str, request: Request):
+    """The person removes one of their files before it expires (its download link stops working)."""
+    owner = store.owner_of(_user(request))
+    if artifacts.remove(owner, file_id) or uploads.remove(owner, file_id):
+        return {"ok": True}
+    return JSONResponse({"detail": "No such file of yours."}, status_code=404)
+
+
 _UPLOAD_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
 
 

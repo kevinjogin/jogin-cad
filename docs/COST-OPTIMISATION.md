@@ -292,6 +292,64 @@ tested on staging. Or it can wait for B and then needs no data move at all. That
 Testing at each step: unit tests, the contract suite, a staging deploy with its end-to-end test, the KEVOS checklist
 in a real SOLIDWORKS (docs/KEVOS-TEST-REPORT.md), then a week of staging's billing usage before production.
 
+## 11. Verified with B5 (28 Nov 2026)
+
+What B5 added to the gateway (files in R2, the pages, the account APIs) and what was checked against the US$5 target.
+Measured in code and tests on the branch `cost/kevos-free-cloudflare`; nothing is deployed, so no bill shows it yet.
+
+**The Durable Object.** Still one object (`Gateway`, "main"), awake while computers poll, so its duration stays at most
+128 MB x 30 days = 324,000 GB-s, inside the 400,000 included. Uploads and downloads stream through that same object
+(in 8 MiB parts), so they add requests, not duration. Condition 3 of section 7 holds: a long poll or a heartbeat writes
+nothing to SQLite (`src/bridge/devices.ts`: the last-seen time is written on hello only; one-time proof ids are kept in
+memory). A file adds a few rows (one record per upload or download, removed when it expires).
+
+**Pages.** The style sheets, scripts, fonts and icons are Workers static assets (`wrangler.jsonc` "assets"): Cloudflare
+serves them without running the Worker, so they are not billed as requests and never wake the object. A page view is one
+Worker request and one object request; the app pages poll only while visible and used (`static/ui/poll.js`).
+
+**R2, measured per operation** (`cloudflare/gateway/test/r2cost.test.ts`, the real R2 code with a counting bucket):
+
+| Operation | Class A (writes, lists) | Class B (reads) |
+| --- | --- | --- |
+| An upload up to 8 MiB, then its import | 1 | 1 |
+| An upload of 30 MiB (multipart, four 8 MiB parts), then its import | 6 | 1 |
+| A download of 40 MiB, stored and fetched once | 7 | 1 |
+| A picture (sw_preview, about 200 KB) | 1 | 0 |
+| A file from the computer, per 32 MiB chunk (B3: put and count the parts), then put together | 2, plus 1 | 2 |
+| The daily sweep of leftovers | 1 per 1,000 objects | 0 |
+| Expiry (every file is removed after 10 minutes to an hour) | deletes are free | |
+
+For the month of section 7 (3,000 tool calls), with a generous mix of 300 exports, 300 pictures and 100 uploads: about
+5,000 Class A and 2,000 Class B operations, against 1 million and 10 million included. Every file is removed within an
+hour (downloads), 30 minutes (uploads) or 10 minutes (files from the computer), and each person holds at most 128 MiB,
+so storage stays far below the 10 GB-month included; the whole store is capped at 4 GiB. Egress from R2 is free.
+
+**Result.** B with files, pages and the account APIs stays at **US$5.00 a month** (Workers Paid alone; US$5.50 with
+GST, about AUD 8.53 at 1.55) for the use in section 7: every line of the table in section 7 is unchanged or far below its
+allowance. Beyond about six computers, each adds about US$0.02 a month in object requests.
+
+**Not verified yet.** The real bill: the account's billing usage and spend policies could not be read from here (HTTP
+403: the connection has no billing permission). The figures above are Cloudflare's published prices applied to measured
+operation counts, not an invoice. And while kevos.com is attached to the staging Worker (since 28 Nov 2026), staging's
+Container runs whenever someone works on kevos.com: after the included 25 GiB-hours of memory and 375 vCPU-minutes
+(about six to eight hours of the 3 GiB instance a month), about US$0.10 an hour it runs. B has no Container; the staging
+Container is removed only after B5 passes and the owner approves the cutover.
+
+### Spending limits and alerts (assessment, 28 Nov 2026, read only)
+
+- **Alert in place:** the notification "Billing Budget Alert" (type billing_budget_alert, email), on since 21 Aug 2026,
+  at a total spend of US$0.01. It warns of any charge, including the US$5 subscription itself each month.
+- **Spending limits:** not readable from here (403). Cloudflare's spending limits for Workers and Durable Objects (since
+  13 Nov 2026) block usage when the limit is reached; stored data and the subscription do not count. A limit that is hit
+  stops KEVOS CAD (MCP calls and the computers' polls are refused), so it needs headroom.
+- **Recommended, for the owner to set in the dashboard** (Billing, then Spending limits and Notifications):
+  1. A Workers and Durable Objects spending limit of US$5 above the subscription: never reached by B's expected use
+     (section 7), but it stops a runaway loop or an attack from costing more than a coffee.
+  2. Two more budget alerts, at US$6 and US$10 a month, so the alert that matters is not lost among the monthly US$0.01 one.
+  3. Until the cutover: stop staging when no test runs (detach kevos.com, or the Worker's CAD_PAUSED) so its Container
+     stays inside the included hours.
+  None of these was changed from here.
+
 ## Sources
 
 - https://developers.cloudflare.com/containers/platform/pricing/ (memory and disk provisioned, CPU by active use; egress)

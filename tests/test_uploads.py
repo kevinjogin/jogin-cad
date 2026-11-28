@@ -178,3 +178,33 @@ def test_expired_uploads_are_cleaned_up(tmp_path, monkeypatch):
         assert "expired" in _take(sent["upload_id"])
         assert "expired" in _take(waiting["upload_id"])
         assert [p for p in (store.data_dir() / "uploads").iterdir() if p.name != ".lock"] == []
+
+
+def test_the_person_sees_and_removes_their_own_files():
+    """History's Files (/api/files): the person's uploads and downloads while they last, with links; removing one ends
+    its link; someone else's cannot be removed (the gateway answers the same, cloudflare/gateway/src/files.ts)."""
+    from opensketch import accounts, artifacts
+    owner = _signed_in_owner()
+    me = accounts.find_by_email("owner@example.com")
+    link = uploads.create(me, "a.step", mcp_server.MAX_IMPORT_BYTES)
+    put = owner.put(urlsplit(link["upload_url"]).path + "?" + urlsplit(link["upload_url"]).query, content=b"ISO-10303-21;")
+    assert put.status_code == 201
+    rec = {"id": "solidworks", "version": 0, "name": "SOLIDWORKS"}
+    info = artifacts.publish(rec, b"%PDF-1.7", "pdf", "Bracket", owner=me["id"])
+    other = artifacts.publish(rec, b"%PDF", "pdf", "Theirs", owner="someone-else")
+    files = owner.get("/api/files").json()["files"]
+    assert [f["kind"] for f in files] == ["download", "upload"] or [f["kind"] for f in files] == ["upload", "download"]
+    down = next(f for f in files if f["kind"] == "download")
+    assert down["id"] == info["artifact_id"] and down["filename"] == "Bracket_v0.pdf" and down["size_bytes"] == 8
+    assert down["download_url"] == info["download_url"]
+    up = next(f for f in files if f["kind"] == "upload")
+    assert up["state"] == "received" and up["size_bytes"] == 13 and up["sha256"] == hashlib.sha256(b"ISO-10303-21;").hexdigest()
+    assert other["artifact_id"] not in [f["id"] for f in files]
+    # removing: someone else's file is not found; one's own link stops working
+    assert owner.delete(f"/api/files/{other['artifact_id']}", headers={"Origin": "http://testserver"}).status_code == 404
+    assert owner.delete(f"/api/files/{down['id']}", headers={"Origin": "http://testserver"}).json() == {"ok": True}
+    u = urlsplit(info["download_url"])
+    assert TestClient(server.app).get(u.path + "?" + u.query).status_code == 404
+    assert owner.delete(f"/api/files/{up['id']}", headers={"Origin": "http://testserver"}).json() == {"ok": True}
+    assert owner.get("/api/files").json() == {"files": []}
+    assert TestClient(server.app).get("/api/files").status_code == 401

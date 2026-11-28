@@ -2,7 +2,8 @@
 
 Writes contract/pages.json: the sign-in page template (auth.page_template(): a str.format template with {doctitle},
 {title}, {sub}, {action}, {fields}, {button}, {next}, {top}, {pitch}, {error}, {links}), the privacy page signed in
-and out, the page Content-Security-Policy and the small fragments the forms use. Each is rendered with the public
+and out, the page Content-Security-Policy and the small fragments the forms use; and (B5) every page of the signed-in
+app for the owner and for a member, the product page, the docs and the 404 page, signed in and out. Each is rendered with the public
 address BASE_MARK, which the gateway replaces with its own. tests/test_gateway_contract.py keeps the file current.
 
     python cloudflare/gateway/contract/export_pages.py [--check]
@@ -17,6 +18,9 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("pages.json")
 BASE_MARK = "https://kevos-gateway-base.invalid"
+# the docs page shows the server's own address only when it is https (site.docs: else https://kevos.com), so it is also
+# rendered for a plain http address (a local test)
+HTTP_MARK = "http://kevos-gateway-base.invalid"
 
 
 def _mask(html: str) -> str:
@@ -28,8 +32,18 @@ def export() -> dict:
     os.environ["OPENSKETCH_DATA"] = tempfile.mkdtemp(prefix="kevos-pages-")
     os.environ["OPENSKETCH_PUBLIC_URL"] = BASE_MARK
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    from opensketch import auth, server
+    from opensketch import app_pages, auth, server, site
     return {
+        # B5: the signed-in app (each section, for the owner and for a member), the public pages and the 404 page
+        "app": {name: {"owner": fn(BASE_MARK, True).decode(), "member": fn(BASE_MARK, False).decode()}
+                for name, fn in app_pages.PAGES.items() if name != "admin"},
+        "admin": app_pages.admin(BASE_MARK, True).decode(),
+        "site": {page: {"signed_in": fn(True, BASE_MARK).decode(), "signed_out": fn(False, BASE_MARK).decode()}
+                 for page, fn in (("landing", site.landing), ("docs", site.docs), ("not_found", site.not_found))},
+        "http_mark": HTTP_MARK,
+        "docs_http": {"signed_in": site.docs(True, HTTP_MARK).decode(), "signed_out": site.docs(False, HTTP_MARK).decode()},
+        "page_headers": server.PAGE_HEADERS,
+        "public_headers": server.PUBLIC_HEADERS,
         "base_mark": BASE_MARK,
         "auth_template": auth.page_template(),
         "privacy": {"signed_out": auth.privacy_page(False, BASE_MARK).decode(), "signed_in": auth.privacy_page(True, BASE_MARK).decode()},

@@ -45,6 +45,15 @@ const MIGRATIONS: string[] = [
      effect TEXT, risk TEXT, params_sha256 TEXT, status TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL,
      updated REAL NOT NULL, attempts INTEGER DEFAULT 0, history TEXT, result TEXT, error TEXT, correlation TEXT, client TEXT);
    CREATE INDEX commands_owner ON commands(owner, created);`,
+  // B5: uploads.py and artifacts.py (the bytes are in R2, files/uploads/<id> and files/artifacts/<id>)
+  `CREATE TABLE uploads (id TEXT PRIMARY KEY, owner TEXT NOT NULL, filename TEXT NOT NULL, state TEXT NOT NULL,
+     created INTEGER NOT NULL, expires_at INTEGER NOT NULL, cap INTEGER NOT NULL, size_bytes INTEGER, sha256 TEXT,
+     received_at INTEGER, keep_until INTEGER, doc_id TEXT, imported_at INTEGER, busy INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX uploads_owner ON uploads(owner);
+   CREATE TABLE artifacts (id TEXT PRIMARY KEY, owner TEXT, filename TEXT NOT NULL, format TEXT NOT NULL, media_type TEXT NOT NULL,
+     size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, doc_id TEXT NOT NULL, version INTEGER NOT NULL, created REAL NOT NULL,
+     expires_at INTEGER NOT NULL);
+   CREATE INDEX artifacts_owner ON artifacts(owner);`,
 ];
 
 export function migrate(db: Sql): number {

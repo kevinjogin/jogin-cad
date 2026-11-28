@@ -208,7 +208,33 @@
       $('h-wrap').hidden = list.length === 0; $('h-empty').hidden = list.length > 0; err('');
     } catch (e) { failed(e); } finally { $('h-loading').hidden = true; }
   }
-  if (page === 'history') { on('h-refresh', 'click', loadHistory); loadHistory(); }
+  // the files the service keeps for this person (exports, pictures, uploads), each until it expires
+  const KIND = { download: 'Download', picture: 'Picture', upload: 'Upload' };
+  const UPLOAD = { waiting: 'Upload, waiting for the file', received: 'Upload, ready to import', imported: 'Upload, imported' };
+  function size(n) { return n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+  async function loadFiles() {
+    try {
+      const list = (await api('/api/files')).files || [];
+      const body = $('f-rows'); body.textContent = '';
+      for (const f of list) {
+        const tr = el('tr');
+        const t1 = el('td', '', when(new Date(f.created * 1000).toISOString()));
+        const name = el('td');
+        if (f.download_url) { const a = el('a', '', f.filename); a.href = f.download_url; a.rel = 'noreferrer'; name.append(a); } else name.append(el('span', '', f.filename));
+        const act = el('td'); const x = el('button', 'link-btn danger', 'Remove'); x.type = 'button';
+        x.setAttribute('aria-label', 'Remove ' + f.filename);
+        x.addEventListener('click', async () => {
+          if (!confirm('Remove ' + f.filename + '? Its link stops working.')) return;
+          try { await api('/api/files/' + encodeURIComponent(f.id), { method: 'DELETE' }); loadFiles(); } catch (e) { err(e.message); }
+        });
+        act.append(x);
+        tr.append(t1, name, el('td', '', size(f.size_bytes)), el('td', '', f.kind === 'upload' ? (UPLOAD[f.state] || 'Upload') : KIND[f.kind] || f.kind), act);
+        body.append(tr);
+      }
+      $('f-wrap').hidden = list.length === 0; $('f-empty').hidden = list.length > 0;
+    } catch (e) { failed(e); }
+  }
+  if (page === 'history') { on('h-refresh', 'click', () => { loadHistory(); loadFiles(); }); loadHistory(); loadFiles(); }
 
   // ---------------------------------------------------------------- Settings
   if (page === 'settings') {

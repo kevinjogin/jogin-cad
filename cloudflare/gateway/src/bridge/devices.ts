@@ -152,7 +152,8 @@ class Pending {
 }
 
 /** A file SOLIDWORKS sent for a command: in R2 (or memory), read when a tool needs it. */
-export interface FileRef { name: string; size: number; bytes(): Promise<Uint8Array> }
+/** A file SOLIDWORKS sent: its bytes whole, or piece by piece (the parts as they lie in R2) for big files. */
+export interface FileRef { name: string; size: number; bytes(): Promise<Uint8Array>; chunks?(): AsyncIterable<Uint8Array> }
 export type Files = Record<string, FileRef>;
 
 /** Where command files and the files for SOLIDWORKS live. */
@@ -853,6 +854,7 @@ export class Bridge {
           for (const k of parts) { const b = await store.get(k); if (b) chunks.push(b); }
           return Buffer.concat(chunks);
         },
+        async *chunks() { for (const k of parts) { const b = await store.get(k); if (b) yield b; } },
       };
     }
     return files;

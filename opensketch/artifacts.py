@@ -286,3 +286,38 @@ def preview_record(rec: dict, view: str, width: int, height: int, part_id: str |
         link = {"doc_id": rec["id"], "version": rec["version"], "format": "png", "size_bytes": len(raw),
                 "download_url": None, "note": f"No download link this time: {exc}"}
     return (dict(link, view=view, width=width, height=height, **extra, **report), raw)
+
+
+def link(artifact_id: str, filename: str, expires: int, base: str) -> str:
+    """The signed download link of a stored file, on `base`."""
+    query = urlencode({"expires": expires, "signature": _signature(artifact_id, filename, expires)})
+    return f"{base}/mcp/artifacts/{artifact_id}/{filename}?{query}"
+
+
+def list_for(owner, base: str) -> list[dict]:
+    """The person's downloads the server holds now (the History page): newest first, with their links."""
+    now = time.time()
+    out = []
+    for i in reversed(_items(_directory())):
+        if i.get("owner") != owner or i.get("expires_at", 0) <= now:
+            continue
+        out.append({"id": i["_id"], "kind": "picture" if i.get("format") == "png" else "download", "filename": i["filename"],
+                    "format": i["format"], "size_bytes": i["_size"], "sha256": i.get("sha256"), "created": int(i.get("created") or 0),
+                    "expires_at": i["expires_at"], "download_url": link(i["_id"], i["filename"], i["expires_at"], base)})
+    return out
+
+
+def remove(owner, artifact_id: str) -> bool:
+    """The person removes one of their downloads before it expires. False when it is not theirs (or gone)."""
+    if not re.fullmatch(r"[0-9a-f]{32}", artifact_id or ""):
+        return False
+    directory = _directory()
+    with store.file_lock(directory / ".lock"):
+        try:
+            info = json.loads((directory / f"{artifact_id}.json").read_text())
+        except (OSError, ValueError):
+            return False
+        if info.get("owner") != owner:
+            return False
+        _drop(directory, artifact_id)
+    return True

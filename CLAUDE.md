@@ -260,7 +260,35 @@ UpgradeCode. Everything people read says KEVOS CAD.
   and `test-upgrade.ps1 -Engine` (0.13.0 upgraded to an MSI with the engine; the engine describes itself). CI on Windows (solidworks.yml run 28, 0f05cfd): the engine built (9,036 files, 554 MiB), the smoke test passed
   on CPython 3.12.10, `KEVOS-CAD-0.16.0-x64-UNSIGNED.msi` 214,112,104 bytes. The MCP contract is exported on the
   server's own Python, 3.12 (`export_python.py` refuses another: from 3.13 Python strips docstring indentation, so
-  every tool description changed; the contract had been made on 3.13 and CI failed on it). Next: B5 files and pages.
+  every tool description changed; the contract had been made on 3.13 and CI failed on it).
+  Phase B5 (files, pages and the account APIs, 28 Nov 2026): `src/files.ts` (uploads.py and artifacts.py on R2 and the
+  object's SQLite: one-time signed upload links, PUT/POST `/mcp/uploads/<id>` streamed to R2 in 8 MiB parts (multipart),
+  gzip unzipped with a bound, 32 MiB, refusals and their texts as Python's; `sw_import` (upload_id or base64, Python's
+  strict base64 messages) hands the file to SOLIDWORKS as a blob; `sw_export` and every `sw_preview` picture (the
+  screenshot and the engine's rendered one) stored with a signed link `/mcp/artifacts/<id>/<name>` valid an hour (the same
+  signature scheme, keys and order as Python); each person 32 downloads and 128 MiB (their oldest make room), 4 open
+  links; files from the computer are copied part by part, never whole in memory; at most 3 big transfers at once;
+  expiry by the object's alarm at the next expiry and a daily sweep of R2 objects with no record). The person's files:
+  `GET /api/files`, `DELETE /api/files/<id>` (owner only), shown on History (Files) on both servers (the Python server has
+  the same API: `artifacts.list_for/remove`, `uploads.list_for/remove`). `src/app.ts`: every page of the signed-in app
+  (for the owner and for a member), the product page, the docs and the 404 page, exported from the Python server
+  (`contract/pages.json`, `export_pages.py`; the docs also for a plain http address), the account and admin APIs app.js
+  calls (`/api/account*`, `/api/admin/people`, invites, add, password, suspend, remove (with their files), apps,
+  `/api/connect/new_address`), `/download/solidworks` (and `.sha256`) and `/api/sw/download` from R2; Google sign-in is
+  answered as not available. The static files are Workers static assets (`wrangler.jsonc` "assets": the Python server's
+  `opensketch/static`): no Worker request, nothing wakes. `/downloads/<name>` from R2 in the Worker (`src/downloads.ts`).
+  Tests: 74 vitest (18 for files, 5 measuring R2 operations per file operation, `test/r2cost.test.ts`);
+  `scripts/e2e_bridge.py` side by side with the Python server: the B3/B4 checks, every file check (uploads and their
+  refusals, a 30 MiB upload, an upload cut off half way, imports through the direct link and a paired computer, a 40 MiB
+  export in chunks, downloads with forged, renamed, re-dated and unsigned links, the screenshot's link, a gateway
+  restart with the downloads, the files list and a waiting upload kept) and every page and account API: 184 of 184
+  (28 Nov 2026; transfers on the build machine: a 30 MiB upload 0.4 s, a 40 MiB export in chunks 1.6 s, its download
+  0.6 s, a gateway restart 1.6 s). pytest 442 passed, 2 skipped; the History page checked in Chromium at desktop and
+  phone width.
+  Cost: docs/COST-OPTIMISATION.md section 11 (US$5.00 a month for the use of section 7; R2 about 5,000 Class A and
+  2,000 Class B operations a month; polls write nothing to SQLite; spending limits and alerts assessed, nothing changed).
+  Release checks still open: a real SOLIDWORKS with the engine on the owner's PC, and a commercial code-signing
+  certificate for the installer (Smart App Control blocks the self-signed one; it is never to be turned off).
 
 ## SOLIDWORKS add-in and tools
 

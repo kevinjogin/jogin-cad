@@ -15,6 +15,7 @@ owner, then runs:
 from __future__ import annotations
 
 import base64
+import hashlib
 import contextlib
 import json
 import os
@@ -52,7 +53,25 @@ def check(ok: bool, what: str, detail: str = "") -> None:
 
 # ------------------------------------------------------------------ what SOLIDWORKS answers (the same on both servers)
 
-def answer(op: str, args: dict) -> tuple[dict, dict[str, bytes]]:
+def big_file(size: int) -> bytes:
+    """Deterministic bytes, the same on both servers (an export that needs several chunks)."""
+    import random
+    return random.Random(size).randbytes(size)
+
+
+EXPORT_SIZES = {"x_t": 40 * 1024 * 1024}   # a Parasolid of 40 MiB: two chunks from the Companion, R2 in parts
+
+
+def answer(op: str, args: dict, files_in: dict[str, bytes] | None = None) -> tuple[dict, dict[str, bytes]]:
+    if op == "import":
+        raw = (files_in or {}).get("file", b"")
+        return {"doc": f"C:\\OS\\Imported\\{args.get('filename')}.SLDPRT", "kind": "part", "bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest()}, {}
+    if op == "export":
+        fmt = args.get("format")
+        data = big_file(EXPORT_SIZES[fmt]) if fmt in EXPORT_SIZES else f"{fmt} of Box".encode()
+        return {"file": f"Box.{fmt}", "format": "slddrw" if fmt == "sldprt" and args.get("doc") == "Box.SLDDRW" else fmt,
+                "title": "Box", "size": len(data)}, {f"Box.{fmt}": data}
     if op == "status":
         return {"sw_version": "30.5.0", "docs": [{"doc": "C:\\OS\\Box.SLDPRT", "title": "Box", "kind": "part", "active": True, "unsaved": False}]}, {}
     if op == "screenshot":
@@ -69,7 +88,7 @@ def answer(op: str, args: dict) -> tuple[dict, dict[str, bytes]]:
 
 
 def companion_handler(op, params, files_in, files_out):
-    res, files = answer(op, params)
+    res, files = answer(op, params, files_in)
     files_out.update(files)
     return res
 
@@ -103,7 +122,12 @@ class Addin:
                 self.got.append(cmd)
                 body = {"session": self.session, "id": cmd["id"]}
                 try:
-                    res, files = answer(cmd["op"], cmd["args"])
+                    files_in = {}
+                    for name, path in (cmd.get("blobs") or {}).items():   # files for SOLIDWORKS (a STEP to import)
+                        g = c.get(self.base + path, headers=self.h)
+                        assert g.status_code == 200, g.text
+                        files_in[name] = g.content
+                    res, files = answer(cmd["op"], cmd["args"], files_in)
                     for name, raw in files.items():
                         u = c.post(self.base + "/mcp/sw/file", params={"session": self.session, "id": cmd["id"], "name": name},
                                    content=raw, headers=self.h)
@@ -187,6 +211,10 @@ VOLATILE = [
     (re.compile(r'"(id|device_id)": "c\d+"'), r'"\1": "c<n>"'),
     (re.compile(r"\b(\d+) s ago"), "<n> s ago"),
     (re.compile(r"http://127\.0\.0\.1:879[01]"), "<this server>"),  # each server names its own address
+    # files (B5): ids, link signatures and expiry times are each server's own; sizes and SHA-256 are the file's
+    (re.compile(r"\b[0-9a-f]{32}\b"), "<id>"),
+    (re.compile(r"expires=\d+&signature=[0-9a-f]{64}"), "expires=<t>&signature=<sig>"),
+    (re.compile(r'"expires_at": \d+'), '"expires_at": <t>'),
 ]
 
 
@@ -225,6 +253,364 @@ def same(py: Server, gw: Server, tool: str, args: dict, label: str = "", drop: t
     return a, b
 
 
+# ------------------------------------------------------------------ files in and out (B5: R2 on the gateway)
+
+def put(link: dict, body, headers: dict | None = None) -> httpx.Response:
+    return httpx.put(link["upload_url"], content=body, headers=headers or {}, timeout=300)
+
+
+class Raw:
+    """An HTTP answer read from a socket (status and body), for requests a client cannot finish."""
+    def __init__(self, status_code: int, text: str):
+        self.status_code, self.text, self.headers = status_code, text, {}
+
+
+def declared(link: dict, size: int) -> Raw:
+    """PUT with a Content-Length over the limit and no body: the server must refuse from the header alone."""
+    import socket
+    from urllib.parse import urlsplit
+    u = urlsplit(link["upload_url"])
+    with socket.create_connection((u.hostname, u.port), timeout=60) as sock:
+        sock.sendall(f"PUT {u.path}?{u.query} HTTP/1.1\r\nHost: {u.netloc}\r\nContent-Length: {size}\r\n\r\n".encode())
+        data = b""
+        while b"\r\n\r\n" not in data:
+            data += sock.recv(65536)
+        head, _, body = data.partition(b"\r\n\r\n")
+        length = int(re.search(rb"(?i)content-length: *(\d+)", head).group(1)) if re.search(rb"(?i)content-length", head) else None
+        while length is not None and len(body) < length:
+            body += sock.recv(65536)
+        if length is None:   # chunked
+            while not body.endswith(b"0\r\n\r\n"):
+                body += sock.recv(65536)
+            out, rest = b"", body
+            while rest:
+                n, _, rest = rest.partition(b"\r\n")
+                k = int(n, 16)
+                if k == 0:
+                    break
+                out, rest = out + rest[:k], rest[k + 2:]
+            body = out
+    return Raw(int(head.split()[1]), body.decode())
+
+
+def same_http(label: str, a: httpx.Response, b: httpx.Response, headers: tuple[str, ...] = ()) -> None:
+    ta, tb = (a.status_code, norm(a.text), *[a.headers.get(h) for h in headers]), (b.status_code, norm(b.text), *[b.headers.get(h) for h in headers])
+    check(ta == tb, label, f"python:  {ta}\n      gateway: {tb}")
+
+
+def forget_computers(s: Server) -> None:
+    """Remove every paired computer: one the last section just closed still counts as online for a minute, and a
+    command would go to it rather than to the direct link."""
+    for d in s.web.get("/api/devices").json()["devices"]:
+        r = s.web.delete(f"/api/devices/{d['id']}", headers={"Origin": s.base})
+        assert r.status_code == 200, r.text
+
+
+def file_tools(py: Server, gw: Server) -> None:
+    servers = (py, gw)
+    for s in servers:
+        forget_computers(s)
+    print("-- files: upload links (request_upload, PUT)")
+    links = []
+    for s in servers:
+        r = s.call("request_upload", {"filename": "bracket.step", "size_bytes": 64})
+        links.append(json.loads(r["content"][0]["text"]))
+    check(norm(json.dumps(links[0])) == norm(json.dumps(links[1])), "request_upload gives the same answer (a one-time link)",
+          first_diff(norm(json.dumps(links[0])), norm(json.dumps(links[1]))))
+    same(py, gw, "request_upload", {"filename": "../x.step"}, "a name with a folder")
+    same(py, gw, "request_upload", {"filename": "huge.step", "size_bytes": 40 * 2**20}, "too big for an import")
+    step = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
+    hdr = ("content-type", "cache-control", "referrer-policy", "x-content-type-options")
+    rs = [put(l, step) for l in links]
+    same_http("the upload is taken (201): name, size, SHA-256 and what to do next", *rs, headers=hdr)
+    same_http("a second upload to the same link is refused (409)", *[put(l, step) for l in links], headers=hdr)
+    forged = [dict(l, upload_url=re.sub(r"signature=[0-9a-f]{64}", "signature=" + "0" * 64, l["upload_url"])) for l in links]
+    same_http("a link with a forged signature is a plain 404", *[put(l, step) for l in forged])
+    crossed = dict(links[0], upload_url=links[0]["upload_url"].replace(py.base, gw.base))
+    r = put(crossed, step)
+    check(r.status_code == 404, "the Python server's link opens nothing on the gateway", r.status_code)
+    same(py, gw, "sw_import", {"upload_id": "0" * 32}, "no computer: says so before reading the file")
+
+    print("-- files: refusals and large uploads")
+    fresh = lambda name: [json.loads(s.call("request_upload", {"filename": name})["content"][0]["text"]) for s in servers]  # noqa: E731
+    ls = fresh("empty.step")
+    same_http("an empty body is refused (400)", *[put(l, b"") for l in ls])
+    same_http("a form instead of the bytes is refused (400)", *[put(l, b"--x--", {"content-type": "multipart/form-data; boundary=x"}) for l in ls])
+    same_http("a body declared over the import limit is refused before it is read (413)", *[declared(l, 33 * 2**20 + 1) for l in ls])
+    import gzip as _gz
+    same_http("a damaged gzip body is refused (400)", *[put(l, _gz.compress(step * 50)[:40], {"content-encoding": "gzip"}) for l in ls])
+    same_http("a gzip bomb stops at the limit (413)", *[put(l, _gz.compress(b"\0" * (40 * 2**20)), {"content-encoding": "gzip"}) for l in ls])
+    same_http("after the refusals the same link still takes the file, gzipped", *[put(l, _gz.compress(step), {"content-encoding": "gzip"}) for l in ls])
+    big = big_file(30 * 2**20)
+    ls = fresh("large.x_t")
+    times = []
+    for l in ls:
+        t0 = time.monotonic()
+        r = put(l, big)
+        times.append(time.monotonic() - t0)
+        rs.append(r)
+    same_http(f"a 30 MiB upload (python {times[0]:.1f} s, gateway {times[1]:.1f} s)", rs[-2], rs[-1])
+    TIMINGS["upload 30 MiB"] = times
+    large = ls
+
+    # an upload cut off half way: nothing is kept and the link can be used again
+    ls = fresh("cut.step")
+    import socket
+    from urllib.parse import urlsplit
+    for l in ls:
+        u = urlsplit(l["upload_url"])
+        sock = socket.create_connection((u.hostname, u.port), timeout=30)
+        sock.sendall(f"PUT {u.path}?{u.query} HTTP/1.1\r\nHost: {u.netloc}\r\nContent-Length: {8 * 2**20}\r\n\r\n".encode() + b"x" * 2**20)
+        sock.close()
+    again = []
+    for l in ls:
+        for _ in range(60):   # the server notices the cut connection, then frees the link
+            r = put(l, step)
+            if r.status_code != 409:
+                break
+            time.sleep(0.5)
+        again.append(r)
+    same_http("an upload cut off half way leaves nothing, and the link takes the file again", *again)
+
+    print("-- files: sw_import and sw_export through the add-in's direct link")
+    addins = [Addin(py.base, py.key, "0.10.0"), Addin(gw.base, gw.key, "0.10.0")]
+    try:
+        same(py, gw, "sw_import", {"upload_id": "0" * 32}, "an unknown upload")
+        same(py, gw, "sw_import", {"filename": "a.step"}, "neither data nor upload_id")
+        same(py, gw, "sw_import", {"filename": "small.step", "data": base64.b64encode(step).decode()}, "small file as base64: the bytes reach SOLIDWORKS")
+        same(py, gw, "sw_import", {"filename": "small.step", "data": "abc"}, "base64 with bad padding")
+        a = py.call("sw_import", {"upload_id": links[0]["upload_id"]})
+        b = gw.call("sw_import", {"upload_id": links[1]["upload_id"]})
+        check(norm(a["content"][0]["text"]) == norm(b["content"][0]["text"]) and not b.get("isError")
+              and hashlib.sha256(step).hexdigest() in b["content"][0]["text"],
+              "sw_import(upload_id): the uploaded bytes reach SOLIDWORKS", f"{a['content'][0]['text']}\n      {b['content'][0]['text']}")
+        a = py.call("sw_import", {"upload_id": links[0]["upload_id"]})
+        b = gw.call("sw_import", {"upload_id": links[1]["upload_id"]})
+        check(norm(a["content"][0]["text"]) == norm(b["content"][0]["text"]) and "already imported" in b["content"][0]["text"],
+              "a second import of the same upload says where the first went", b["content"][0]["text"])
+        exp = same(py, gw, "sw_export", {"format": "step"}, "STEP: a download link")
+        same(py, gw, "sw_export", {"format": "dwg"}, "DWG from the add-in 0.10.0")
+        downloads(py, gw, exp, "a STEP export")
+    finally:
+        for x in addins:
+            x.close()
+
+    print("-- files: through a paired computer (chunks, R2 in parts)")
+    comps = [PairedCompanion(py.base, py.email, py.password, name="FILEPC"), PairedCompanion(gw.base, gw.email, gw.password, name="FILEPC")]
+    try:
+        dev = {"device": "FILEPC"}
+        a = py.call("sw_import", {"upload_id": large[0]["upload_id"], **dev})
+        b = gw.call("sw_import", {"upload_id": large[1]["upload_id"], **dev})
+        check(norm(a["content"][0]["text"]) == norm(b["content"][0]["text"]) and hashlib.sha256(big).hexdigest() in b["content"][0]["text"],
+              "sw_import of the 30 MiB upload through the Companion: every byte arrives", f"{a['content'][0]['text']}\n      {b['content'][0]['text']}")
+        t = []
+        res = []
+        for s in servers:
+            t0 = time.monotonic()
+            res.append(s.call("sw_export", {"format": "x_t", **dev}))
+            t.append(time.monotonic() - t0)
+        TIMINGS["export 40 MiB (Companion, chunks)"] = t
+        ta, tb = (norm(r["content"][0]["text"]) for r in res)
+        check(ta == tb and not res[1].get("isError"), f"sw_export of 40 MiB through the Companion (python {t[0]:.1f} s, gateway {t[1]:.1f} s)", first_diff(ta, tb))
+        downloads(py, gw, tuple(res), "the 40 MiB export", big_file(EXPORT_SIZES["x_t"]))
+        same(py, gw, "sw_preview", {"screenshot": True, "width": 400, "height": 300, **dev}, "screenshot with its download link")
+        shots = [json.loads(r["content"][0]["text"]) for r in (py.call("sw_preview", {"screenshot": True, "width": 400, "height": 300, **dev}),
+                                                                gw.call("sw_preview", {"screenshot": True, "width": 400, "height": 300, **dev}))]
+        got = [httpx.get(x["download_url"], timeout=60) for x in shots]
+        check(all(g.status_code == 200 and g.content == PNG and g.headers["content-type"] == "image/png" for g in got),
+              "the screenshot's download link gives the same picture", [g.status_code for g in got])
+
+        print("-- files: the gateway restarts (Durable Object and R2 state kept)")
+        r = gw.call("request_upload", {"filename": "after.step"})
+        pending = json.loads(r["content"][0]["text"])
+        check(put(pending, step).status_code == 201, "an upload waits for sw_import")
+        listed = gw.web.get("/api/files").json()["files"]
+        secs = restart_gateway()
+        TIMINGS["gateway restart"] = [0, secs]
+        g = httpx.get(json.loads(res[1]["content"][0]["text"])["download_url"], timeout=120)
+        check(g.status_code == 200 and hashlib.sha256(g.content).hexdigest() == hashlib.sha256(big_file(EXPORT_SIZES["x_t"])).hexdigest(),
+              f"after a restart ({secs:.1f} s) the 40 MiB download still works", g.status_code)
+        after = gw.web.get("/api/files").json()["files"]
+        check([f["id"] for f in after] == [f["id"] for f in listed], "after a restart the person's files are all there (/api/files)",
+              f"{[f['id'] for f in listed]} vs {[f['id'] for f in after]}")
+        # the real Companion keeps polling through a network error and says hello again when the service answers 409
+        # (restarted); the stand-in stops on both, so it is started again the same way
+        pc = comps[1]
+        pc.th.join(30)
+        pc.hello()
+        pc.th = threading.Thread(target=pc.loop, daemon=True)
+        pc.th.start()
+        for _ in range(60):
+            if json.loads(gw.call("sw_status", dev)["content"][0]["text"]).get("connected"):
+                break
+            time.sleep(1)
+        b = gw.call("sw_import", {"upload_id": pending["upload_id"], **dev})
+        check(not b.get("isError") and hashlib.sha256(step).hexdigest() in b["content"][0]["text"],
+              "after a restart the waiting upload is imported", b["content"][0]["text"][:300])
+    finally:
+        for c in comps:
+            c.close()
+
+    print("-- files: the person's files (gateway only: /api/files)")
+    files = gw.web.get("/api/files").json()["files"]
+    kinds = sorted({f["kind"] for f in files})
+    check(kinds == ["download", "picture", "upload"] and all("download_url" in f for f in files if f["kind"] != "upload"),
+          "History lists the downloads with their links, the pictures and the uploads", kinds)
+    victim = next(f for f in files if f["kind"] == "download")
+    r = httpx.delete(gw.base + f"/api/files/{victim['id']}", timeout=30)
+    check(r.status_code in (401, 403), "removing a file needs the signed-in owner", r.status_code)
+    r = gw.web.delete(f"/api/files/{victim['id']}", headers={"Origin": gw.base})
+    g = httpx.get(victim["download_url"], timeout=30)
+    check(r.status_code == 200 and g.status_code == 404, "the owner removes a download: its link opens nothing any more", (r.status_code, g.status_code))
+
+
+def downloads(py: Server, gw: Server, results: tuple[dict, dict], what: str, want: bytes | None = None) -> None:
+    infos = [json.loads(r["content"][0]["text"]) for r in results]
+    t, got = [], []
+    for i in infos:
+        t0 = time.monotonic()
+        got.append(httpx.get(i["download_url"], timeout=300))
+        t.append(time.monotonic() - t0)
+    TIMINGS[f"download: {what}"] = t
+    hdr = ("content-type", "content-disposition", "cache-control", "referrer-policy", "x-content-type-options", "content-security-policy")
+    a, b = got
+    check(a.status_code == b.status_code == 200 and a.content == b.content and (want is None or b.content == want)
+          and [a.headers.get(h) for h in hdr] == [b.headers.get(h) for h in hdr],
+          f"{what}: the download link gives the same bytes and headers (python {t[0]:.1f} s, gateway {t[1]:.1f} s)",
+          f"{a.status_code} {b.status_code} {[a.headers.get(h) for h in hdr]} {[b.headers.get(h) for h in hdr]}")
+    for label, change in (("a forged signature", lambda u: re.sub(r"signature=[0-9a-f]{64}", "signature=" + "1" * 64, u)),
+                          ("another file name", lambda u: re.sub(r"/([^/?]+)\?", "/Other_v0.step?", u)),
+                          ("a later expiry", lambda u: re.sub(r"expires=(\d+)", lambda m: f"expires={int(m.group(1)) + 60}", u)),
+                          ("no signature", lambda u: u.split("?")[0])):
+        rs = [httpx.get(change(i["download_url"]), timeout=60) for i in infos]
+        same_http(f"{what}: {label} is a plain 404", *rs)
+
+
+TIMINGS: dict[str, list[float]] = {}
+
+
+# ------------------------------------------------------------------ pages and the account APIs (B5)
+
+PAGE_VOLATILE = [
+    (re.compile(r'"(id|by|created|expires|last_login|pw_at|password_at|joined|updated)": ?("[^"]*"|[0-9.e+-]+|null)'), r'"\1": <v>'),
+    (re.compile(r"/join/[A-Za-z0-9_-]{20,}"), "/join/<token>"),
+    (re.compile(r'"key": "oss_[0-9a-f]+"'), '"key": "oss_<k>"'),
+    (re.compile(r"/mcp/[0-9a-f]{32}"), "/mcp/<key>"),
+]
+
+
+def pnorm(text: str) -> str:
+    text = norm(text)
+    for rx, sub in PAGE_VOLATILE:
+        text = rx.sub(sub, text)
+    return text
+
+
+def pages_and_accounts(py: Server, gw: Server) -> None:
+    print("-- pages (the Python server's own, on both)")
+    servers = (py, gw)
+    for path in ("/", "/dashboard", "/assistant", "/solidworks", "/tools", "/history", "/settings", "/admin", "/overview", "/docs"):
+        rs = [s.web.get(path) for s in servers]
+        ok = rs[0].status_code == rs[1].status_code == 200 and pnorm(rs[0].text) == pnorm(rs[1].text)
+        hdr = ("content-type", "cache-control", "x-frame-options", "referrer-policy", "content-security-policy", "x-content-type-options")
+        same_h = [rs[0].headers.get(h) for h in hdr] == [rs[1].headers.get(h) for h in hdr]
+        check(ok and same_h, f"{path}: the same page and headers, signed in as the owner",
+              first_diff(pnorm(rs[0].text), pnorm(rs[1].text)) if not ok else str([(h, rs[0].headers.get(h), rs[1].headers.get(h)) for h in hdr]))
+    anon = [httpx.Client(base_url=s.base, follow_redirects=False, timeout=60) for s in servers]
+    for path in ("/", "/overview", "/docs"):
+        rs = [a.get(path) for a in anon]
+        check(rs[0].status_code == rs[1].status_code == 200 and pnorm(rs[0].text) == pnorm(rs[1].text), f"{path}: the same page for a visitor",
+              first_diff(pnorm(rs[0].text), pnorm(rs[1].text)))
+    rs = [a.get("/dashboard") for a in anon]
+    check([r.status_code for r in rs] == [303, 303] and rs[0].headers["location"] == rs[1].headers["location"], "/dashboard sends a visitor to sign in",
+          [(r.status_code, r.headers.get("location")) for r in rs])
+    rs = [a.get("/no-such-page", headers={"Accept": "text/html"}) for a in anon]
+    check([r.status_code for r in rs] == [303, 303] and rs[0].headers["location"] == rs[1].headers["location"],
+          "a missing page for a visitor: sign in first", [(r.status_code, r.headers.get("location")) for r in rs])
+    rs = [s.web.get("/no-such-page", headers={"Accept": "text/html"}) for s in servers]
+    check([r.status_code for r in rs] == [404, 404] and pnorm(rs[0].text) == pnorm(rs[1].text), "a missing page, signed in: the same branded 404",
+          first_diff(pnorm(rs[0].text), pnorm(rs[1].text)) + f" {[r.status_code for r in rs]}")
+    for f in ("/ui/app.js", "/ui/cados.css", "/fonts/fonts.css", "/favicon.svg"):
+        rs = [a.get(f) for a in anon]
+        check([r.status_code for r in rs] == [200, 200] and rs[0].content == rs[1].content, f"{f}: the same file (Workers static assets on the gateway)",
+              [r.status_code for r in rs])
+
+    print("-- the account and admin APIs")
+
+    def both(method: str, path: str, label: str, **kw) -> list[httpx.Response]:
+        rs = [s.web.request(method, path, headers={"Origin": s.base}, **kw) for s in servers]
+        check(rs[0].status_code == rs[1].status_code and pnorm(rs[0].text) == pnorm(rs[1].text), f"{method} {path} ({label})",
+              f"python:  {rs[0].status_code} {pnorm(rs[0].text)[:700]}\n      gateway: {rs[1].status_code} {pnorm(rs[1].text)[:700]}")
+        return rs
+    both("GET", "/api/account", "the owner, settings, invites, early access")
+    both("GET", "/api/admin/people", "everyone, their computers and AI apps")
+    both("GET", "/api/account/apps", "connected AI apps")
+    inv = both("POST", "/api/account/invites", "a new invite link", json={"note": "for Alex"})
+    both("GET", "/api/account/invites", "the invites")
+    ids = [r.json()["invites"][0]["id"] for r in inv]
+    rs = [s.web.delete(f"/api/account/invites/{i}", headers={"Origin": s.base}) for s, i in zip(servers, ids)]
+    check(pnorm(rs[0].text) == pnorm(rs[1].text) and rs[1].status_code == 200, "DELETE an invite: it stops working", f"{rs[0].text} {rs[1].text}")
+    both("DELETE", "/api/account/invites/nope", "an unknown invite")
+    both("POST", "/api/account/users", "a password too short", json={"email": "m@example.test", "name": "M", "password": "short"})
+    added = both("POST", "/api/account/users", "add a member", json={"email": "member@example.test", "name": "Mem Ber", "password": "member-pass-123"})
+    uids = [r.json()["user"]["id"] for r in added]
+    member = []
+    for s in servers:
+        c = httpx.Client(base_url=s.base, follow_redirects=False, timeout=60)
+        r = c.post("/login", data={"email": "member@example.test", "password": "member-pass-123", "next": "/"})
+        check(r.status_code == 303, f"{s.name}: the member signs in", r.status_code)
+        member.append(c)
+    for path in ("/dashboard", "/history"):
+        rs = [c.get(path) for c in member]
+        check(rs[0].status_code == rs[1].status_code == 200 and pnorm(rs[0].text) == pnorm(rs[1].text), f"{path}: the same page for a member (no Admin)",
+              first_diff(pnorm(rs[0].text), pnorm(rs[1].text)))
+    rs = [c.get("/admin") for c in member]
+    check([r.status_code for r in rs] == [303, 303] and all(r.headers["location"].endswith("/dashboard") for r in rs), "/admin sends a member to Home")
+    rs = [c.get("/api/admin/people") for c in member]
+    check([r.status_code for r in rs] == [403, 403] and rs[0].json() == rs[1].json(), "the admin API refuses a member", [r.text for r in rs])
+    # a member's files are their own: the owner's download is not theirs to remove
+    owner_files = gw.web.get("/api/files").json()["files"]
+    if owner_files:
+        r = member[1].delete(f"/api/files/{owner_files[0]['id']}", headers={"Origin": gw.base})
+        check(r.status_code == 404 and member[1].get("/api/files").json() == {"files": []},
+              "a member sees none of the owner's files and cannot remove one", r.status_code)
+    rs = [s.web.post(f"/api/account/users/{u}/password", json={"password": "new-member-pass-9"}, headers={"Origin": s.base}) for s, u in zip(servers, uids)]
+    check([r.json() for r in rs] == [{"ok": True}] * 2, "the owner sets the member's password", [r.text for r in rs])
+    rs = [c.get("/api/account") for c in member]
+    check([r.status_code for r in rs] == [401, 401], "the member's sessions ended with the new password", [r.status_code for r in rs])
+    rs = [s.web.post(f"/api/account/users/{u}/suspend", json={"suspended": True}, headers={"Origin": s.base}) for s, u in zip(servers, uids)]
+    check(pnorm(rs[0].text) == pnorm(rs[1].text) and rs[1].json()["user"]["suspended"], "suspend the member", f"{rs[0].text} {rs[1].text}")
+    rs = [httpx.post(s.base + "/login", data={"email": "member@example.test", "password": "new-member-pass-9", "next": "/"}) for s in servers]
+    check(rs[0].status_code == rs[1].status_code != 303, "a suspended member cannot sign in", [r.status_code for r in rs])
+    rs = [s.web.post(f"/api/account/users/{u}/suspend", json={"suspended": False}, headers={"Origin": s.base}) for s, u in zip(servers, uids)]
+    check(all(r.status_code == 200 and not r.json()["user"]["suspended"] for r in rs), "resume the member")
+    rs = [s.web.post(f"/api/account/users/{s_id}/password", json={"password": "x" * 12}, headers={"Origin": s.base})
+          for s, s_id in zip(servers, [py.web.get("/api/account").json()["user"]["id"], gw.web.get("/api/account").json()["user"]["id"]])]
+    check([r.status_code for r in rs] == [400, 400] and rs[0].json() == rs[1].json(), "the owner's own password is changed in Settings, not here")
+    rs = [s.web.delete(f"/api/account/users/{u}", headers={"Origin": s.base}) for s, u in zip(servers, uids)]
+    check([r.status_code for r in rs] == [200, 200], "remove the member")
+    both("GET", "/api/admin/people", "after the removal")
+    both("POST", "/api/account/settings", "open sign-up on", json={"open_signup": True})
+    both("POST", "/api/account/settings", "open sign-up off", json={"open_signup": False})
+    old = [s.web.get("/api/solidworks").json()["private_url"] for s in servers]
+    rs = [s.web.post("/api/connect/new_address", headers={"Origin": s.base}) for s in servers]
+    check(all(r.status_code == 200 and r.json()["mcp_url"] != o for r, o in zip(rs, old)) and pnorm(rs[0].text) == pnorm(rs[1].text),
+          "a new private address: the old one stops", [r.text for r in rs])
+    for s, o in zip(servers, old):
+        r = httpx.post(o, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers=ACCEPT, timeout=30)
+        check(r.status_code == 404, f"{s.name}: the old private address opens nothing", r.status_code)
+    for s, r in zip(servers, rs):
+        s.mcp_url = r.json()["mcp_url"]
+    rs = [s.web.get("/download/solidworks") for s in servers]
+    check([r.status_code for r in rs] == [302, 302] and rs[0].headers["location"] == rs[1].headers["location"],
+          "Download for SOLIDWORKS: the same installer address", [(r.status_code, r.headers.get("location")) for r in rs])
+    rs = [s.web.get("/download/solidworks.sha256") for s in servers]
+    check(rs[0].headers.get("location") == rs[1].headers.get("location"), "the installer checksum: the same address")
+    rs = [s.web.get("/api/sw/download") for s in servers]
+    check(rs[0].status_code == rs[1].status_code == 404 and rs[0].json() == rs[1].json(), "the add-in package: not published, the same answer",
+          [r.text for r in rs])
+
+
 # ------------------------------------------------------------------ the kernel tools (B4: the engine on the computer)
 
 def sim_handlers(sim):
@@ -260,6 +646,11 @@ def kernel_tools(py: Server, gw: Server) -> None:
     from tests.test_sw_selftest import SimSW
     from opensketch import sw_selftest
     print("-- the kernel tools: in the Python server, and in the KEVOS CAD Engine on the gateway's computer")
+    for s in (py, gw):
+        forget_computers(s)
+        # a direct link the last section closed still counts as connected for a minute on the server that kept running:
+        # a new add-in key closes it on both
+        assert s.web.post("/api/sw/key", headers={"Origin": s.base}).status_code == 200
     sims = [SimSW(), SimSW()]
     hp, _ = sim_handlers(sims[0])
     hg, he = sim_handlers(sims[1])
@@ -315,6 +706,30 @@ def kernel_tools(py: Server, gw: Server) -> None:
         host.stop()
 
 
+GATEWAY: dict = {}
+
+
+def start_gateway() -> subprocess.Popen:
+    return subprocess.Popen(["npx", "wrangler", "dev", "--port", "8790", "--persist-to", str(TMP / "wrangler"),
+                             "--var", "KEVOS_PUBLIC_URL:http://127.0.0.1:8790"], cwd=GW,
+                            stdout=open(TMP / "wrangler.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+
+
+def restart_gateway() -> float:
+    """Stops wrangler dev (Worker, Durable Object, local R2) and starts it again on the same stored state. Seconds."""
+    procs = GATEWAY["procs"]
+    old = procs[-1]
+    t0 = time.monotonic()
+    os.killpg(old.pid, signal.SIGTERM)
+    try:
+        old.wait(15)
+    except subprocess.TimeoutExpired:
+        os.killpg(old.pid, signal.SIGKILL)
+    procs[-1] = start_gateway()
+    wait_up("http://127.0.0.1:8790")
+    return time.monotonic() - t0
+
+
 @contextlib.contextmanager
 def two_servers():
     """The Python server (port 8791, a fresh data folder) and the gateway (wrangler dev, port 8790, a fresh local state and
@@ -330,9 +745,8 @@ def two_servers():
                                       stdout=open(TMP / "python.log", "w"), stderr=subprocess.STDOUT, start_new_session=True))
         if not had_vars:
             dev_vars.write_text(f"SETUP_KEY={setup_key}\nKEVOS_WAKE_GRACE=0\n")
-        procs.append(subprocess.Popen(["npx", "wrangler", "dev", "--port", "8790", "--persist-to", str(TMP / "wrangler"),
-                                       "--var", "KEVOS_PUBLIC_URL:http://127.0.0.1:8790"], cwd=GW,
-                                      stdout=open(TMP / "wrangler.log", "w"), stderr=subprocess.STDOUT, start_new_session=True))
+        procs.append(start_gateway())
+        GATEWAY["procs"] = procs
         wait_up("http://127.0.0.1:8791")
         wait_up("http://127.0.0.1:8790")
         yield Server("python", "http://127.0.0.1:8791", None), Server("gateway", "http://127.0.0.1:8790", setup_key)
@@ -352,6 +766,10 @@ def two_servers():
 
 
 def summary() -> int:
+    if TIMINGS:
+        print("\nfile transfers (seconds: python, gateway)")
+        for k, (a, b) in TIMINGS.items():
+            print(f"  {k:45s} {a:6.1f} {b:6.1f}")
     bad = [w for ok, w in results if not ok]
     print(f"\n{len(results) - len(bad)} of {len(results)} passed" + (f"; logs in {TMP}" if bad else ""))
     if not bad:
@@ -484,6 +902,8 @@ def main() -> int:
             w.close()
         same(py, gw, "sw_list_devices", {}, "two computers, one online")
 
+        file_tools(py, gw)
+        pages_and_accounts(py, gw)
         kernel_tools(py, gw)
 
     return summary()

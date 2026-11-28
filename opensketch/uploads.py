@@ -241,3 +241,34 @@ def mark_imported(upload_id: str, doc_id: str) -> None:
         (_directory() / f"{upload_id}.bin").unlink(missing_ok=True)
         m.update(state="imported", doc_id=doc_id, imported_at=int(time.time()))
         _write(m)
+
+
+def list_for(owner) -> list[dict]:
+    """The person's uploads the server holds now (the History page): waiting for a file, received, or imported."""
+    now = time.time()
+    out = []
+    with _locked():
+        alive = _cleanup(now)
+    for m in sorted(alive, key=lambda m: m.get("created", 0), reverse=True):
+        if m.get("owner") != owner:
+            continue
+        state = m.get("state")
+        expires = (m["expires_at"] if state == "waiting" else m.get("keep_until", 0) if state == "received"
+                   else m.get("imported_at", 0) + KEEP)
+        if expires < now:
+            continue
+        out.append({"id": m["upload_id"], "kind": "upload", "filename": m["filename"], "state": state,
+                    "size_bytes": m.get("size_bytes"), "sha256": m.get("sha256"), "created": m.get("created"), "expires_at": expires})
+    return out
+
+
+def remove(owner, upload_id: str) -> bool:
+    """The person removes one of their uploads (not one arriving now). False when it is not theirs (or gone)."""
+    if not _ID.fullmatch(upload_id or ""):
+        return False
+    with _locked():
+        m = _read(upload_id)
+        if m is None or m.get("owner") != owner or (_directory() / f"{upload_id}.part").exists():
+            return False
+        _remove(upload_id)
+    return True
