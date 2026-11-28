@@ -136,8 +136,11 @@ UpgradeCode. Everything people read says KEVOS CAD.
   again (19:27 to 21:46); and a deploy kept the running container of the earlier image. Now an unfinished idle check is
   forgotten after 30 s and an unfinished stop after the grace plus 60 s (`gate.ts`), a start past its limit begins
   again, the alarm sets the next alarm first and asks a running server that is not known to answer (`recheck`), and
-  the image a container started from is kept (`image` in the Durable Object's storage): after a deploy the old server
-  is stopped before the next work (or by the alarm), unless a CAD command still runs on it. `?server=1` reports
+  what a container started from is kept (`image` in the Durable Object's storage: the image and the deploy's
+  `OPENSKETCH_VERSION`, so a deploy of the same image with another version counts too; staging's 22:32 UTC run kept the
+  earlier server because only the image was compared, and only when the object was made): it is checked when the object
+  is made, on every request and every alarm, and an outdated server is stopped before the next work (or by the alarm),
+  unless a CAD command still runs on it. `?server=1` reports
   `ready`, `gate` and `current`.
 - MCP (`mcp_server.py`): one MCPServer "KEVOS CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
   and `sw_selftest.py`, plus `request_upload`), at `/mcp` and `/solidworks/mcp` (Bearer, OAuth) and `<path>/<key>` (the

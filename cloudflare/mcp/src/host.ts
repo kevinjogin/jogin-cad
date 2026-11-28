@@ -28,7 +28,10 @@ export const STOP_GRACE_MS = 30_000;
 export const ALARM_EVERY_MS = 60_000;
 const LAST_WORK = 'lastWork';
 const STARTS = 'starts';
-/** The image the running container was started from: a deploy that brings another one replaces it once it is free. */
+/** What the running container was started from: the image and the deploy's version (OPENSKETCH_VERSION, which the
+ * server gets in its environment). A deploy that changes either replaces it once it is free: a deploy of the same image
+ * with another version (a change to the Worker or the docs) must restart the server too, or it keeps answering with the
+ * earlier version (staging run of 27 Nov 2026, 22:32 UTC). */
 const IMAGE = 'image';
 /** An idle check that takes longer than this is given up (the busy question itself gives up after 5 s). */
 const CHECK_LIMIT_MS = 40_000;
@@ -43,12 +46,17 @@ export class PersistProxy extends WorkerEntrypoint<Env> {
 export class CadHost extends DurableObject<Env> {
   private readonly gate: Gate;
   private readonly box: ContainerLifecycle;
+  /** This deploy's identity: image and version (IMAGE above). */
+  private readonly identity: string;
+  private outdatedNoted = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const idleMs = idleMinutes(env as unknown as Record<string, unknown>) * 60_000;
     const container = ctx.container as unknown as ContainerLike;
     const image = ctx.container?.images?.server ?? '';
+    const identity = `${image}|${(env as unknown as Record<string, unknown>).OPENSKETCH_VERSION ?? ''}`;
+    this.identity = identity;
     this.box = new ContainerLifecycle(container, {
       image,
       instance: INSTANCE,
@@ -60,7 +68,8 @@ export class CadHost extends DurableObject<Env> {
       stopGraceMs: STOP_GRACE_MS,
       onStarted: async () => {
         this.ctx.storage.kv.put(STARTS, (this.ctx.storage.kv.get<number>(STARTS) ?? 0) + 1);
-        this.ctx.storage.kv.put(IMAGE, image);
+        this.ctx.storage.kv.put(IMAGE, identity);
+        this.outdatedNoted = false;
         await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
       },
     });
@@ -82,19 +91,30 @@ export class CadHost extends DurableObject<Env> {
       ctx.blockConcurrencyWhile(async () => {
         await this.box.adopt();
         if (this.box.exit) this.ctx.waitUntil(this.box.exit);
-        // a deploy brought another image (or the container predates this record): the old server is stopped as
-        // soon as no work and no CAD command runs on it, and the next work starts the new one
-        const was = this.ctx.storage.kv.get<string>(IMAGE);
-        if (was !== image) {
-          console.log('KEVOS CAD: the running server is from an earlier deploy; it is replaced once free');
-          this.gate.replaceWhenFree();
-        }
-        await this.ctx.storage.setAlarm(Date.now() + (was !== image ? 5_000 : ALARM_EVERY_MS));
+        const outdated = this.noteOutdated();
+        await this.ctx.storage.setAlarm(Date.now() + (outdated ? 5_000 : ALARM_EVERY_MS));
       });
     }
   }
 
+  /**
+   * A running server started by an earlier deploy (another image or version, or one that predates this record) is
+   * stopped as soon as no work and no CAD command runs on it, and the next work starts the current one. Asked when the
+   * object is made, on every request and on every alarm: right after a deploy the container may not yet show as
+   * running when the object is made, so the constructor alone missed it.
+   */
+  private noteOutdated(): boolean {
+    if (!this.box.running || this.ctx.storage.kv.get<string>(IMAGE) === this.identity) return false;
+    if (!this.outdatedNoted) {
+      this.outdatedNoted = true;
+      console.log('KEVOS CAD: the running server is from an earlier deploy; it is replaced once free');
+      this.gate.replaceWhenFree();
+    }
+    return true;
+  }
+
   override async fetch(request: Request): Promise<Response> {
+    this.noteOutdated();
     const kind = classify(request.method, new URL(request.url).pathname);
     return this.gate.handle(request, kind, async () => {
       try {
@@ -113,6 +133,7 @@ export class CadHost extends DurableObject<Env> {
     // the next alarm first: if this one fails half way (on 27 Nov 2026 one ended with "Promise will never complete"),
     // the server is still checked a minute later
     await this.ctx.storage.setAlarm(Date.now() + ALARM_EVERY_MS);
+    this.noteOutdated();
     // running but not known to answer (made again while it ran, adopt cut short): ask it, so the idle check counts it
     await this.box.recheck();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -139,7 +160,7 @@ export class CadHost extends DurableObject<Env> {
       running: this.box.running, starts: this.ctx.storage.kv.get<number>(STARTS) ?? 0,
       lastWorkAt: this.gate.lastWorkAt, workInFlight: this.gate.workInFlight, heldPolls: this.gate.heldCount,
       ready: this.box.ready, gate: this.gate.state,
-      current: this.box.running ? this.ctx.storage.kv.get<string>(IMAGE) === this.ctx.container?.images?.server : null,
+      current: this.box.running ? this.ctx.storage.kv.get<string>(IMAGE) === this.identity : null,
     };
   }
 
