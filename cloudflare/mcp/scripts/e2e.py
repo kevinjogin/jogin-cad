@@ -407,6 +407,10 @@ class Run:
         else:
             ok, where = self.r2_has("data/accounts.enabled")
             check("9", "the data folder is in R2", ok, where)
+        # the store keeps computers across runs: an earlier run's E2E-PC would take the name and the commands
+        removed = self.forget_test_computers()
+        if removed:
+            print(f"      removed {removed} computer(s) an earlier run left paired", flush=True)
         self.pc = Companion(self.base, self.email, self.password)
         res, out = self.tool("sw_list_devices")
         devs = out.get("devices", []) if isinstance(out, dict) else []
@@ -505,10 +509,25 @@ class Run:
         check("14", "the Durable Object sees the server gone", until(lambda: not self.running(), 120, 3))
         self.wake("14", "after the restart")
 
+    def forget_test_computers(self) -> int:
+        """Unpairs the test's own computers (named E2E-PC...) from the owner's account, through the owner's API."""
+        try:
+            devs = self.browser.get("/api/devices").json().get("devices", [])
+        except Exception:
+            return 0
+        n = 0
+        for d in devs:
+            if str(d.get("name", "")).startswith("E2E-PC") and d.get("id"):
+                r = self.browser.delete(f"/api/devices/{d['id']}", headers={"origin": self.base})
+                n += r.status_code == 200
+        return n
+
     def close(self):
         for c in (self.addin, self.pc):
             if c is not None:
                 c.stop = True
+        if self.pc is not None:
+            self.forget_test_computers()  # leave the store as the run found it
 
 
 def main():

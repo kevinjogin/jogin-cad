@@ -93,7 +93,7 @@ as the C# code.
 | 12 | Active command protection | a command that runs past the idle time keeps the server up until it finishes; its result is kept |
 | 13 | Concurrent requests | 16 requests at once on a cold server start it once; 8 tool calls at once on a running server |
 | 14 | Restart and recovery | `--restart pause`: maintenance stop with SIGTERM, then start; `--restart kill` (local): a crash without SIGTERM; both recover with the data |
-| 15 | Companion reconnection | it pairs with email and password, takes commands, and reconnects by itself after 11 and 14 |
+| 15 | Companion reconnection | it pairs with email and password, takes commands, and reconnects by itself after 11 and 14; the test unpairs its own computers (E2E-PC...) before it pairs and when it ends, because the store keeps them across runs |
 
 Visitors who are not signed in never start the server or count as work (src/gate.ts): the public pages and their files
 come from copies the Worker keeps, and paths the server does not have get its 404 page. Before this (28 Nov 2026), a
