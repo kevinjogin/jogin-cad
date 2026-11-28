@@ -154,6 +154,13 @@ UpgradeCode. Everything people read says KEVOS CAD.
   server's own 404 page the same way, or a plain 404. Only a public page with no copy yet (a new deploy before its first
   start) starts the server, once. The end-to-end test ignores the service's own address in the Home check and checks
   that a page, its style sheet and a scanner's path are answered while the server sleeps without starting it.
+  Run 5 (07:16 UTC) then failed its live check with the earlier version: a server of the 2dc47eb deploy was running
+  when the deploy came, the new object did not see it running when it was made, and the first request's `start()` found
+  the container running, waited for it and counted it as started by the current deploy. Now `start()` on a running
+  container takes it over (data store, inactivity timeout, exit watch; no `onStarted`, so it is not stamped as current),
+  and after every start the host compares what the server was started from with this deploy: an earlier deploy's
+  server is stopped (SIGTERM) and the current one started, or, while a CAD command runs on it, replaced once free
+  (`replaceIfEarlier`; `test/lifecycle.test.ts`, `test/gate.test.ts`).
 - MCP (`mcp_server.py`): one MCPServer "KEVOS CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
   and `sw_selftest.py`, plus `request_upload`), at `/mcp` and `/solidworks/mcp` (Bearer, OAuth) and `<path>/<key>` (the
   private address). Stateless Streamable HTTP, event-stream answers with a comment every 15 s.

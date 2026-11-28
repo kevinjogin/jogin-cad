@@ -368,9 +368,11 @@ export class Gate {
       if (this.replace && this.server.running() && !this.stopUnderWay) await this.replaceNow();
       if (this.stopUnderWay) await this.stopping;
       if (!this.server.running()) {
+        // a start is from the current deploy; the start itself says otherwise (replaceWhenFree) when it took over a
+        // server an earlier deploy left running and a CAD command still runs on it
+        this.replace = false;
         const failed = await start();
         if (failed) return failed;
-        this.replace = false;  // started now: from the current image
       }
       this.releaseHeld();
       const r = await this.server.forward(request);

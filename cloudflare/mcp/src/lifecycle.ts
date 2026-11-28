@@ -42,6 +42,8 @@ export class ContainerLifecycle {
   private starting: Promise<void> | null = null;
   private startingSince = 0;
   private exited: Promise<void> | null = null;
+  /** The running container's exit is watched (and its data store routed) by this object. */
+  private watched = false;
   /** The server answered /healthz since its container started (or it was taken over running). */
   private serving = false;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -65,10 +67,17 @@ export class ContainerLifecycle {
   /** After the Durable Object was made again while its server runs: route the data store and watch it again. */
   async adopt(): Promise<void> {
     if (!this.c.running) return;
+    await this.takeOver();
+    this.serving = true;  // it was serving before the Durable Object was made again
+  }
+
+  /** A container this object did not start (made again, or a deploy while it ran): route its data store, set the
+   * inactivity timeout and watch its exit, once. */
+  private async takeOver(): Promise<void> {
+    if (this.watched) return;
     await this.o.intercept();
     await this.c.setInactivityTimeout(this.o.inactivityMs);
     this.watch();
-    this.serving = true;  // it was serving before the Durable Object was made again
   }
 
   /** A running container not known to answer, with no start under way: one /healthz, and it counts as serving if it
@@ -98,6 +107,10 @@ export class ContainerLifecycle {
           this.watch();
           await this.c.setInactivityTimeout(this.o.inactivityMs);
           await this.o.onStarted?.();
+        } else {
+          // already running but not known to answer (staging, 28 Nov 2026: a deploy came while it ran): taken over,
+          // not started; whether it is the current deploy's is the host's question (src/host.ts)
+          await this.takeOver();
         }
         await this.waitUntilAnswering();
         this.serving = true;
@@ -108,10 +121,12 @@ export class ContainerLifecycle {
   }
 
   private watch(): void {
+    this.watched = true;
     this.exited = this.c.monitor().then(
-      () => { this.serving = false; this.log('KEVOS CAD stopped', { exitCode: 0 }); },
+      () => { this.serving = false; this.watched = false; this.log('KEVOS CAD stopped', { exitCode: 0 }); },
       (e: { exitCode?: number }) => {
         this.serving = false;
+        this.watched = false;
         this.log('KEVOS CAD stopped', { exitCode: e?.exitCode ?? null, error: String(e) });
       },
     );

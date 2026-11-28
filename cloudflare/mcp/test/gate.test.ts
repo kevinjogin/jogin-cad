@@ -532,3 +532,19 @@ describe('Gate replaces an outdated server (a deploy brought a new image)', () =
     expect(f.state.stops).toBe(1);
   });
 });
+
+describe('Gate: a start that took over an earlier deploy\'s busy server keeps it marked for replacement', () => {
+  it('replaceWhenFree during the start survives the end of the start', async () => {
+    const f = fakeServer(false);
+    const gate = new Gate(f.server, { idleMs: 60_000 });
+    gate.replaceWhenFree();  // noted before the request: cleared by the start ...
+    const start = async () => { await f.start(); gate.replaceWhenFree(); return null; };  // ... unless the start says so
+    await gate.handle(new Request(`${BASE}/mcp`, { method: 'POST' }), 'work', start);
+    expect(gate.state.replace).toBe(true);
+    const g2 = new Gate(f.server, { idleMs: 60_000 });
+    g2.replaceWhenFree();
+    f.state.running = false;
+    await g2.handle(new Request(`${BASE}/mcp`, { method: 'POST' }), 'work', f.start);
+    expect(g2.state.replace).toBe(false);
+  });
+});

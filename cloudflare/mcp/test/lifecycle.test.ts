@@ -236,3 +236,38 @@ describe('ContainerLifecycle recovers from a start or a take-over that never fin
     expect(f.s.starts).toHaveLength(1);
   });
 });
+
+describe('ContainerLifecycle takes over a server it did not start (staging, 28 Nov 2026: a deploy while it ran)', () => {
+  it('start() on a running server routes its data store and watches it, but starts nothing and is not a start', async () => {
+    const f = fakeContainer();
+    // an earlier deploy's server, not yet seen by this copy of the Durable Object
+    f.c.start({ image: 'registry/server:old', instance: INSTANCE, enableInternet: true, env: {} });
+    f.s.starts.length = 0;
+    const { o, calls } = options();
+    const box = new ContainerLifecycle(f.c, o);
+    await box.start();
+    expect(f.s.starts).toHaveLength(0);
+    expect(calls).toEqual(['intercept']);  // no onStarted: the host must not stamp it as the current deploy's
+    expect(f.s.monitors).toBe(1);
+    expect(f.s.inactivity).toEqual([30 * 60_000]);
+    expect(box.ready).toBe(true);
+    await box.start();  // taken over once
+    expect(calls).toEqual(['intercept']);
+  });
+
+  it('a taken-over server can be stopped and a new one started (the host replaces an earlier deploy\'s server)', async () => {
+    const f = fakeContainer();
+    f.c.start({ image: 'registry/server:old', instance: INSTANCE, enableInternet: true, env: {} });
+    f.s.starts.length = 0;
+    const { o, calls } = options();
+    const box = new ContainerLifecycle(f.c, o);
+    await box.start();
+    await box.stop();
+    expect(f.s.signals).toEqual([15]);
+    expect(box.running).toBe(false);
+    await box.start();
+    expect(f.s.starts).toHaveLength(1);
+    expect(calls).toEqual(['intercept', 'intercept', 'alarm']);
+    expect(box.ready).toBe(true);
+  });
+});

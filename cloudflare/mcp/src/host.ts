@@ -116,12 +116,31 @@ export class CadHost extends DurableObject<Env> {
     return true;
   }
 
+  /**
+   * After a start: a server that an earlier deploy left running (the start took it over instead of starting one) is
+   * replaced now, unless a CAD command runs on it; then it is replaced once free. Staging, 28 Nov 2026: a deploy
+   * came while an earlier server ran, the object did not see it running when it was made, and the first request's
+   * start took the old server over as if it were current (the live check got the earlier version).
+   */
+  private async replaceIfEarlier(): Promise<void> {
+    if (!this.box.running || this.ctx.storage.kv.get<string>(IMAGE) === this.identity) return;
+    if (await this.box.busy()) {
+      console.log('KEVOS CAD: a server from an earlier deploy runs a CAD command; it is replaced once free');
+      this.gate.replaceWhenFree();
+      return;
+    }
+    console.log('KEVOS CAD: replacing a server from an earlier deploy');
+    await this.box.stop();
+    await this.box.start();
+  }
+
   override async fetch(request: Request): Promise<Response> {
     this.noteOutdated();
     const kind = classifyRequest(request);
     return this.gate.handle(request, kind, async () => {
       try {
         await this.box.start();
+        await this.replaceIfEarlier();
         if (this.box.exit) this.ctx.waitUntil(this.box.exit);
         // the visitors' copies of this deploy's public pages, so visitors never need the server
         const origin = new URL(request.url).origin;
