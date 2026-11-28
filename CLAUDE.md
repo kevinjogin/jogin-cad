@@ -200,8 +200,15 @@ UpgradeCode. Everything people read says KEVOS CAD.
   same bytes (`test/contract.test.ts`); tool text is Python's json.dumps (`src/pyjson.ts`: separators, escapes,
   float repr), arguments are checked as pydantic does (`src/mcp/args.ts`), answers are event streams with a
   `: ping` comment every 15 s (`src/mcp/protocol.ts`); GET /mcp answers 405 (no open stream to keep the object
-  awake). SQLite migrations in `src/db.ts`. CI job "Cloudflare gateway (cloudflare/gateway)". Next: B2 sign-in and
-  OAuth, B3 computers and relay tools, B4 the engine, B5 files and pages.
+  awake). SQLite migrations in `src/db.ts`. CI job "Cloudflare gateway (cloudflare/gateway)". Phase B2 (sign-in and OAuth): `src/auth/accounts.ts` (accounts.py on SQLite; the Python server's scrypt
+  hashes sign in unchanged, `test/fixtures/python-users.json` made by accounts.py), `src/auth/oauth.ts` (mcpauth.py),
+  `src/auth/pages.ts` (the sign-in, consent and notice pages filled into the Python server's own template,
+  `contract/pages.json` by `contract/export_pages.py`; byte-for-byte tests), `src/auth/web.ts` (the sign-in gate and
+  its flows, rate limits, same-site check, private address and secrets; never "open": without an account /setup
+  answers only the browser that opened /setup?key=<SETUP_KEY>, and without SETUP_KEY it stays closed). The Worker reads
+  small bodies before handing them to the Durable Object. `scripts/e2e_auth.py` against `wrangler dev`: 20 of 20
+  (setup, sign-in, OAuth, MCP with the token byte for byte, refresh, revoke). Not yet: Google sign-in and the account
+  APIs (B5). Next: B3 computers and relay tools, B4 the engine, B5 files and pages.
 
 ## SOLIDWORKS add-in and tools
 

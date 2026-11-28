@@ -8,6 +8,8 @@
 
 export { Gateway } from './gateway';
 
+const SMALL_BODY = 1024 * 1024;
+
 export interface Env {
   GATEWAY: DurableObjectNamespace<import('./gateway').Gateway>;
   FILES?: R2Bucket;
@@ -21,6 +23,13 @@ export default {
     if (url.pathname === '/__gw/health') {
       return Response.json({ ok: true, worker: 'kevos-cad-gateway', version: env.KEVOS_VERSION ?? 'dev' });
     }
-    return env.GATEWAY.get(env.GATEWAY.idFromName('main')).fetch(request);
+    const stub = env.GATEWAY.get(env.GATEWAY.idFromName('main'));
+    // a small body (forms, MCP calls, the computers' messages) is read here and handed over whole, so an early answer
+    // of the Durable Object (a refusal) never leaves a stream half read; uploads stay streams
+    const size = Number(request.headers.get('content-length') ?? NaN);
+    if (request.body && Number.isFinite(size) && size <= SMALL_BODY) {
+      return stub.fetch(new Request(request, { body: await request.arrayBuffer() }));
+    }
+    return stub.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

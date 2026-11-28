@@ -8,7 +8,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_the_gateway_contract_is_the_python_servers_current_output():
-    r = subprocess.run([sys.executable, str(ROOT / "cloudflare/gateway/contract/export_python.py"), "--check"],
+import pytest
+
+
+@pytest.mark.parametrize("script", ["export_python.py", "export_pages.py"])
+def test_the_gateway_contract_is_the_python_servers_current_output(script):
+    r = subprocess.run([sys.executable, str(ROOT / "cloudflare/gateway/contract" / script), "--check"],
                        capture_output=True, text=True, timeout=300, cwd=ROOT)
     assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
