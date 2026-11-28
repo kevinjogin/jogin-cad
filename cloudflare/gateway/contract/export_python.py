@@ -87,7 +87,16 @@ def _registry() -> dict:
             "pattern_max": PATTERN_MAX}  # tools in the server's order
 
 
+# The Python the server runs on (the Dockerfile's python:3.12, CI's 3.12). Another version answers differently: from 3.13
+# Python strips the indentation of docstrings, so every tool description would change (found on 28 Nov 2026: the
+# contract had been exported with 3.13 and CI's 3.12 export differed in the descriptions only).
+SERVER_PYTHON = (3, 12)
+
+
 def main() -> None:
+    if sys.version_info[:2] != SERVER_PYTHON:
+        sys.exit(f"export_python.py needs Python {SERVER_PYTHON[0]}.{SERVER_PYTHON[1]}, the server's own (this is "
+                 f"{sys.version.split()[0]}): the contract is what the server answers on it")
     text = json.dumps(export(), indent=1, ensure_ascii=False) + "\n"  # the server's own key order, which the gateway keeps
     if "--check" in sys.argv:
         same = OUT.exists() and OUT.read_text(encoding="utf-8") == text

@@ -251,7 +251,11 @@ UpgradeCode. Everything people read says KEVOS CAD.
   9 .NET EngineTests (a stand-in engine for the protocol; the real engine makes a standard part), scripts/e2e_bridge.py
   87 of 87 (the B3 58, 26 kernel checks, 3 security checks), scripts/e2e_companion.py 12 of 12 (the real C#
   Companion, add-in link and engine against the Python server, and after a Companion restart). Not yet: a real
-  SOLIDWORKS with the engine, the MSI built with the engine in CI (needs a run on Windows). Next: B5 files and pages.
+  SOLIDWORKS with the engine, the install and upgrade test with the engine in the MSI (installer-test.yml builds without
+  it). CI on Windows (solidworks.yml run 28, 0f05cfd): the engine built (9,036 files, 554 MiB), the smoke test passed
+  on CPython 3.12.10, `KEVOS-CAD-0.16.0-x64-UNSIGNED.msi` 214,112,104 bytes. The MCP contract is exported on the
+  server's own Python, 3.12 (`export_python.py` refuses another: from 3.13 Python strips docstring indentation, so
+  every tool description changed; the contract had been made on 3.13 and CI failed on it). Next: B5 files and pages.
 
 ## SOLIDWORKS add-in and tools
 
