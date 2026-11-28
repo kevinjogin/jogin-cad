@@ -1,3 +1,4 @@
+import { compact, parse } from '../pyjson';
 // The bridge's HTTP routes, as devicebridge.py's router and server.py's add-in link routes answer them.
 
 import { gunzipSync } from 'node:zlib';
@@ -5,6 +6,11 @@ import { Bridge, BridgeAuthError, BridgeError, CHUNK_BYTES, iso, MAX_FILE, PAIR_
 import { Gone, Link } from './swlink';
 import type { PublicUser } from '../auth/accounts';
 import type { Pages } from '../auth/pages';
+import contract from '../../contract/python-mcp.json';
+
+/** catalog.title: the tool's title in plain words (History). */
+const TITLES = (contract as unknown as { titles: Record<string, string> }).titles;
+export const toolTitle = (tool: string | null) => (tool && TITLES[tool]) || tool || 'Command';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
@@ -18,12 +24,21 @@ function err(e: BridgeAuthError): Response {
     { status: e.status, headers: { 'content-type': 'application/json', ...NO_STORE, 'kevos-server-time': iso() } });
 }
 
-async function readJson(request: Request): Promise<[Uint8Array, Record<string, unknown>]> {
+/** The body as JSON; with keepFloats its result and error are read by pyjson.parse, so a float SOLIDWORKS sent (12.0)
+ * is written back to the AI as Python writes it. */
+async function readJson(request: Request, keepFloats = false): Promise<[Uint8Array, Record<string, unknown>]> {
   const raw = new Uint8Array(await request.arrayBuffer());
   let body: unknown;
-  try { body = JSON.parse(new TextDecoder().decode(raw) || '{}'); } catch { throw new BridgeAuthError(400, 'INPUT_INVALID', 'The body must be JSON.'); }
+  const textBody = new TextDecoder().decode(raw) || '{}';
+  try { body = JSON.parse(textBody); } catch { throw new BridgeAuthError(400, 'INPUT_INVALID', 'The body must be JSON.'); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BridgeAuthError(400, 'INPUT_INVALID', 'The body must be a JSON object.');
+  if (keepFloats) withFloats(body as Record<string, unknown>, textBody);
   return [raw, body as Record<string, unknown>];
+}
+
+function withFloats(body: Record<string, unknown>, textBody: string): void {
+  const py = parse(textBody) as Record<string, unknown>;
+  for (const k of ['result', 'error']) if (k in py) body[k] = py[k];
 }
 
 export interface RouteContext {
@@ -105,7 +120,7 @@ export async function bridgeRoutes(request: Request, path: string, c: RouteConte
         '/v2/device/status': (r, x) => b.deviceStatus(r, x), '/v2/device/result': (r, x) => b.result(r, x),
       };
       if (posts[path] && m === 'POST') {
-        const [raw, body] = await readJson(request);
+        const [raw, body] = await readJson(request, path === '/v2/device/result');
         return ok(await posts[path](await b.authenticate(request, raw), body));
       }
       if (path === '/v2/device/unpair' && m === 'POST') {
@@ -174,12 +189,14 @@ export async function bridgeRoutes(request: Request, path: string, c: RouteConte
       if (path === '/mcp/sw/next' && m === 'GET') {
         const cmd = await c.link.next(pid, q.get('session') ?? '', Number(q.get('wait') ?? 25) || 0);
         if (!cmd) return new Response(null, { status: 204, headers: NO_STORE });
-        return new Response(JSON.stringify(cmd), { headers: { 'content-type': 'application/json', ...NO_STORE } });
+        return new Response(compact(cmd), { headers: { 'content-type': 'application/json', ...NO_STORE } });  // floats as Python writes them
       }
       if (path === '/mcp/sw/result' && m === 'POST') {
         let body: unknown;
-        try { body = await request.json(); } catch { body = null; }
+        const textBody = await request.text();
+        try { body = JSON.parse(textBody); } catch { body = null; }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return swErr('The result must be a JSON object.', 400);
+        withFloats(body as Record<string, unknown>, textBody);
         c.link.putResult(pid, String((body as Record<string, unknown>).session ?? ''), body as Record<string, unknown>);
         return Response.json({ ok: true });
       }
@@ -213,7 +230,7 @@ export async function bridgeRoutes(request: Request, path: string, c: RouteConte
   const u = c.user;
   if (!u) return null;
   if (path === '/api/devices' && m === 'GET') return Response.json({ devices: b.listDevices(u.id) });
-  if (path === '/api/commands' && m === 'GET') return Response.json({ commands: b.recentCommands(u.id, Number(q.get('limit') ?? 50) || 50) });
+  if (path === '/api/commands' && m === 'GET') return Response.json({ commands: b.recentCommands(u.id, Number(q.get('limit') ?? 50) || 50, toolTitle) });
   const dev = /^\/api\/devices\/([^/]+)$/.exec(path);
   if (dev && m === 'POST') {
     let body: Record<string, unknown> = {};

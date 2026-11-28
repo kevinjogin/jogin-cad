@@ -1,3 +1,4 @@
+import { PyFloat } from '../pyjson';
 // A tool call's arguments checked against the tool's input schema (contract/python-mcp.json), the way the Python
 // server's pydantic models check them: required fields, types, Literal choices (enum), ge/le bounds (minimum,
 // maximum), Optional (anyOf with null), lists and dicts. Unknown arguments are ignored and missing ones get their
@@ -90,7 +91,7 @@ function check(s: Schema, v: unknown, loc: string, out: Problem[]): unknown {
       if (typeof v === 'number') n = v;
       else if (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) n = Number(v);
       if (n === undefined || typeof v === 'boolean') { out.push({ loc, msg: 'Input should be a valid number', type: 'float_type', input: v }); return v; }
-      return bounds(s, n, loc, out);
+      return new PyFloat(bounds(s, n, loc, out));  // a float in Python: 10 arrives as 10.0
     }
     case 'array': {
       if (!Array.isArray(v)) { out.push({ loc, msg: 'Input should be a valid list', type: 'list_type', input: v }); return v; }
@@ -131,7 +132,7 @@ export function checkArgs(tool: string, schema: Schema, given: unknown): Checked
   for (const [name, prop] of Object.entries(schema.properties ?? {})) {
     if (name in input && input[name] !== undefined) args[name] = check(prop, input[name], name, problems);
     else if (schema.required?.includes(name)) problems.push({ loc: name, msg: 'Field required', type: 'missing', input });
-    else args[name] = structuredClone(prop.default ?? null);
+    else args[name] = typeof prop.default === 'number' && prop.type === 'number' ? new PyFloat(prop.default) : structuredClone(prop.default ?? null);
   }
   if (!problems.length) return { ok: true, args };
   const n = problems.length;

@@ -208,7 +208,23 @@ UpgradeCode. Everything people read says KEVOS CAD.
   answers only the browser that opened /setup?key=<SETUP_KEY>, and without SETUP_KEY it stays closed). The Worker reads
   small bodies before handing them to the Durable Object. `scripts/e2e_auth.py` against `wrangler dev`: 20 of 20
   (setup, sign-in, OAuth, MCP with the token byte for byte, refresh, revoke). Not yet: Google sign-in and the account
-  APIs (B5). Next: B3 computers and relay tools, B4 the engine, B5 files and pages.
+  APIs (B5). Phase B3 (computers and relay tools, 28 Nov 2026): `src/bridge/jws.ts` (ES256 JWS with WebCrypto, Python's
+  canonical JSON, the command key kept as a JWK in meta `bridge-signing-key`, a Python PEM imports),
+  `src/bridge/devices.ts` (devicebridge.py: pairing, device proofs, signed commands and cancels, long polls, acks,
+  progress, chunked files in R2 `bridge-files/`, kept 10 minutes after a command ends so the tool can read them, then
+  swept), `src/bridge/swlink.ts` (swbridge.py: the direct link, `oss_` keys, routing to a paired computer),
+  `src/bridge/routes.ts` (`/v2/*`, `/mcp/sw/*`, `/api/devices`, `/api/commands` with catalog titles from the contract,
+  `/devices/pair`), `/api/sw`, `/api/sw/key`, `/api/solidworks` in `src/gateway.ts`, and every SOLIDWORKS relay tool in
+  `src/tools/index.ts` (the registry check and the same sketch solver `opensketch/solver/solver.js` before sending; the
+  drawing checks; the screenshot). Floats as Python: the schema's numbers become floats (10 is 10.0), the add-in's
+  results are read with `pyjson.parse` and commands are written with `pyjson.compact`. `KEVOS_WAKE_GRACE` (default 30 s):
+  after the object starts, each person's first SOLIDWORKS call waits for a computer to reconnect.
+  `scripts/e2e_bridge.py` starts the Python server and the gateway side by side and compares every answer: 58 of 58
+  (no computer; the direct link with add-ins 0.9.1 and 0.10.0; a paired computer with signed polls, chunked files,
+  refusals, command status and cancel; the pairing page and its confirmation byte for byte). Differences on purpose:
+  `sw_add_features` and `sw_batch` say there is no prediction (B4: the kernel moves to the computer); a screenshot
+  has no download link (B5); the kernel tools and `sw_export`, `sw_import`, `request_upload` answer that this build
+  does not have them yet. Next: B4 the engine, B5 files and pages.
 
 ## SOLIDWORKS add-in and tools
 

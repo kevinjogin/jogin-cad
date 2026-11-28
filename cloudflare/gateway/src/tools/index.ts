@@ -1,13 +1,14 @@
-// The 31 MCP tools of the gateway, by name (the names, descriptions and schemas come from contract/python-mcp.json).
+// The 31 MCP tools of the gateway, by name (names, descriptions and schemas come from contract/python-mcp.json).
 // Each answers what opensketch/sw_tools.py answers; the text is Python's json.dumps (src/pyjson.ts).
 //
-// Phase B1 (28 Nov 2026) has the tools that need no SOLIDWORKS command: the guide, the computers' list, the status
-// without a connected computer, command status and cancel. The relay tools (B3), the kernel tools through the
-// KEVOS CAD Engine (B4) and the file tools (B5) come in later phases; until then they answer that this build does not
-// have them yet.
+// B1: the guide, the computers' list, status, command status and cancel. B3: every SOLIDWORKS command the gateway
+// relays (documents, features with the registry check and the sketch solver, batches, edits, parameters, assemblies,
+// drawings, screenshots). The kernel tools (B4: the KEVOS CAD Engine on the computer) and the file tools (B5: uploads
+// and exports in R2) answer that this build does not have them yet.
 
-import { dumps } from '../pyjson';
-import { TOOLS, text, textResult, type ToolFn, type ToolResult } from '../mcp/protocol';
+import { dumps, PyFloat } from '../pyjson';
+import { TOOLS, text, textResult, type Content, type ToolFn, type ToolResult } from '../mcp/protocol';
+import { pyRepr, solve } from './features';
 import contract from '../../contract/python-mcp.json';
 
 const GUIDE: string = (contract as unknown as { guide: { structuredContent: { result: string } } }).guide.structuredContent.result;
@@ -20,26 +21,140 @@ export const NOT_CONNECTED = 'SOLIDWORKS is not connected. On the computer: chec
 const NO_DEVICE_NOTE = 'No computer is registered yet. Install KEVOS CAD for SOLIDWORKS on the SOLIDWORKS computer; its '
   + 'Companion opens this site to add the computer.';
 
+/** A file SOLIDWORKS sent with a result. */
+export interface ResultFile { name: string; size: number; bytes(): Promise<Uint8Array> }
+
+/** One command's outcome as swbridge.call gives it: the body {ok, result, error, code} and the files. */
+export type CallOutcome = [Record<string, unknown>, Record<string, ResultFile>];
+
+/** A command that did not reach SOLIDWORKS or did not come back (swbridge.BridgeError). */
+export class RelayError extends Error {
+  constructor(message: string, readonly code: string | null = null) { super(message); }
+}
+
 /** What the tools need from the gateway for one signed-in person (the Durable Object gives it). */
 export interface Services {
-  /** devicebridge.list_devices: the person's paired computers. */
   listDevices(): Record<string, unknown>[];
-  /** swbridge._v1_status: the add-in's direct link. */
   directLink(): { connected: boolean; machine?: unknown; version?: unknown; sw_version?: unknown };
-  /** swbridge.status(who[, device]). */
   status(device: string | null): Record<string, unknown>;
-  /** devicebridge.command_record; null when the person has no such command. */
   commandRecord(id: string): Record<string, unknown> | null;
-  /** devicebridge.cancel; null when the person has no such command. */
   cancel(id: string): Promise<Record<string, unknown> | null>;
+  /** swbridge.call for this person (throws RelayError). */
+  call?(op: string, args: Record<string, unknown>, timeout: number, blobs: Record<string, string> | null, device: string | null, tool: string): Promise<CallOutcome>;
+  /** swbridge.addin_too_old */
+  addinTooOld?(needed: string, what: string, device: string | null): string | null;
+  /** swbridge.await_link (what _routed does before each tool that reaches SOLIDWORKS) */
+  awaitLink?(device: string | null): Promise<void>;
 }
 
 const json = (obj: unknown, isError = false): ToolResult => text(dumps(obj), isError);
+const DEFAULT_TIMEOUT = 240;
+export const DRAWINGS_FROM = '0.9.1';
+export const DRAWING_API_FROM = '0.10.0';
+export const DEFAULT_NOTES = ['NOTES:', '1. ALL DIMENSIONS IN MILLIMETRES.', '2. DO NOT SCALE DRAWING.', '3. REMOVE BURRS AND SHARP EDGES.', '4. GENERAL TOLERANCES: ISO 2768-m.'];
+const SCALE = /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/;
+const NO_KERNEL = 'needs the KEVOS CAD Engine on the SOLIDWORKS computer, which this version of the service does not have yet.';
+const NO_FILES = 'is not available in this version of the service yet.';
+
+const DRAWING_ACTIONS: Record<string, [string[], string[]]> = {
+  view: [['orientation', 'at'], ['model']], projected: [['from', 'at'], []],
+  section: [['view', 'place'], ['direction', 'label', 'flip', 'through', 'sheet_point', 'fraction']],
+  detail: [['view', 'place'], ['radius', 'scale', 'label', 'through', 'sheet_point', 'fraction']],
+  move: [['view', 'to'], []], scale: [['view', 'scale'], []], display: [['view', 'style'], []], delete: [['view'], []],
+  rename: [['view', 'name'], []], dimensions: [[], ['view']], arrange_dimensions: [[], []], centre_marks: [[], ['view']],
+  note: [['text', 'at'], ['height']], properties: [['set'], []], sheet: [[], ['scale', 'projection']], bom: [['view', 'at'], ['type', 'balloons']],
+};
+const CHOICES: Record<string, string[]> = {
+  orientation: ['front', 'top', 'right', 'left', 'bottom', 'back', 'isometric'], direction: ['horizontal', 'vertical'],
+  style: ['hidden_removed', 'hidden_visible', 'wireframe', 'shaded', 'shaded_edges'], projection: ['third', 'first'], type: ['top', 'parts', 'indented'],
+};
+
+// isinstance(x, (int, float)): a bool is an int in Python
+const isNum = (x: unknown) => typeof x === 'number' || typeof x === 'boolean';
+const has = (o: object, k: unknown) => typeof k === 'string' && Object.hasOwn(o, k);
+const scaleOf = (m: RegExpExecArray) => [new PyFloat(Number(m[1])), new PyFloat(Number(m[2]))];
+
+/** sw_tools._drawing_action: the action checked (scale as two floats), or the problem with the Python text. */
+function drawingAction(i: number, a: unknown): [Record<string, unknown> | null, string | null] {
+  if (!a || typeof a !== 'object' || Array.isArray(a) || !has(DRAWING_ACTIONS, (a as Record<string, unknown>).do)) {
+    return [null, `action ${i + 1}: do must be one of ${Object.keys(DRAWING_ACTIONS).join(', ')}`];
+  }
+  const act = a as Record<string, unknown>;
+  const d = act.do as string;
+  const [need, may] = DRAWING_ACTIONS[d];
+  const keys = Object.keys(act).filter((k) => k !== 'do');
+  const lacking = need.filter((k) => !keys.includes(k)).sort();
+  if (lacking.length) return [null, `action ${i + 1} (${d}): needs ${lacking.join(', ')}`];
+  const extra = keys.filter((k) => !need.includes(k) && !may.includes(k)).sort();
+  if (extra.length) return [null, `action ${i + 1} (${d}): unknown ${extra.join(', ')}`];
+  const out: Record<string, unknown> = { ...act };
+  for (const k of ['at', 'to', 'place', 'sheet_point', 'fraction']) {
+    if (k in out && !(Array.isArray(out[k]) && (out[k] as unknown[]).length === 2 && (out[k] as unknown[]).every(isNum))) {
+      return [null, `action ${i + 1} (${d}): ${k} is [x, y]` + (k === 'fraction' ? " (fractions of the view's outline, 0..1)" : ' in sheet mm from the lower left corner')];
+    }
+  }
+  if ('through' in out && !(Array.isArray(out.through) && (out.through as unknown[]).length === 3 && (out.through as unknown[]).every(isNum))) {
+    return [null, `action ${i + 1} (${d}): through is a model point [x, y, z] in mm`];
+  }
+  for (const [k, allowed] of Object.entries(CHOICES)) {
+    if (k in out && !(typeof out[k] === 'string' && allowed.includes(out[k] as string))) return [null, `action ${i + 1} (${d}): ${k} is one of ${[...allowed].sort().join(', ')}`];
+  }
+  if ('scale' in out) {
+    if (d === 'scale' && out.scale === 'sheet') out.scale = null;
+    else {
+      const m = SCALE.exec(String(out.scale));
+      if (!m || Number(m[1]) <= 0 || Number(m[2]) <= 0) return [null, `action ${i + 1} (${d}): scale is "a:b", e.g. "2:1"` + (d === 'scale' ? ' or "sheet"' : '')];
+      out.scale = scaleOf(m);
+    }
+  }
+  for (const [k, limit] of [['text', 400], ['label', 3], ['name', 60], ['view', 80], ['from', 80], ['model', 260]] as [string, number][]) {
+    if (k in out && (typeof out[k] !== 'string' || !(out[k] as string).trim() || (out[k] as string).length > limit)) {
+      return [null, `action ${i + 1} (${d}): ${k} is text of up to ${limit} characters`];
+    }
+  }
+  if ('radius' in out && !(isNum(out.radius) && (out.radius as number) >= 1 && (out.radius as number) <= 200)) return [null, `action ${i + 1} (${d}): radius is 1..200 sheet mm`];
+  if ('height' in out && !(isNum(out.height) && (out.height as number) >= 1.8 && (out.height as number) <= 20)) {
+    return [null, `action ${i + 1} (${d}): height is 1.8..20 mm (3.5 for notes, 5 or 7 for headings)`];
+  }
+  if (d === 'properties') {
+    const props = out.set;
+    const bad = !props || typeof props !== 'object' || Array.isArray(props) || !Object.keys(props).length || Object.keys(props).length > 30
+      || Object.entries(props as Record<string, unknown>).some(([k, v]) => !k.trim() || k.length > 40 || String(v).length > 200 || /["$@]/.test(k));
+    if (bad) return [null, `action ${i + 1} (properties): set is up to 30 fields, names up to 40 characters (no quotes, $ or @), values up to 200`];
+  }
+  return [out, null];
+}
 
 export function makeTools(s: Services): Record<string, ToolFn> {
-  const notYet = (name: string): ToolFn => async () =>
-    json({ error: `${name} is not in this build of the gateway yet (Option B, phase B1).` }, true);
+  const notYet = (name: string, why = 'is not available in this version of the service yet.'): ToolFn => async () => json({ error: `${name} ${why}` }, true);
   const tools: Record<string, ToolFn> = Object.fromEntries(TOOLS.map((t) => [t.name, notYet(t.name)]));
+  const dev = (args: Record<string, unknown>) => (args.device as string | null) ?? null;
+
+  /** sw_tools._run: (result, files, error) for one command; a RelayError becomes ({error_code}, {}, message). */
+  async function run(tool: string, op: string, args: Record<string, unknown>, device: string | null, timeout = DEFAULT_TIMEOUT,
+                     blobs: Record<string, string> | null = null): Promise<[Record<string, unknown> | null, Record<string, ResultFile>, string | null]> {
+    if (!s.call) return [null, {}, NOT_CONNECTED];
+    const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null && v !== undefined));
+    let body: Record<string, unknown>, files: Record<string, ResultFile>;
+    try {
+      [body, files] = await s.call(op, clean, timeout, blobs, device, tool);
+    } catch (e) {
+      if (e instanceof RelayError) return [e.code ? { error_code: e.code } : null, {}, e.message];
+      throw e;
+    }
+    if (!body.ok) {
+      let out = (body.result && typeof body.result === 'object' && !Array.isArray(body.result) ? body.result : {}) as Record<string, unknown>;
+      if (body.code) out = { ...out, error_code: body.code };
+      return [out, files, (body.error as string) || 'SOLIDWORKS could not do it.'];
+    }
+    return [(body.result as Record<string, unknown>) || {}, files, null];
+  }
+
+  const simple = (tool: string, op: string, timeout = DEFAULT_TIMEOUT, pick: (a: Record<string, unknown>) => Record<string, unknown> = (a) => a): ToolFn =>
+    async ({ args }) => {
+      const [res, , err] = await run(tool, op, pick(args), dev(args), timeout);
+      return err ? json({ ...(res ?? {}), error: err }, true) : json(res);
+    };
 
   tools.sw_get_guide = async () => textResult(GUIDE);
 
@@ -51,22 +166,176 @@ export function makeTools(s: Services): Record<string, ToolFn> {
     return json(out);
   };
 
-  // without a connected computer sw_status needs no command; with one, B3 sends "status" to SOLIDWORKS
   tools.sw_status = async ({ args }) => {
-    const st = s.status((args.device as string | null) ?? null);
+    const st = s.status(dev(args));
     if (!st.connected) return json({ ...st, how: NOT_CONNECTED });
-    return json({ error: 'sw_status with a connected computer is not in this build of the gateway yet (phase B3).' }, true);
+    if (st.ambiguous) return json(st);
+    if (st.via === 'companion' && !(st.solidworks as unknown[] | undefined)?.length) return json(st);
+    const [res, , err] = await run('sw_status', 'status', {}, dev(args), 30);
+    if (err) return json({ ...st, error: err }, true);
+    const out: Record<string, unknown> = { ...st, ...(res ?? {}) };
+    const old = s.addinTooOld?.(DRAWINGS_FROM, 'Making drawings', dev(args));
+    if (old) out.update_needed = old;
+    return json(out);
   };
 
   tools.sw_command_status = async ({ args }) => {
     const rec = s.commandRecord(String(args.command_id));
     return rec ? json(rec) : json({ error: `No command ${args.command_id} of yours.` }, true);
   };
-
   tools.sw_cancel_command = async ({ args }) => {
     const rec = await s.cancel(String(args.command_id));
     return rec ? json(rec) : json({ error: `No command ${args.command_id} of yours.` }, true);
   };
 
+  // ---------------------------------------------------------------- documents and edits
+  tools.sw_create_document = simple('sw_create_document', 'create_document', DEFAULT_TIMEOUT, (a) => ({ name: a.name, kind: a.kind, folder: a.folder, units: a.units }));
+  tools.sw_open_document = simple('sw_open_document', 'open_document', 180, (a) => ({ path: a.path }));
+  tools.sw_save = simple('sw_save', 'save', 180, (a) => ({ doc: a.doc, path: a.path }));
+  tools.sw_get_document = simple('sw_get_document', 'read', 120, (a) => ({ doc: a.doc, sketches: a.sketches, component: a.component }));
+  tools.sw_delete_items = simple('sw_delete_items', 'delete', DEFAULT_TIMEOUT, (a) => ({ doc: a.doc, features: a.features, components: a.components, mates: a.mates, dry_run: a.dry_run }));
+  tools.sw_undo = simple('sw_undo', 'undo', DEFAULT_TIMEOUT, (a) => ({ doc: a.doc, steps: a.steps }));
+  tools.sw_set_parameter = simple('sw_set_parameter', 'set_parameter', DEFAULT_TIMEOUT, (a) => ({ doc: a.doc, name: a.name, expression: a.expression, remove: a.remove, comment: a.comment }));
+  tools.sw_set_equation = simple('sw_set_equation', 'set_equation', DEFAULT_TIMEOUT, (a) => ({ doc: a.doc, target: a.target, expression: a.expression }));
+  tools.sw_insert_component = simple('sw_insert_component', 'insert_component', 180, (a) => ({ doc: a.doc, part: a.part, position: a.position, rotation: a.rotation, fixed: a.fixed }));
+  tools.sw_inspect_design = simple('sw_inspect_design', 'read', 180, (a) => ({ doc: a.doc, component: a.component, numbers: true }));
+
+  const mateArgs = (a: Record<string, unknown>) => ({
+    doc: a.doc ?? null,
+    mate: Object.fromEntries(['type', 'refs', 'value', 'align', 'flip', 'planes', 'angle_refs', 'angle_min', 'angle_max', 'min', 'max', 'name']
+      .filter((k) => a[k] !== null && a[k] !== undefined).map((k) => [k, a[k]])),
+  });
+  tools.sw_add_mate = simple('sw_add_mate', 'add_mate', DEFAULT_TIMEOUT, mateArgs);
+
+  // ---------------------------------------------------------------- features (registry check, sketch solver)
+  const predictNote = 'no prediction: this version of the service does not have the KEVOS CAD Engine yet';
+
+  tools.sw_add_features = async ({ args }) => {
+    let feats: Record<string, unknown>[], problems: string[], notes: Record<string, unknown>;
+    try { [feats, problems, notes] = solve(args.features as unknown[]); }
+    catch (e) { return json({ error: `Could not read the features: ${(e as Error).message}` }, true); }
+    if (problems.length) return json({ error: 'Input problems; nothing was sent to SOLIDWORKS.', input_problems: problems }, true);
+    const why = args.predict ? predictNote : null;
+    const [res, , err] = await run('sw_add_features', 'add_features', { doc: args.doc, component: args.component, features: feats, summary: args.summary }, dev(args), 600);
+    const out: Record<string, unknown> = { ...(res ?? {}) };
+    if (Object.keys(notes).length) out.sketch_solver = notes;
+    if (why) out.prediction = why;
+    if (err) { out.error = err; return json(out, true); }
+    return json(out);
+  };
+
+  const BATCH_OPS: Record<string, string> = { sw_add_features: 'add_features', sw_insert_component: 'insert_component', sw_add_mate: 'add_mate',
+    sw_set_parameter: 'set_parameter', sw_set_equation: 'set_equation' };
+  tools.sw_batch = async ({ args }) => {
+    const steps = args.steps as unknown[];
+    if (!steps.length) return json({ ok: false, error: 'steps is empty.' }, true);
+    if (steps.length > 100) return json({ ok: false, error: 'At most 100 steps per batch.' }, true);
+    const send: Record<string, unknown>[] = [];
+    const notes: Record<string, unknown> = {};
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i] as Record<string, unknown>;
+      const tool = st && typeof st === 'object' && !Array.isArray(st) ? (st.tool as string ?? null) : null;
+      // dict(s.get("args") or {}) if isinstance(s.get("args", {}), dict): a missing args is {}, a null one is refused
+      const a0 = st && typeof st === 'object' && !Array.isArray(st) ? ('args' in st ? st.args : {}) : null;
+      let a = a0 && typeof a0 === 'object' && !Array.isArray(a0) ? { ...(a0 as Record<string, unknown>) } : null;
+      if (!has(BATCH_OPS, tool) || a === null) {
+        return json({ ok: false, completed: 0, failed: { index: i, tool: tool ?? null, error: `Use one of ${Object.keys(BATCH_OPS).join(', ')} with an args object.` }, rolled_back: true }, true);
+      }
+      if (!('doc' in a)) a.doc = args.doc ?? null;
+      if (tool === 'sw_add_features') {
+        let feats: Record<string, unknown>[] = [], problems: string[], n: Record<string, unknown> = {};
+        try { [feats, problems, n] = solve((a.features as unknown[]) ?? []); } catch (e) { problems = [`Could not read the features: ${(e as Error).message}`]; }
+        if (problems.length) {
+          return json({ ok: false, completed: 0, failed: { index: i, tool, error: 'Input problems: ' + problems.join('; ') }, rolled_back: true, note: 'Nothing was sent to SOLIDWORKS.' }, true);
+        }
+        a.features = feats;
+        if (Object.keys(n).length) notes[String(i)] = n;
+      }
+      if (tool === 'sw_add_mate') a = mateArgs(a);
+      send.push({ op: BATCH_OPS[tool!], args: Object.fromEntries(Object.entries(a).filter(([, v]) => v !== null && v !== undefined)) });
+    }
+    const fsteps = send.filter((st) => st.op === 'add_features' && !(st.args as Record<string, unknown>).component
+      && [null, undefined, args.doc].includes((st.args as Record<string, unknown>).doc as string));
+    const allf = fsteps.flatMap((st) => (st.args as Record<string, unknown>).features as Record<string, unknown>[]);
+    const ids = allf.map((f) => f.id);
+    if (allf.length && ids.length === new Set(ids).size) notes.prediction = predictNote;
+    const [res, , err] = await run('sw_batch', 'batch', { doc: args.doc, steps: send, summary: args.summary, stop_on_warnings: args.stop_on_warnings }, dev(args), 900);
+    const out: Record<string, unknown> = { ...(res ?? {}) };
+    if (Object.keys(notes).length) out.sketch_solver = notes;
+    if (err) { if (!('ok' in out)) out.ok = false; out.error = err; return json(out, true); }
+    return json(out, out.ok === undefined ? false : !out.ok);
+  };
+
+  // ---------------------------------------------------------------- drawings
+  tools.sw_create_drawing = async ({ args }) => {
+    const scale = args.scale as string | null;
+    const m = scale ? SCALE.exec(scale) : null;
+    if (scale && (!m || Number(m[1]) <= 0 || Number(m[2]) <= 0)) return json({ error: 'scale is "a:b" with two positive numbers, for example "1:2" or "2:1".' }, true);
+    const props: Record<string, string> = {};
+    for (const [k0, v0] of Object.entries((args.properties as Record<string, unknown>) ?? {})) {
+      const k = String(k0).trim(), v = String(v0).trim();
+      if (!k || k.length > 40 || v.length > 200 || /["$@]/.test(k)) {
+        return json({ error: `Title block property ${pyRepr(k.slice(0, 40))}: names up to 40 characters (no quotes, $ or @), values up to 200.` }, true);
+      }
+      props[k] = v;
+    }
+    if (Object.keys(props).length > 30) return json({ error: 'At most 30 title block properties.' }, true);
+    const notes = args.notes === null || args.notes === undefined ? DEFAULT_NOTES : (args.notes as unknown[]).map((n) => String(n).trim()).filter(Boolean);
+    if (notes.length > 12 || notes.some((n) => n.length > 90)) return json({ error: 'notes: at most 12 lines of up to 90 characters.' }, true);
+    const views = args.views as string[] | null;
+    if (views !== null && views !== undefined && !views.length) return json({ error: 'views: name at least one view, or leave it out for the standard set.' }, true);
+    const old = s.addinTooOld?.(DRAWINGS_FROM, 'Making drawings', dev(args));
+    if (old) return json({ error: old }, true);
+    const a = {
+      doc: args.doc, sheet: args.sheet, projection: args.projection, views: views ? [...new Set(views)] : null, scale: m ? scaleOf(m) : null,
+      dimensions: args.dimensions, properties: Object.keys(props).length ? props : null, name: args.name, folder: args.folder,
+      notes: notes.length ? notes : null, centre_marks: args.centre_marks, overwrite: args.overwrite,
+    };
+    return simple('sw_create_drawing', 'create_drawing', 600, () => a)({ args, signal: new AbortController().signal });
+  };
+
+  tools.sw_get_drawing = async ({ args }) => {
+    const old = s.addinTooOld?.(DRAWING_API_FROM, 'Reading drawings', dev(args));
+    if (old) return json({ error: old }, true);
+    return simple('sw_get_drawing', 'read_drawing', 180, (a) => ({ doc: a.doc }))({ args, signal: new AbortController().signal });
+  };
+
+  tools.sw_edit_drawing = async ({ args }) => {
+    const actions = args.actions as unknown[];
+    if (!actions.length || actions.length > 40) return json({ error: 'actions: 1 to 40 drawing actions.' }, true);
+    const checked: Record<string, unknown>[] = [], problems: string[] = [];
+    actions.forEach((a, i) => { const [out, p] = drawingAction(i, a); if (p) problems.push(p); else checked.push(out!); });
+    if (problems.length) return json({ error: 'Nothing was sent to SOLIDWORKS.', input_problems: problems }, true);
+    const old = s.addinTooOld?.(DRAWING_API_FROM, 'Editing drawings', dev(args));
+    if (old) return json({ error: old }, true);
+    return simple('sw_edit_drawing', 'edit_drawing', 600, (a) => ({ doc: a.doc, actions: checked }))({ args, signal: new AbortController().signal });
+  };
+
+  // ---------------------------------------------------------------- the SOLIDWORKS screenshot (sw_preview with screenshot=true)
+  tools.sw_preview = async ({ args }) => {
+    const w = args.width as number, h = args.height as number;
+    if (!(w >= 128 && w <= 1600) || !(h >= 128 && h <= 1600)) return json({ error: 'width and height must be 128..1600.' }, true);
+    if (!args.screenshot) return json({ error: `Cannot preview: a rendered preview ${NO_KERNEL}` }, true);
+    const [res, files, err] = await run('sw_preview', 'screenshot', { doc: args.doc, view: args.view, width: w, height: h }, dev(args), 120);
+    const f = files[(res?.file as string) ?? ''];
+    if (err || !f) return json({ error: err || 'SOLIDWORKS sent no picture.' }, true);
+    const raw = await f.bytes();
+    const content: Content[] = [{ text: dumps({ ...(res ?? {}) }), type: 'text' }, { data: Buffer.from(raw).toString('base64'), mimeType: 'image/png', type: 'image' }];
+    return { content, isError: false };
+  };
+
+  // ---------------------------------------------------------------- B4 and B5
+  for (const name of ['sw_body_topology', 'sw_measure_items', 'sw_check_interference', 'sw_find_mate_candidates', 'sw_standard_part', 'sw_selftest']) {
+    tools[name] = notYet(name, NO_KERNEL);
+  }
+  for (const name of ['sw_export', 'sw_import', 'request_upload']) tools[name] = notYet(name, NO_FILES);
+
+  // _routed: every tool with a device argument first waits for a computer that is reconnecting after a restart
+  for (const t of TOOLS) {
+    const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+    if (!('device' in props) || !s.awaitLink) continue;
+    const fn = tools[t.name];
+    tools[t.name] = async (call) => { await s.awaitLink!(dev(call.args)); return fn(call); };
+  }
   return tools;
 }

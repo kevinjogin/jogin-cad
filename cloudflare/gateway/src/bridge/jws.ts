@@ -25,7 +25,7 @@ export function canon(v: unknown): string {
   }
   if (typeof v === 'bigint') return v.toString();
   if (typeof v === 'number') return Number.isInteger(v) && Math.abs(v) < 2 ** 53 ? String(v) : canonFloat(v);
-  if (typeof v === 'string') return JSON.stringify(v).replace(/[  ]/g, (c) => c);  // JSON.stringify keeps UTF-8 as Python does
+  if (typeof v === 'string') return JSON.stringify(v);  // UTF-8 kept (ensure_ascii=False), U+2028 and U+2029 too, as Python
   if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
   const o = v as Record<string, unknown>;
   return '{' + Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}';

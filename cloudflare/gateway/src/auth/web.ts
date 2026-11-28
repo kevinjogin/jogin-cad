@@ -217,6 +217,17 @@ export class Web {
     return false;
   }
 
+  /** The Companion's password pairing: the sign-in page's limits, a wrong password slowed by a second. */
+  async verifyLimited(email: string, password: string, ip: string): Promise<PublicUser | 'limited' | null> {
+    const keys = ['ip:' + ip, 'email:' + email];
+    if (this.limited(...keys)) return 'limited';
+    const u = this.accounts.verify(email, password);
+    if (u) return u;
+    this.failed(...keys);
+    await new Promise((r) => setTimeout(r, 1000));
+    return null;
+  }
+
   private failed(...keys: string[]): void {
     const now = Date.now() / 1000;
     if (this.fails.size > 5000) for (const [k, v] of this.fails) if (!v.length || now - v[v.length - 1] >= this.window(k)) this.fails.delete(k);

@@ -52,7 +52,9 @@ def export() -> dict:
         versions = {v: call(c, "initialize", {"protocolVersion": v, "capabilities": {},
                                               "clientInfo": {"name": "contract", "version": "1"}})["protocolVersion"]
                     for v in ("2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2099-01-01")}
-    return {"initialize": init, "tools": tools, "guide": guide, "versions": versions, "raw": raw, "registry": _registry()}
+    from opensketch import catalog
+    return {"initialize": init, "tools": tools, "guide": guide, "versions": versions, "raw": raw, "registry": _registry(),
+            "titles": dict(catalog.TITLES)}
 
 
 def _registry() -> dict:

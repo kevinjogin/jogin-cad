@@ -16,7 +16,7 @@ const missing = (v: unknown) => v === null || v === undefined || v === '' || (Ar
 const PLANE_DOC = '{"ref": "Front Plane"|"Top Plane"|"Right Plane"|<plane or sketch feature id>} or a planar face '
   + '{"type": "face"|"fixed", "origin": [x,y,z], "normal": [x,y,z], "xdir": [x,y,z]}';
 
-function pyRepr(v: unknown): string {
+export function pyRepr(v: unknown): string {
   if (typeof v === 'string') return v.includes("'") && !v.includes('"') ? `"${v}"` : `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   if (v === null || v === undefined) return 'None';
   if (v === true) return 'True';

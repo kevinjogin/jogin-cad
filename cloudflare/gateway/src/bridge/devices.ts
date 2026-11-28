@@ -10,6 +10,7 @@
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { one, type Sql } from '../db';
+import { compact, parse } from '../pyjson';
 import { b64u, canon, jwsParts, jwsVerify, publicKey, sha256Hex, thumbprint, type SigningKey } from './jws';
 
 export const PROTOCOL = '2.0';
@@ -62,6 +63,7 @@ export class BridgeAuthError extends Error {
 }
 
 const nowS = () => Date.now() / 1000;
+const FILE_KEEP_S = 600;
 
 export function ulid(prefix: string): string {
   let n = (BigInt(Date.now()) << 80n) | BigInt('0x' + randomBytes(10).toString('hex'));
@@ -491,6 +493,7 @@ export class Bridge {
     const s = this.sessions.get(device.id);
     if (!s || !s.alive()) throw new BridgeError(`The computer ${device.name} is offline.`, 'DEVICE_OFFLINE');
     if (!(op in OPS)) throw new BridgeError(`Unknown SOLIDWORKS operation ${pyStr(op)}.`, 'UNKNOWN_OP');
+    await this.sweepFiles();
     const params = Object.fromEntries(Object.entries(args ?? {}).filter(([, v]) => v !== null && v !== undefined));
     const raw = canon(params);
     if (new TextEncoder().encode(raw).length > MAX_COMMAND_BYTES) {
@@ -550,7 +553,29 @@ export class Bridge {
       clearTimeout(timer);
       done.catch(() => {});
       p.waiting = false;
-      if (TERMINAL.has(p.status)) { this.pending.delete(p.id); await this.files.delete(p.id + '/').catch(() => {}); }
+      if (TERMINAL.has(p.status)) { this.pending.delete(p.id); this.dropFilesLater(p.id); }
+    }
+  }
+
+  /**
+   * A finished command's files stay while the tool that waited for them reads them (it gets them after call() has
+   * returned), then go: FILE_KEEP_S later, swept on the next call. A restart forgets every command, so the first call
+   * after one sweeps whatever an earlier run left.
+   */
+  private readonly dropAt = new Map<string, number>();
+  private swept = false;
+  private dropFilesLater(cid: string): void { this.dropAt.set(cid, nowS() + FILE_KEEP_S); }
+
+  private async sweepFiles(): Promise<void> {
+    const t = nowS();
+    if (!this.swept) {
+      this.swept = true;
+      const live = new Set(this.pending.keys());
+      const old = new Set((await this.files.list('').catch(() => [])).map((o) => o.key.split('/')[0]).filter((cid) => cid.startsWith('cmd_') && !live.has(cid)));
+      for (const cid of old) await this.files.delete(cid + '/').catch(() => {});
+    }
+    for (const [cid, at] of this.dropAt) {
+      if (at <= t) { this.dropAt.delete(cid); await this.files.delete(cid + '/').catch(() => {}); }
     }
   }
 
@@ -598,8 +623,8 @@ export class Bridge {
     };
     if (p?.progress) out.progress = p.progress;
     if (p?.waitingFor) out.waiting_for = p.waitingFor;
-    if (r.result) out.result = JSON.parse(r.result);
-    if (r.error) out.error = JSON.parse(r.error);
+    if (r.result) out.result = readStored(r.result);
+    if (r.error) out.error = readStored(r.error);
     return out;
   }
 
@@ -726,7 +751,7 @@ export class Bridge {
       const msg = String(err.message ?? 'The computer refused the command.').slice(0, 2000);
       const code = String(err.code ?? 'REJECTED');
       this.note(p, 'rejected', String(body.hop ?? 'companion'), `${code}: ${msg}`.slice(0, 300));
-      this.db.run('UPDATE commands SET error=? WHERE id=?', JSON.stringify(err).slice(0, 20000), p.id);
+      this.db.run('UPDATE commands SET error=? WHERE id=?', compact(err).slice(0, 20000), p.id);
       if (['SIGNATURE_INVALID', 'REPLAY_DETECTED', 'WRONG_DEVICE', 'EXPIRED', 'INPUT_INVALID', 'UNKNOWN_OP', 'CAPABILITY_MISSING', 'PAUSED',
         'INSTANCE_NOT_RUNNING', 'POLICY_DENIED', 'SW_BUSY_DIALOG', 'USER_EDITING'].includes(code)) {
         this.resolve(p, [{ ok: false, result: err.detail ?? {}, error: msg, code }, {}]);
@@ -819,8 +844,8 @@ export class Bridge {
       err = { code: 'RESULT_LOST', category: 'transport', message: `A file from SOLIDWORKS: ${(e as Error).message}.`, retryable: true, hop: 'gateway' };
       status = 'failed';
     }
-    this.db.run('UPDATE commands SET result=?, error=?, updated=? WHERE id=?', res !== null ? JSON.stringify(res).slice(0, 2_000_000) : null,
-      err ? JSON.stringify(err).slice(0, 20000) : null, nowS(), cid);
+    this.db.run('UPDATE commands SET result=?, error=?, updated=? WHERE id=?', res !== null ? compact(res).slice(0, 2_000_000) : null,
+      err ? compact(err).slice(0, 20000) : null, nowS(), cid);
     const fin = status;
     if (p && !p.waiting) { this.pending.delete(cid); p = null; files = {}; }
     if (p) {
@@ -858,4 +883,9 @@ function cleanName(name: unknown): string {
 /** Python's repr of a str, as the Python server's messages show one ('name'). */
 export function pyStr(s: string): string {
   return s.includes("'") && !s.includes('"') ? `"${s}"` : `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+/** A stored result or error (cut at its limit, it may no longer be JSON: then it is given as text). */
+function readStored(s: string): unknown {
+  try { return parse(s); } catch { return s; }
 }

@@ -8,6 +8,8 @@
 /** A JSON number that was written with a fraction or an exponent: Python reads it as a float. */
 export class PyFloat {
   constructor(readonly value: number) {}
+  /** JSON.stringify writes the number (the add-in reads 2 and 2.0 alike). */
+  toJSON(): number { return this.value; }
 }
 
 export type PyValue = null | boolean | number | bigint | string | PyFloat | PyValue[] | { [k: string]: PyValue };

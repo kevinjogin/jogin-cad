@@ -3,17 +3,22 @@
 // exceed 30 days a month, inside Workers Paid's included 400,000 GB-s (docs/COST-OPTIMISATION.md, section 7).
 //
 // B1: SQLite and the MCP endpoint. B2: accounts, the sign-in gate and pages, OAuth, the MCP endpoint's sign-in (Bearer
-// token from OAuth, or a person's private address /mcp/<key>). B3 (the computers), B4 (the engine) and B5 (files and
-// pages) are added in their phases.
+// token from OAuth, or a person's private address /mcp/<key>). B3: the computers (pairing, signed long polls, commands;
+// src/bridge/devices.ts), the add-in's direct link (src/bridge/swlink.ts) and the tools that relay SOLIDWORKS commands.
+// B4 (the engine) and B5 (files and pages) are added in their phases.
 
 import { DurableObject } from 'cloudflare:workers';
 import { Accounts, type PublicUser } from './auth/accounts';
 import { OAuth, OAuthError, type Addresses } from './auth/oauth';
 import { client, Web } from './auth/web';
-import { durableSql, migrate, type Sql } from './db';
+import { durableSql, getMeta, migrate, setMeta, type Sql } from './db';
+import { Bridge, BridgeError, memoryFiles, r2Files, ulid } from './bridge/devices';
+import { SigningKey } from './bridge/jws';
+import { bridgeRoutes } from './bridge/routes';
+import { Link } from './bridge/swlink';
 import { handleMcp } from './mcp/protocol';
 import { dumps } from './pyjson';
-import { makeTools, type Services } from './tools';
+import { makeTools, RelayError, type Services } from './tools';
 import type { Env } from './index';
 
 const OAUTH_CORS = {
@@ -22,6 +27,9 @@ const OAUTH_CORS = {
 };
 const MCP_CORS = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'mcp-session-id, mcp-protocol-version, www-authenticate' };
 const MCP_PATHS = ['/mcp', '/solidworks/mcp'];
+const WAKE_WINDOW_MS = 180_000;
+/** swbridge.addin_download(): the add-in package (B5 serves it from R2). */
+const a_download = (base: string) => base + '/api/sw/download';
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -40,7 +48,12 @@ export class Gateway extends DurableObject<Env> {
   readonly oauth: OAuth;
   readonly web: Web;
   readonly base: string;
+  readonly bridge: Bridge;
+  readonly link: Link;
   private readonly alt: string[];
+  private readonly started = Date.now();
+  private readonly waited = new Set<string>();
+  private readonly hits = new Map<string, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -57,6 +70,47 @@ export class Gateway extends DurableObject<Env> {
       suspended: (id) => !!this.accounts.getAny(id)?.suspended,
       consentKey: () => this.web.dataSecret('mcp-oauth-consent'),
     });
+    const files = env.FILES ? r2Files(env.FILES) : memoryFiles();
+    const key = new SigningKey(() => getMeta(this.db, 'bridge-signing-key') ?? undefined, (j) => setMeta(this.db, 'bridge-signing-key', j));
+    let bridge: Bridge | null = null;
+    this.link = new Link(this.db, (label) => this.web.dataSecret(label), () => bridge!, files,
+      () => this.accounts.listUsers().map((u) => ({ id: u.id, suspended: u.suspended })));
+    bridge = this.bridge = new Bridge(this.db, key, files, this.link, {
+      person: (id) => this.accounts.getAny(id),
+      privateKey: (id) => { const u = this.accounts.getAny(id); return u ? this.web.mcpTokenFor(u) : null; },
+      setupMode: () => this.web.mode() === 'setup',
+    });
+  }
+
+  /** Commands waiting in SOLIDWORKS (the health check's busy). */
+  busy(): number { return this.bridge.busyCount() + [...this.link.sessions.values()].filter((s) => s.busy).length; }
+
+  /** A rolling-window rate limit kept in memory (as the Python server's). */
+  rateOk(key: string, limit: number, windowS: number): boolean {
+    const now = Date.now() / 1000;
+    const hits = (this.hits.get(key) ?? []).filter((t) => now - t < windowS);
+    if (hits.length >= limit) { this.hits.set(key, hits); return false; }
+    hits.push(now);
+    this.hits.set(key, hits);
+    if (this.hits.size > 5000) for (const [k, v] of this.hits) if (!v.length || now - v[v.length - 1] > 3600) this.hits.delete(k);
+    return true;
+  }
+
+  /**
+   * swbridge.await_link: in the first WAKE_WINDOW after this object started (a deploy or an eviction forgets the
+   * computers' sessions, and each says hello again on its next poll), the first SOLIDWORKS call of each person waits up
+   * to KEVOS_WAKE_GRACE seconds (default 30) for one of their computers to be back.
+   */
+  async awaitLink(pid: string, device: string | null): Promise<void> {
+    const e = this.env as unknown as Record<string, string | undefined>;
+    const grace = Number(e.KEVOS_WAKE_GRACE ?? '30');
+    if (!(grace > 0) || Date.now() - this.started > WAKE_WINDOW_MS || this.waited.has(pid)) return;
+    this.waited.add(pid);
+    const deadline = Math.min(Date.now() + grace * 1000, this.started + WAKE_WINDOW_MS);
+    while (Date.now() < deadline) {
+      if (this.link.status(pid, device).connected) return;
+      await new Promise((r) => setTimeout(r, 250));
+    }
   }
 
   /** The caller's own address of this server (the public one unless it used another one this server has). */
@@ -83,7 +137,30 @@ export class Gateway extends DurableObject<Env> {
     const method = request.method;
     const a = this.addresses(request);
 
-    if (path === '/healthz') return json({ ok: true, version: (this.env as unknown as Record<string, string>).KEVOS_VERSION ?? 'dev', busy: 0 });
+    if (path === '/healthz') return json({ ok: true, version: (this.env as unknown as Record<string, string>).KEVOS_VERSION ?? 'dev', busy: this.busy() });
+
+    // the computers (protocol 2), the add-in's direct link, the computers' API and pairing page
+    const user = gate.user;
+    const machine = await bridgeRoutes(request, path, {
+      bridge: this.bridge, link: this.link, pages: this.web.pages, base: a.base, user, ip: client(request),
+      setupMode: this.web.mode() === 'setup', version: (this.env as unknown as Record<string, string>).KEVOS_VERSION ?? 'dev',
+      verifyPassword: (email, password, ip) => this.web.verifyLimited(email, password, ip),
+      rateOk: (k, limit, w) => this.rateOk(k, limit, w),
+      release: () => { const r = getMeta(this.db, 'bridge-release'); return r ? JSON.parse(r) : null; },
+    });
+    if (machine) return machine;
+    const signedIn = (f: (u: PublicUser) => Response) => user ? f(user) : json({ detail: 'Sign in first.' }, 401);
+    if (path === '/api/sw' && method === 'GET') {
+      return signedIn((u) => json({ key: this.link.keyFor(u.id), server: a.base, status: this.link.status(u.id), download: false }));
+    }
+    if (path === '/api/sw/key' && method === 'POST') return signedIn((u) => json({ key: this.link.newKey(u.id) }));
+    if (path === '/api/solidworks' && method === 'GET') {
+      return signedIn((u) => json({
+        server: a.base, key: this.link.keyFor(u.id), status: this.link.status(u.id), download: false, url: a.base + '/mcp',
+        private_url: `${a.base}/mcp/${this.web.mcpTokenFor(u)}`, signin: true, apps: this.oauth.grantsFor(u.id),
+        user: { name: u.name, email: u.email, password_by: u.password_by },
+      }));
+    }
 
     // OAuth (mcpauth.py and server.py's routes)
     if (method === 'OPTIONS' && (path.startsWith('/.well-known/') || path.startsWith('/oauth/'))) return new Response(null, { status: 204, headers: OAUTH_CORS });
@@ -183,18 +260,31 @@ export class Gateway extends DurableObject<Env> {
     return new Response(r.body, { status: r.status, headers: h });
   }
 
-  /** The MCP answer for a signed-in person (B3 gives the tools the person's computers). */
-  private mcp(request: Request, user: PublicUser, _grant: { id: string; name: string } | null): Promise<Response> {
-    return handleMcp(request, { tools: makeTools(this.servicesFor(user)), waitUntil: (p) => this.ctx.waitUntil(p) });
+  /** The MCP answer for a signed-in person: the tools work on that person's computers. */
+  private mcp(request: Request, user: PublicUser, grant: { id: string; name: string } | null): Promise<Response> {
+    return handleMcp(request, { tools: makeTools(this.servicesFor(user, grant)), waitUntil: (p) => this.ctx.waitUntil(p) });
   }
 
-  servicesFor(_user: PublicUser): Services {
+  /** What the tools may do for one person in one MCP request (one correlation id, as mcp_server.py gives). */
+  servicesFor(user: PublicUser, grant: { id: string; name: string } | null = null): Services {
+    const pid = user.id;
+    const caller = { pid, grant, correlation: ulid('cor') };
     return {
-      listDevices: () => [],
-      directLink: () => ({ connected: false }),
-      status: () => ({ connected: false }),
-      commandRecord: () => null,
-      cancel: async () => null,
+      listDevices: () => this.bridge.listDevices(pid),
+      directLink: () => this.link.v1Status(pid) as ReturnType<Services['directLink']>,
+      status: (device) => this.link.status(pid, device),
+      commandRecord: (id) => this.bridge.commandRecord(pid, id),
+      cancel: (id) => this.bridge.cancel(pid, id),
+      awaitLink: (device) => this.awaitLink(pid, device),
+      call: async (op, args, timeout, blobs, device, tool) => {
+        try {
+          return await this.link.call(caller, op, args, timeout, blobs, device, tool);
+        } catch (e) {
+          if (e instanceof BridgeError) throw new RelayError(e.message, e.code);
+          throw e;
+        }
+      },
+      addinTooOld: (needed, what, device) => this.link.addinTooOld(pid, needed, what, device, a_download(this.base)),
     };
   }
 
