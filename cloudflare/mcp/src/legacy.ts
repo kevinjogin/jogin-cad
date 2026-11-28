@@ -3,9 +3,9 @@
 // The production configuration (wrangler.jsonc) uses CadHost (src/host.ts) on the `durable_object` policy.
 
 import { Container } from '@cloudflare/containers';
-import { classify, Gate } from './gate';
+import { classifyRequest, Gate, refreshCopies, storedCopies } from './gate';
 import { handlePersist, PERSIST_HOST } from './persist';
-import { idleMinutes, serverEnv, unavailable, type ServerState } from './settings';
+import { forServer, idleMinutes, serverEnv, unavailable, type ServerState } from './settings';
 import type { Env } from './index';
 
 const PORT = 8080;
@@ -37,15 +37,24 @@ export class CadServer extends Container<Env> {
         const body = (await r.json()) as { busy?: number };
         return !r.ok || typeof body.busy !== 'number' || body.busy > 0;
       },
-    }, { idleMs: minutes * 60_000 });
+    }, { idleMs: minutes * 60_000, copies: this.copies() });
+  }
+
+  /** The visitors' copies (src/gate.ts), for this deploy's version. */
+  private copies() {
+    const kv = this.ctx.storage.kv as unknown as { get(k: string): unknown; put(k: string, v: unknown): void };
+    return storedCopies(kv, String((this.env as unknown as Record<string, unknown>).OPENSKETCH_VERSION ?? ''));
   }
 
   override async fetch(request: Request): Promise<Response> {
-    const kind = classify(request.method, new URL(request.url).pathname);
+    const kind = classifyRequest(request);
     return this.gate.handle(request, kind, async () => {
       try {
         await this.startAndWaitForPorts({ ports: PORT, cancellationOptions: { portReadyTimeoutMS: START_WAIT_MS } });
         this.serving = true;
+        const origin = new URL(request.url).origin;
+        this.ctx.waitUntil(refreshCopies((path) => this.containerFetch(forServer(new Request(origin + path, { headers: { accept: 'text/html,*/*' } })), PORT), this.copies())
+          .catch((e) => console.error('KEVOS CAD: the public pages were not copied', e)));
         return null;
       } catch (e) {
         console.error('KEVOS CAD did not start', e);

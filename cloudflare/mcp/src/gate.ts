@@ -4,7 +4,7 @@
 // /mcp/sw/next, each held 25 s) and post a heartbeat every minute (POST /v2/device/status). Forwarded to the server,
 // they would keep the container running around the clock: the library counts every request in flight as activity.
 // The gate answers them itself while the server sleeps, so a computer stays "connected" at no container cost, and it
-// starts the server only for real work: an AI app's MCP call, a page, a sign-in, a pairing, a computer's hello.
+// starts the server only for real work: an AI app's MCP call, a signed-in page, a sign-in, a pairing, a computer's hello.
 //
 // - Server asleep: a poll is held here up to its wait (25 s at most) and answered 204 "nothing to do", exactly what
 //   the server answers when it has no command; a heartbeat is answered 200 {}. Nothing else is decided here: no
@@ -16,25 +16,62 @@
 //   (no work request in flight, none finished in that time) the next poll, heartbeat or idle check (an alarm) asks the
 //   server whether a CAD command is still running on a computer (`busy`); only when none is, it stops the server
 //   (SIGTERM: it copies its last changes to R2 first). Polls cut off by the stop are answered 204 here.
+// - Visitors who are not signed in (people, crawlers and scanners: staging's workers.dev address was found by one within
+//   hours, 28 Nov 2026) never start the server and never count as work: the public pages and their files are answered
+//   from copies the gate keeps (`copies`, taken from the running server and refreshed after each start), and a path the
+//   server does not have (src/routes.json) gets the server's own 404 page the same way.
 // - The time of the last work is kept with `save` and read back with `load` (the Durable Object's storage), so an
 //   evicted and re-created Durable Object does not count the idle time again from zero.
 //
 // Kept free of the Workers runtime so the tests run on Node (test/gate.test.ts).
 
-export type Kind = 'poll' | 'heartbeat' | 'work';
+import ROUTES from './routes.json';
 
-/** Paths the computers call all the time. Everything else is work. */
+export type Kind = 'poll' | 'heartbeat' | 'public' | 'unknown' | 'work';
+
+/** Paths the computers call all the time. */
 const POLLS = new Set(['/v2/device/next', '/mcp/sw/next']);
 const HEARTBEATS = new Set(['/v2/device/status']);
 export const MAX_WAIT_S = 25;
 /** Polls held at once while the server sleeps (more answer 204 at once and come back in a second). */
 export const MAX_HELD = 500;
+/** The key of the server's own 404 page among the copies. */
+export const NOT_FOUND_KEY = '/__kevos_not_found';
+/** The largest answer kept as a copy (a page, a font, the sharing image). */
+export const COPY_MAX = 1024 * 1024;
 
-export function classify(method: string, pathname: string): Kind {
+const EXACT = new Set(ROUTES.exact);
+
+/** A path the server answers (src/routes.json); anything else is a 404 there. */
+export function knownPath(path: string): boolean {
+  return EXACT.has(path) || ROUTES.prefixes.some((p) => path.startsWith(p));
+}
+
+export interface Visit {
+  /** The query string (without "?"). */
+  query?: string;
+  /** A session cookie came with the request (a signed-in person, or one who was). */
+  signedIn?: boolean;
+}
+
+export function classify(method: string, pathname: string, visit: Visit = {}): Kind {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (method === 'GET' && POLLS.has(path)) return 'poll';
   if (method === 'POST' && HEARTBEATS.has(path)) return 'heartbeat';
+  if (!knownPath(path)) return 'unknown';
+  if ((method === 'GET' || method === 'HEAD') && !visit.signedIn) {
+    if (ROUTES.public_files.includes(path) || ROUTES.public_dirs.some((d) => path.startsWith(d))) return 'public';
+    if (ROUTES.public_pages.includes(path) && !visit.query) return 'public';
+  }
   return 'work';
+}
+
+/** classify() for a request: its method, path, query and session cookie. */
+export function classifyRequest(request: Request): Kind {
+  const url = new URL(request.url);
+  const cookies = request.headers.get('cookie') ?? '';
+  const signedIn = ROUTES.session_cookies.some((name) => new RegExp(`(?:^|;\\s*)${name}=[^;]`).test(cookies));
+  return classify(request.method, url.pathname, { query: url.search.slice(1), signedIn });
 }
 
 /** The server's own answer to a poll with nothing to do (opensketch/devicebridge.py device_next, swbridge.py). */
@@ -54,6 +91,75 @@ export function heartbeatTaken(now: number): Response {
       'kevos-server-time': new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z'),
     },
   });
+}
+
+/** One answer of the server kept for visitors: status, headers and body. */
+export interface Copy { status: number; headers: [string, string][]; body: Uint8Array }
+
+/** Where the copies live (the Durable Object's storage); keyed by path. */
+export interface Copies {
+  get(key: string): Copy | undefined;
+  put(key: string, copy: Copy): void;
+}
+
+/** Copies in a Durable Object's key-value storage, for this deploy only (`id`: its image and version; a copy from an
+ * earlier deploy is not served, so a page never shows an earlier version once the new server has started). */
+export function storedCopies(kv: { get(key: string): unknown; put(key: string, value: unknown): void }, id: string): Copies {
+  return {
+    get(key) {
+      const v = kv.get('copy:' + key) as (Copy & { id?: string }) | undefined;
+      return v && v.id === id ? { status: v.status, headers: v.headers, body: v.body } : undefined;
+    },
+    put(key, c) { kv.put('copy:' + key, { id, ...c }); },
+  };
+}
+
+/** Headers that belong to one answer only, never to a copy. */
+const NOT_COPIED = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'date', 'set-cookie', 'keep-alive']);
+
+export async function takeCopy(r: Response): Promise<Copy | null> {
+  if (r.headers.has('set-cookie')) return null;
+  const len = Number(r.headers.get('content-length') ?? '0');
+  if (len > COPY_MAX) return null;
+  const body = new Uint8Array(await r.arrayBuffer());
+  if (body.length > COPY_MAX) return null;
+  return { status: r.status, headers: [...r.headers].filter(([k]) => !NOT_COPIED.has(k.toLowerCase())), body };
+}
+
+export function fromCopy(c: Copy, head = false): Response {
+  const h = new Headers(c.headers);
+  h.set('kevos-copy', '1');
+  return new Response(head || c.status === 204 || c.status === 304 ? null : c.body, { status: c.status, headers: h });
+}
+
+const isHtml = (r: Response) => (r.headers.get('content-type') ?? '').startsWith('text/html');
+
+/** The public pages, their files and the 404 page, as copies (after each start). The fetch asks as a browser does. */
+export async function refreshCopies(fetchPath: (path: string) => Promise<Response>, copies: Copies): Promise<number> {
+  const seen = new Set<string>();
+  const queue = [...ROUTES.public_pages, ...ROUTES.public_files, NOT_FOUND_KEY];
+  let kept = 0;
+  while (queue.length && seen.size < 200) {
+    const path = queue.shift()!;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    let r: Response;
+    try { r = await fetchPath(path); } catch { continue; }
+    const want = path === NOT_FOUND_KEY ? r.status === 404 && isHtml(r) : r.status === 200;
+    const c = want ? await takeCopy(r) : null;
+    if (!c) { await r.body?.cancel().catch(() => {}); continue; }
+    copies.put(path, c);
+    kept++;
+    const type = r.headers.get('content-type') ?? '';
+    if (/text\/html|text\/css/.test(type)) {
+      const text = new TextDecoder().decode(c.body);
+      for (const m of text.matchAll(/(?:href|src)="(\/[^"#?]*)|url\(["']?(\/[^)"'#?]*)/g)) {
+        const p = m[1] ?? m[2];
+        if (p && classify('GET', p) === 'public' && !seen.has(p)) queue.push(p);
+      }
+    }
+  }
+  return kept;
 }
 
 export interface Server {
@@ -77,6 +183,8 @@ export interface GateOptions {
   clearTimer?: (t: unknown) => void;
   /** A stop still unfinished after this long is forgotten, so the next check can stop the server (default 90 s). */
   stopStaleMs?: number;
+  /** The visitors' copies (public pages and the 404 page). Without it, public pages are work as before. */
+  copies?: Copies;
 }
 
 /** An idle check still unfinished after this long is forgotten (the busy question itself gives up after 5 s). */
@@ -181,6 +289,7 @@ export class Gate {
   }
 
   async handle(request: Request, kind: Kind, start: () => Promise<Response | null>): Promise<Response> {
+    if (kind === 'public' || kind === 'unknown') return this.visit(request, kind, start);
     if (kind === 'work') return this.work(request, start);
     if (this.server.running() && !this.stopUnderWay && this.idle() && !this.checking) this.server.waitUntil(this.idleCheck());
     if (!this.server.running() || this.stopUnderWay) return kind === 'poll' ? this.hold(request) : heartbeatTaken(this.now());
@@ -192,6 +301,42 @@ export class Gate {
     } catch {
       return this.quiet(kind);
     }
+  }
+
+  /**
+   * A visitor who is not signed in, or a path the server does not have: never work. While the server runs and is not
+   * stopping, it answers (and its answer refreshes the copy); otherwise the copy answers. A public page with no copy yet
+   * (a new deploy before its first start) starts the server once, as work; a path the server does not have never does.
+   */
+  private async visit(request: Request, kind: 'public' | 'unknown', start: () => Promise<Response | null>): Promise<Response> {
+    const copies = this.opts.copies;
+    if (!copies) return kind === 'public' ? this.work(request, start) : this.unknownWithoutCopies(request, start);
+    const path = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
+    const key = kind === 'unknown' ? NOT_FOUND_KEY : path;
+    const head = request.method === 'HEAD';
+    if (this.server.running() && !this.stopUnderWay && request.method === 'GET') {
+      try {
+        const r = await this.server.forward(request);
+        const want = kind === 'unknown' ? r.status === 404 && isHtml(r) : r.status === 200;
+        if (!want) return r;
+        const c = await takeCopy(r.clone());
+        if (c) { try { copies.put(key, c); } catch { /* kept without */ } }
+        return r;
+      } catch {
+        // fall through to the copy
+      }
+    }
+    const c = copies.get(key);
+    if (c) return fromCopy(c, head);
+    if (kind === 'public') return this.work(request, start);
+    return new Response(head ? null : 'Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+  }
+
+  /** Without copies (tests, an older host): a path the server does not have is passed on only while it runs. */
+  private async unknownWithoutCopies(request: Request, start: () => Promise<Response | null>): Promise<Response> {
+    if (this.server.running() && !this.stopUnderWay) return this.server.forward(request).catch(() => new Response('Not found', { status: 404 }));
+    void start;
+    return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   }
 
   private quiet(kind: Kind): Response {

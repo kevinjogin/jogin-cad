@@ -13,10 +13,10 @@
 // 3. Cloudflare's inactivity timeout (CAD_IDLE_MINUTES + 10 minutes) once the Durable Object itself is quiet.
 
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
-import { Gate, classify } from './gate';
+import { Gate, classifyRequest, refreshCopies, storedCopies, type Copies } from './gate';
 import { ContainerLifecycle, type ContainerLike } from './lifecycle';
 import { handlePersist, PERSIST_HOST } from './persist';
-import { idleMinutes, serverEnv, unavailable, type ServerState } from './settings';
+import { forServer, idleMinutes, serverEnv, unavailable, type ServerState } from './settings';
 import { INSTANCE } from './sizing';
 import type { Env } from './index';
 
@@ -48,6 +48,7 @@ export class CadHost extends DurableObject<Env> {
   private readonly box: ContainerLifecycle;
   /** This deploy's identity: image and version (IMAGE above). */
   private readonly identity: string;
+  private readonly copies: Copies;
   private outdatedNoted = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -57,6 +58,7 @@ export class CadHost extends DurableObject<Env> {
     const image = ctx.container?.images?.server ?? '';
     const identity = `${image}|${(env as unknown as Record<string, unknown>).OPENSKETCH_VERSION ?? ''}`;
     this.identity = identity;
+    this.copies = storedCopies(ctx.storage.kv as unknown as { get(k: string): unknown; put(k: string, v: unknown): void }, identity);
     this.box = new ContainerLifecycle(container, {
       image,
       instance: INSTANCE,
@@ -85,6 +87,7 @@ export class CadHost extends DurableObject<Env> {
       load: () => this.ctx.storage.kv.get<number>(LAST_WORK),
       save: (t) => this.ctx.storage.kv.put(LAST_WORK, t),
       stopStaleMs: STOP_GRACE_MS + 60_000,
+      copies: this.copies,
     });
     // made again while its server runs (an eviction or a deploy): route the data store and watch it again
     if (ctx.container?.running) {
@@ -115,11 +118,15 @@ export class CadHost extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     this.noteOutdated();
-    const kind = classify(request.method, new URL(request.url).pathname);
+    const kind = classifyRequest(request);
     return this.gate.handle(request, kind, async () => {
       try {
         await this.box.start();
         if (this.box.exit) this.ctx.waitUntil(this.box.exit);
+        // the visitors' copies of this deploy's public pages, so visitors never need the server
+        const origin = new URL(request.url).origin;
+        this.ctx.waitUntil(refreshCopies((path) => this.box.forward(forServer(new Request(origin + path, { headers: { accept: 'text/html,*/*' } }))), this.copies)
+          .catch((e) => console.error('KEVOS CAD: the public pages were not copied', e)));
         return null;
       } catch (e) {
         console.error('KEVOS CAD did not start', e);

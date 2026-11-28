@@ -88,12 +88,16 @@ as the C# code.
 | 7 | File upload | a STEP file uploaded through the Worker |
 | 8 | Import and export | SOLIDWORKS receives the upload; a STEP export downloads through the Worker |
 | 9 | R2 persistence | the data folder is in the bucket (`--r2 local/remote`); always proven by the restores in 11 and 14 |
-| 10 | Idle shutdown | the server stops after the idle time while both computers keep polling, and stays stopped |
+| 10 | Idle shutdown | the server stops after the idle time while both computers keep polling, and stays stopped; while it sleeps a visitor's page and its style sheet come from the kept copies and a scanner's path gets the 404 page, none of which starts it |
 | 11 | Cold restart | the next tool call starts it once; the computers reconnect; the owner's session and the AI app's token come back from R2 |
 | 12 | Active command protection | a command that runs past the idle time keeps the server up until it finishes; its result is kept |
 | 13 | Concurrent requests | 16 requests at once on a cold server start it once; 8 tool calls at once on a running server |
 | 14 | Restart and recovery | `--restart pause`: maintenance stop with SIGTERM, then start; `--restart kill` (local): a crash without SIGTERM; both recover with the data |
 | 15 | Companion reconnection | it pairs with email and password, takes commands, and reconnects by itself after 11 and 14 |
+
+Visitors who are not signed in never start the server or count as work (src/gate.ts): the public pages and their files
+come from copies the Worker keeps, and paths the server does not have get its 404 page. Before this (28 Nov 2026), a
+scanner that found the workers.dev address fetched a page during a run and kept the server up 5 minutes longer.
 
 `--quick` leaves out 10, 11, 12 and 14. The real Windows Companion's own reconnection is covered by
 `solidworks/build.sh test`. Item 5 of the plan below checks it against staging by hand.

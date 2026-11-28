@@ -142,6 +142,18 @@ UpgradeCode. Everything people read says KEVOS CAD.
   is made, on every request and every alarm, and an outdated server is stopped before the next work (or by the alarm),
   unless a CAD command still runs on it. `?server=1` reports
   `ready`, `gate` and `current`.
+  Visitors (28 Nov 2026): staging's 01:47 UTC run failed two checks for reasons outside the gate's idle logic. A
+  scanner (a hosting network, a made-up phone browser) fetched `/overview` on the workers.dev address mid-test; a page
+  was work, so the idle time started again and the stop came 5 minutes after it (correct, but 40 s past the test's
+  window). And the Home check matched "jogin" inside the account's own workers.dev host name. Now visitors who are not
+  signed in (no `opensketch_user` or `opensketch_session` cookie) never start the server and never count as work: the
+  public pages (`/`, `/overview`, `/docs`, `/privacy`, `/login` without a query) and their files (`/ui/`, `/fonts/`,
+  favicons) are answered from copies in the Durable Object's storage (`gate.ts` `refreshCopies` after each start, and
+  every answer the running server gives a visitor; a copy is served only by the deploy that made it), and a path the
+  server does not have (`src/routes.json`, kept equal to the server's routes by `tests/test_worker_routes.py`) gets the
+  server's own 404 page the same way, or a plain 404. Only a public page with no copy yet (a new deploy before its first
+  start) starts the server, once. The end-to-end test ignores the service's own address in the Home check and checks
+  that a page, its style sheet and a scanner's path are answered while the server sleeps without starting it.
 - MCP (`mcp_server.py`): one MCPServer "KEVOS CAD" with INSTRUCTIONS and 31 tools (every `sw_` tool in `sw_tools.py`
   and `sw_selftest.py`, plus `request_upload`), at `/mcp` and `/solidworks/mcp` (Bearer, OAuth) and `<path>/<key>` (the
   private address). Stateless Streamable HTTP, event-stream answers with a comment every 15 s.

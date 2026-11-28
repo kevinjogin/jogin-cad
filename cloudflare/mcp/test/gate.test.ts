@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, Gate, MAX_HELD, type Server } from '../src/gate';
+import { classify, classifyRequest, Gate, MAX_HELD, NOT_FOUND_KEY, refreshCopies, storedCopies, type Copies, type Copy, type Server } from '../src/gate';
 
 const BASE = 'https://kevos-cad.example.workers.dev';
 
@@ -45,8 +45,120 @@ describe('classify', () => {
     expect(classify('POST', '/v2/device/hello')).toBe('work');
     expect(classify('POST', '/mcp/sw/hello')).toBe('work');
     expect(classify('POST', '/mcp')).toBe('work');
-    expect(classify('GET', '/')).toBe('work');
+    expect(classify('GET', '/', { signedIn: true })).toBe('work');
     expect(classify('POST', '/v2/device/result')).toBe('work');
+  });
+
+  it('public pages and their files are visits for people who are not signed in', () => {
+    for (const p of ['/', '/overview', '/docs', '/privacy', '/login', '/favicon.svg', '/ui/cados.css', '/fonts/inter.woff2']) {
+      expect(classify('GET', p)).toBe('public');
+      expect(classify('HEAD', p)).toBe('public');
+      expect(classify('GET', p, { signedIn: true })).toBe('work');
+    }
+    expect(classify('GET', '/login', { query: 'next=/dashboard' })).toBe('work');
+    expect(classify('GET', '/ui/app.js', { query: 'v=2' })).toBe('public');
+    expect(classify('POST', '/login')).toBe('work');
+    expect(classify('GET', '/dashboard')).toBe('work');
+    expect(classify('GET', '/setup')).toBe('work');
+  });
+
+  it('a path the server does not have is unknown, signed in or not', () => {
+    for (const p of ['/wp-login.php', '/.env', '/admin.php', '/cgi-bin/x', '/robots.txt']) {
+      expect(classify('GET', p)).toBe('unknown');
+      expect(classify('POST', p, { signedIn: true })).toBe('unknown');
+    }
+    expect(classify('GET', '/mcp/abc')).toBe('work');
+    expect(classify('GET', '/.well-known/oauth-authorization-server')).toBe('work');
+  });
+
+  it('reads the session cookie from the request', () => {
+    expect(classifyRequest(new Request(`${BASE}/`))).toBe('public');
+    expect(classifyRequest(new Request(`${BASE}/`, { headers: { cookie: 'a=1; opensketch_user=abc' } }))).toBe('work');
+    expect(classifyRequest(new Request(`${BASE}/`, { headers: { cookie: 'opensketch_user=' } }))).toBe('public');
+  });
+});
+
+function memoryCopies(): Copies & { map: Map<string, unknown> } {
+  const map = new Map<string, unknown>();
+  return Object.assign(storedCopies({ get: (k) => map.get(k), put: (k, v) => { map.set(k, v); } }, 'v1'), { map });
+}
+
+describe('Gate: visitors never start the server or count as work', () => {
+  const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+
+  it('while it runs, the server answers a visitor, the answer is kept, and the idle time is not reset', async () => {
+    const c = clock();
+    const f = fakeServer(true);
+    f.state.answer = () => html('<h1>KEVOS CAD</h1>');
+    const copies = memoryCopies();
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c, copies });
+    c.advance(59_000);
+    const r = await gate.handle(new Request(`${BASE}/overview`), 'public', f.start);
+    expect(await r.text()).toBe('<h1>KEVOS CAD</h1>');
+    expect(copies.get('/overview')?.status).toBe(200);
+    c.advance(2_000);
+    expect(gate.idle()).toBe(true);
+  });
+
+  it('while it sleeps, the copy answers and nothing starts', async () => {
+    const c = clock();
+    const f = fakeServer(false);
+    const copies = memoryCopies();
+    copies.put('/overview', { status: 200, headers: [['content-type', 'text/html']], body: new TextEncoder().encode('kept') });
+    const gate = new Gate(f.server, { idleMs: 60_000, ...c, copies });
+    const r = await gate.handle(new Request(`${BASE}/overview`), 'public', f.start);
+    expect(await r.text()).toBe('kept');
+    expect(r.headers.get('kevos-copy')).toBe('1');
+    const h = await gate.handle(new Request(`${BASE}/overview`, { method: 'HEAD' }), 'public', f.start);
+    expect(h.status).toBe(200);
+    expect(f.state.starts).toBe(0);
+  });
+
+  it('a public page with no copy yet starts the server once, as work', async () => {
+    const f = fakeServer(false);
+    const gate = new Gate(f.server, { idleMs: 60_000, copies: memoryCopies() });
+    await gate.handle(new Request(`${BASE}/`), 'public', f.start);
+    expect(f.state.starts).toBe(1);
+  });
+
+  it('a path the server does not have gets the 404 copy, or a plain 404, and never starts it', async () => {
+    const f = fakeServer(false);
+    const copies = memoryCopies();
+    const gate = new Gate(f.server, { idleMs: 60_000, copies });
+    const plain = await gate.handle(new Request(`${BASE}/wp-login.php`), 'unknown', f.start);
+    expect(plain.status).toBe(404);
+    copies.put(NOT_FOUND_KEY, { status: 404, headers: [['content-type', 'text/html']], body: new TextEncoder().encode('branded 404') });
+    const branded = await gate.handle(new Request(`${BASE}/.env`, { method: 'POST' }), 'unknown', f.start);
+    expect([branded.status, await branded.text()]).toEqual([404, 'branded 404']);
+    expect(f.state.starts).toBe(0);
+  });
+
+  it('a copy from an earlier deploy is not served', () => {
+    const map = new Map<string, unknown>();
+    const kv = { get: (k: string) => map.get(k), put: (k: string, v: unknown) => { map.set(k, v); } };
+    storedCopies(kv, 'old').put('/', { status: 200, headers: [], body: new Uint8Array([1]) });
+    expect(storedCopies(kv, 'new').get('/')).toBeUndefined();
+    expect(storedCopies(kv, 'old').get('/')?.status).toBe(200);
+  });
+
+  it('refreshCopies keeps the public pages, the files they use and the 404 page, never a cookie', async () => {
+    const files: Record<string, Response | (() => Response)> = {
+      '/': () => html('<link href="/ui/cados.css"><img src="/ui/og.png"><a href="/dashboard">x</a>'),
+      '/ui/cados.css': () => new Response('@font-face{src:url(/fonts/inter.woff2)}', { headers: { 'content-type': 'text/css' } }),
+      '/fonts/inter.woff2': () => new Response('font'),
+      '/ui/og.png': () => new Response('png'),
+      '/login': () => new Response('x', { headers: { 'content-type': 'text/html', 'set-cookie': 'a=1' } }),
+      [NOT_FOUND_KEY]: () => html('nope', 404),
+    };
+    const asked: string[] = [];
+    const copies = memoryCopies();
+    const n = await refreshCopies(async (p) => { asked.push(p); const f = files[p]; return f ? (typeof f === 'function' ? f() : f) : html('none', 404); }, copies);
+    for (const p of ['/', '/ui/cados.css', '/fonts/inter.woff2', '/ui/og.png', NOT_FOUND_KEY]) expect(copies.get(p), p).toBeDefined();
+    expect(copies.get('/login')).toBeUndefined();
+    expect(asked).not.toContain('/dashboard');
+    expect(n).toBe(5);
+    const kept = copies.get('/') as Copy;
+    expect(kept.headers.some(([k]) => k === 'content-length')).toBe(false);
   });
 });
 

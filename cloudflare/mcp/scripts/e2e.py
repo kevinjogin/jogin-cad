@@ -306,6 +306,8 @@ class Run:
         check("2", "the owner signs in with email and password", r.status_code == 303, r.status_code)
         page = b.get("/dashboard")
         shown = re.sub(r'(?:href|src)="[^"]*"', "", page.text)  # file names such as cados.css are internal
+        # the service's own address is not a product name (staging's workers.dev host carries the account's name)
+        shown = shown.replace(urlparse(self.base).netloc, "")
         check("2", "Home answers and says KEVOS CAD, and no other product", page.status_code == 200 and "KEVOS CAD" in shown
               and not re.search(r"bizomat|jogin|cados", shown, re.I), page.status_code)
         self.browser = b
@@ -445,6 +447,18 @@ class Run:
         time.sleep(40)
         check("10", "the computers stay connected to the Worker while the server sleeps (no wake)",
               not self.running() and self.addin.th.is_alive() and pc.th.is_alive())
+        # visitors and scanners (one found staging's address within hours and reset its idle time, 28 Nov 2026)
+        anon = httpx.Client(base_url=self.base, timeout=60, follow_redirects=False)
+        r = anon.get("/overview")
+        check("10", "a visitor's page is answered from the kept copy while the server sleeps",
+              r.status_code == 200 and r.headers.get("kevos-copy") == "1" and "KEVOS CAD" in r.text, r.status_code)
+        css = re.search(r'href="(/ui/[^"]+\.css)', r.text)
+        r2 = anon.get(css.group(1)) if css else None
+        check("10", "and the page's style sheet too", r2 is not None and r2.status_code == 200, r2 and r2.status_code)
+        r3 = anon.get("/wp-login.php", headers={"accept": "text/html"})
+        check("10", "a scanner's path gets the 404 page without the server", r3.status_code == 404, r3.status_code)
+        time.sleep(2)
+        check("10", "none of them started the server", not self.running())
         self.wake("11", "a cold restart")
 
     def wake(self, area: str, what: str):
