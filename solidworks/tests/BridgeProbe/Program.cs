@@ -30,11 +30,25 @@ var key = new SoftwareKey(ec);
 var pipe = "kevos-probe-" + Guid.NewGuid().ToString("N").Substring(0, 10);
 void Log(string s) => Console.WriteLine("log " + s.Replace("\n", " "));
 
+// KEVOS_PROBE_ENGINE=<python> with KEVOS_PROBE_ROOT=<repository>: this computer also runs the KEVOS CAD Engine
+// (opensketch/engine.py from the repository, as the MSI's engine\python.exe -I -m opensketch.engine does on Windows)
+EngineHost engineHost = null;
+var enginePython = Environment.GetEnvironmentVariable("KEVOS_PROBE_ENGINE");
+if (!string.IsNullOrEmpty(enginePython))
+{
+    var root = Environment.GetEnvironmentVariable("KEVOS_PROBE_ROOT");
+    var boot = "import sys; sys.path.insert(0, " + Json.Write(root) + "); from opensketch.engine import main; sys.exit(main())";
+    engineHost = new EngineHost(new EngineHostOptions
+    {
+        Program = enginePython, Arguments = new[] { "-c", boot }, DescriptionFile = Path.Combine(dataDir, "engine.json"),
+        DataDir = Path.Combine(dataDir, "engine"),
+    }, Log);
+}
 var engine = new CompanionEngine(new CompanionOptions
 {
     DataDir = dataDir, GatewayUrl = gateway, Version = "1.0.0", OsName = "Linux test",
     Installations = () => J.L(J.O("year", 2022.0, "revision", "30.5.0", "path", "C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS")),
-    SolidWorksProcesses = () => 1,
+    SolidWorksProcesses = () => 1, Engine = engineHost,
 }, key, new ProbeListener(pipe), Log);
 if (!engine.Config.Paired)
 {
@@ -109,6 +123,7 @@ while ((line = Console.ReadLine()) != null)
 }
 stop.Cancel();
 engine.Stop();
+engineHost?.Dispose();
 Console.WriteLine("STOPPED");
 return 0;
 

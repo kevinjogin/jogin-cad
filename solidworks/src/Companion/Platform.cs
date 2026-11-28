@@ -26,6 +26,11 @@ namespace Kevos.Companion
         public static string Exe => Assembly.GetExecutingAssembly().Location;
         public static string Folder => Path.GetDirectoryName(Exe);
         public static string AddinDll => Path.Combine(Folder, "OpenSketch.Sw.dll");
+        /// <summary>The KEVOS CAD Engine the MSI installs beside the Companion (embedded Python and the kernel): in the
+        /// install folder, which only an administrator can change, so the Companion starts nothing from a folder the
+        /// person (or a program of theirs) could write to.</summary>
+        public static string EngineFolder => Path.Combine(Folder, "engine");
+        public static string EngineData => Path.Combine(Data, "engine");
     }
 
     /// <summary>A plain daily log in %LOCALAPPDATA%\KEVOS\Bridge\logs (14 days kept). Commands are logged by id and op;

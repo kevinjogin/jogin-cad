@@ -42,6 +42,8 @@ namespace OpenSketch.Sw.Bridge
         /// <summary>Starts SOLIDWORKS when a command arrives and none runs; null = never (the default).</summary>
         public Func<bool> StartSolidWorks;
         public bool ConfirmDestructive = true;
+        /// <summary>The KEVOS CAD Engine beside the Companion (docs/BRIDGE-PROTOCOL.md, section 10); null when not installed.</summary>
+        public EngineHost Engine;
         /// <summary>Tests: the HTTP handler for the gateway link (default: the system proxy handler).</summary>
         public Func<System.Net.Http.HttpMessageHandler> HttpHandler;
         public Func<int, bool> ProcessAlive = pid =>
@@ -153,6 +155,17 @@ namespace OpenSketch.Sw.Bridge
         readonly object gate = new object();
         readonly Dictionary<string, SwInstance> instances = new Dictionary<string, SwInstance>();
         readonly Dictionary<string, Inflight> inflight = new Dictionary<string, Inflight>();
+        /// <summary>Sub-commands an engine job is waiting for, by their own command id.</summary>
+        readonly Dictionary<string, SubWait> subs = new Dictionary<string, SubWait>();
+
+        sealed class SubWait
+        {
+            public string Parent;
+            public SwInstance Inst;
+            public readonly ManualResetEventSlim Done = new ManualResetEventSlim(false);
+            public Dictionary<string, object> Result;   // the add-in's command.result
+            public Dictionary<string, object> Error;    // a rejection
+        }
         readonly ReplayGuard seen;
         readonly AutoResetEvent kick = new AutoResetEvent(false);
         readonly string cfgPath, outboxDir, spoolDir;
@@ -298,6 +311,7 @@ namespace OpenSketch.Sw.Bridge
         {
             Stop();
             cloud?.Dispose();
+            o.Engine?.Dispose();   // the engine goes with the Companion
         }
 
         /// <summary>Retry the cloud link now (network came back, the PC woke up). It polls with the session it has: a
@@ -626,6 +640,8 @@ namespace OpenSketch.Sw.Bridge
                 infl.Add(J.O("command_id", Path.GetFileNameWithoutExtension(f), "status", "succeeded", "result_in_outbox", true));
             var hello = Msg.New("device.hello", "device_id", Config.DeviceId, "companion_version", o.Version, "protocol", J.O("min", Protocol.Version, "max", Protocol.Version),
                                 "os", o.OsName, "installations", o.Installations(), "instances", inst, "paused", Paused, "inflight", infl);
+            var engine = o.Engine?.Announcement();
+            if (engine != null) hello["engine"] = engine;
             var r = c.PostJson("/v2/device/hello", hello, 30, stop);
             if (r.Status == 401) throw new UnauthorizedAccessException(r.ErrorCode + ": " + r.ErrorMessage);
             if (r.Status == 426) throw new IOException("This KEVOS CAD Companion is too old for the server: update " + BrandArt.Package + ".");
@@ -660,7 +676,10 @@ namespace OpenSketch.Sw.Bridge
             lock (gate) inst = instances.Values.Where(i => i.Connected).Select(i => (object)i.ForGateway()).ToList();
             try
             {
-                var r = c.PostJson("/v2/device/status", Msg.New("device.status", "device_id", Config.DeviceId, "session_id", session, "instances", inst, "paused", Paused), 20, stop);
+                var st = Msg.New("device.status", "device_id", Config.DeviceId, "session_id", session, "instances", inst, "paused", Paused);
+                var engine = o.Engine?.Announcement();
+                if (engine != null) st["engine"] = engine;
+                var r = c.PostJson("/v2/device/status", st, 20, stop);
                 if (r.Status == 409) session = null;
             }
             catch (Exception ex) when (!stop.IsCancellationRequested)
@@ -706,7 +725,16 @@ namespace OpenSketch.Sw.Bridge
                         SwInstance inst = null;
                         if (f != null)
                             lock (gate) instances.TryGetValue(f.InstanceId, out inst);
-                        if (inst != null) Send(inst, Msg.New("command.cancel", "pipe_session", inst.PipeSession, "command_id", cid, "reason", J.Str(payload, "reason") ?? "client_cancelled"));
+                        if (f != null && f.Op == "engine")
+                        {
+                            // the engine stops at its next call; the SOLIDWORKS work it waits for is cancelled too
+                            o.Engine?.Cancel(cid);
+                            List<KeyValuePair<string, SubWait>> mine;
+                            lock (gate) mine = subs.Where(x => x.Value.Parent == cid).ToList();
+                            foreach (var sw in mine)
+                                Send(sw.Value.Inst, Msg.New("command.cancel", "pipe_session", sw.Value.Inst.PipeSession, "command_id", sw.Key, "reason", "client_cancelled"));
+                        }
+                        else if (inst != null) Send(inst, Msg.New("command.cancel", "pipe_session", inst.PipeSession, "command_id", cid, "reason", J.Str(payload, "reason") ?? "client_cancelled"));
                         log("cancel " + cid + " (" + J.Str(payload, "reason") + ")");
                     }
                     catch (Exception ex)
@@ -783,9 +811,11 @@ namespace OpenSketch.Sw.Bridge
                 if (inOutbox) Later("results", () => FlushOutbox(cloud, CancellationToken.None));
                 return;
             }
-            if (!Protocol.Ops.Contains(op))
+            if (op == "engine" ? o.Engine == null || o.Engine.Announcement() == null : !Protocol.Ops.Contains(op))
             {
-                Reject(cid, "UNKNOWN_OP", $"This computer does not know the operation '{op}'. Update {BrandArt.Package}.", "input");
+                Reject(cid, "UNKNOWN_OP", op == "engine"
+                           ? $"This computer has no KEVOS CAD Engine. Install the latest {BrandArt.Package}."
+                           : $"This computer does not know the operation '{op}'. Update {BrandArt.Package}.", "input");
                 return;
             }
             if (J.Obj(cmd, "params") == null)
@@ -846,6 +876,14 @@ namespace OpenSketch.Sw.Bridge
             };
             lock (gate) inflight[cid] = fl;
             lastCommand = op + " (" + Times.Now() + ")";
+            if (op == "engine")
+            {
+                log($">> {cid} engine {J.Str(J.Obj(cmd, "params"), "job")} {J.Str(J.Obj(cmd, "params"), "name")}");
+                var engineInst = inst;
+                new Thread(() => Safe("engine", () => RunEngine(cmd, fl, engineInst))) { IsBackground = true, Name = "KEVOS engine job" }.Start();
+                Fire();
+                return;
+            }
             log($">> {cid} {op} -> SOLIDWORKS pid {inst.Pid}");
             if (!Send(inst, Msg.New("command.deliver", "pipe_session", inst.PipeSession, "attempt", J.Num(m, "attempt", 1), "command_id", cid, "jws", jws,
                                     "local", J.O("pipe_session", inst.PipeSession, "instance_id", inst.Id, "spool_dir", spool, "files_in", local))))
@@ -880,11 +918,125 @@ namespace OpenSketch.Sw.Bridge
             }
         }
 
+        // ----------------------------------------------------------------- the KEVOS CAD Engine (section 10)
+
+        /// <summary>An add-in rejection of an engine job's sub-command: the job gets it as its call's answer.</summary>
+        bool IsSub(string cid, Dictionary<string, object> error)
+        {
+            SubWait sub;
+            lock (gate) subs.TryGetValue(cid ?? "", out sub);
+            if (sub == null) return false;
+            sub.Error = error ?? Msg.Error("SW_REFUSED", "solidworks", "The add-in refused the command.", false, "addin");
+            sub.Done.Set();
+            return true;
+        }
+
+        /// <summary>Runs an `engine` command in the engine and puts its result in the outbox, as a SOLIDWORKS result.</summary>
+        void RunEngine(Dictionary<string, object> cmd, Inflight fl, SwInstance inst)
+        {
+            var cid = fl.Id;
+            var p = new Dictionary<string, object>(J.Obj(cmd, "params"));
+            var job = J.Str(p, "job");
+            p.Remove("job");
+            var started = Times.Now();
+            var sw = Stopwatch.StartNew();
+            PostProgress(Msg.New("command.status", "command_id", cid, "device_id", Config.DeviceId, "status", "running", "at", started,
+                                 "progress", J.O("step", 0.0, "of", 1.0, "note", "KEVOS CAD Engine")));
+            var timeout = TimeSpan.FromMilliseconds(Math.Max(1000, J.Num(cmd, "run_timeout_ms", 600_000)));
+            var res = o.Engine.Run(cid, job, p, fl.Spool, timeout,
+                                   call => SubCommand(cmd, inst, call),
+                                   (sketches, entities) =>
+                                   {
+                                       var r = cloud.PostJson("/v2/device/solve", J.O("command_id", cid, "sketches", sketches, "entities", entities), 60);
+                                       if (r.Status != 200) throw new IOException("the service did not solve the sketches: " + (r.ErrorMessage ?? "HTTP " + r.Status));
+                                       return J.Obj(r.Json, "solved");
+                                   });
+            var files = new List<object>();
+            foreach (var kv in res.Files)
+            {
+                var bytes = File.ReadAllBytes(kv.Value);
+                files.Add(J.O("name", kv.Key, "path", kv.Value, "size", (double)bytes.Length, "sha256", B64.Sha256Tagged(bytes)));
+            }
+            var status = res.Ok ? "succeeded" : res.Code == "CANCELLED" ? "cancelled" : "failed";
+            var error = res.Ok ? null : Msg.Error(res.Code ?? "SW_EXCEPTION", res.Code == "CANCELLED" ? "transport" : "engine", res.Error, false, "engine");
+            var body = Msg.New("command.result", "command_id", cid, "device_id", Config.DeviceId, "instance_id", inst?.Id, "status", status,
+                               "params_sha256", fl.ParamsSha, "started_at", started, "finished_at", Times.Now(), "duration_ms", (double)sw.ElapsedMilliseconds,
+                               "result", res.Ok ? res.Result : null, "error", error, "files_out", files,
+                               "executor", J.O("engine_version", J.Str(o.Engine.Hello, "engine") ?? "", "addin_version", J.Str(inst?.Hello, "addin_version") ?? ""));
+            lock (gate) inflight.Remove(cid);
+            commandsRun++;
+            File.WriteAllText(Path.Combine(outboxDir, cid + ".json"), Json.Write(J.O("spool", fl.Spool, "body", body)));
+            lastError = res.Ok ? lastError : res.Error;
+            log($"<< {cid} engine {status}" + (res.Ok ? "" : ": " + res.Error));
+            Fire();
+            Later("results", () => FlushOutbox(cloud, CancellationToken.None));
+        }
+
+        /// <summary>One SOLIDWORKS operation for an engine job: a command to the add-in with its own id, the parent's
+        /// device, expiry and AI app, signed by this computer (the add-in checks commands, not their signatures: the pipe
+        /// is this user's), and its files in the job's folder. The engine host already checked the job may ask it.</summary>
+        EngineReply SubCommand(Dictionary<string, object> parent, SwInstance inst, EngineCall call)
+        {
+            if (inst == null || !inst.Connected) return new EngineReply { Body = J.O("ok", false, "code", "INSTANCE_NOT_RUNNING", "error", "SOLIDWORKS closed.") };
+            var sid = Ids.New("cmd");
+            var expires = Times.Iso(DateTime.UtcNow.AddSeconds(Math.Max(30, Math.Min(call.TimeoutSeconds, 900))));
+            var payload = J.O("v", Protocol.Version, "type", "command", "command_id", sid, "device_id", Config.DeviceId, "parent", call.Job,
+                              "issued_by", J.Obj(parent, "issued_by"), "tool", J.Str(parent, "tool"), "op", call.Op, "op_version", 1.0,
+                              "params", call.Args, "risk", Destructive.Describe(call.Op, call.Args) != null ? "high" : "low", "created_at", Times.Now(), "expires_at", expires);
+            var jws = Jws.Sign(key, J.O("alg", "ES256", "typ", "kevos-command", "kid", Config.DeviceId), Json.Write(payload));
+            var wait = new SubWait { Parent = call.Job, Inst = inst };
+            lock (gate) subs[sid] = wait;
+            try
+            {
+                var local = new Dictionary<string, object>();
+                foreach (var kv in call.FilesIn) local[kv.Key] = kv.Value;
+                if (!Send(inst, Msg.New("command.deliver", "pipe_session", inst.PipeSession, "attempt", 1.0, "command_id", sid, "jws", jws,
+                                        "local", J.O("pipe_session", inst.PipeSession, "instance_id", inst.Id, "spool_dir", SpoolOf(call.Job), "files_in", local))))
+                    return new EngineReply { Body = J.O("ok", false, "code", "INSTANCE_NOT_RUNNING", "error", "SOLIDWORKS closed the link just now.") };
+                if (!wait.Done.Wait(TimeSpan.FromSeconds(Math.Max(30, call.TimeoutSeconds) + 30)))
+                    return new EngineReply { Body = J.O("ok", false, "code", "STILL_RUNNING", "error", $"SOLIDWORKS is still working after {(int)call.TimeoutSeconds} s.") };
+                if (wait.Error != null)
+                    return new EngineReply { Body = J.O("ok", false, "code", J.Str(wait.Error, "code"), "result", new Dictionary<string, object>(), "error", J.Str(wait.Error, "message")) };
+                var r = wait.Result;
+                var ok = J.Str(r, "status") == "succeeded";
+                var err = J.Obj(r, "error");
+                var reply = new EngineReply
+                {
+                    Body = J.O("ok", ok, "result", r.TryGetValue("result", out var rr) && rr != null ? rr : new Dictionary<string, object>(),
+                               "error", ok ? null : J.Str(err, "message") ?? "SOLIDWORKS could not do it.", "code", ok ? null : J.Str(err, "code")),
+                };
+                foreach (var fo in J.Arr(r, "files_out") ?? new List<object>())
+                {
+                    var x = J.Obj(fo);
+                    var path = J.Str(x, "path");
+                    if (path != null && File.Exists(path)) reply.Files[J.Str(x, "name") ?? Path.GetFileName(path)] = path;
+                }
+                return reply;
+            }
+            finally
+            {
+                lock (gate) subs.Remove(sid);
+            }
+        }
+
+        string SpoolOf(string cid)
+        {
+            lock (gate) return inflight.TryGetValue(cid, out var f) ? f.Spool : Path.Combine(spoolDir, cid);
+        }
+
         // ----------------------------------------------------------------- results back to the gateway
 
         void OnResult(SwInstance inst, Dictionary<string, object> r)
         {
             var cid = J.Str(r, "command_id");
+            SubWait sub;
+            lock (gate) subs.TryGetValue(cid ?? "", out sub);
+            if (sub != null)
+            {
+                sub.Result = r;
+                sub.Done.Set();
+                return;
+            }
             Inflight f;
             lock (gate)
             {
@@ -1236,6 +1388,9 @@ namespace OpenSketch.Sw.Bridge
                     var ack = J.Str(m, "ack");
                     if (ack == "accepted")
                         PostProgress(Msg.New("command.status", "command_id", cid, "device_id", Config.DeviceId, "instance_id", inst.Id, "status", "accepted", "at", Times.Now()));
+                    else if (ack == "rejected" && IsSub(cid, J.Obj(m, "error")))
+                    {
+                    }
                     else if (ack == "rejected")
                     {
                         lock (gate) inflight.Remove(cid ?? "");
@@ -1244,6 +1399,8 @@ namespace OpenSketch.Sw.Bridge
                     break;
                 case "command.status":
                     inst.LastActive = DateTime.UtcNow;
+                    lock (gate)
+                        if (subs.ContainsKey(cid ?? "")) break;   // an engine job's own SOLIDWORKS work: not the gateway's
                     var st = new Dictionary<string, object>(m) { ["device_id"] = Config.DeviceId, ["instance_id"] = inst.Id };
                     st.Remove("pipe_session");
                     PostProgress(st);

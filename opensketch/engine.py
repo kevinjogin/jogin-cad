@@ -256,10 +256,19 @@ def _prepare(data: str | None) -> None:
     Path(os.environ["OPENSKETCH_DATA"]).mkdir(parents=True, exist_ok=True)
 
 
+def describe() -> dict:
+    """What the engine announces (docs/BRIDGE-PROTOCOL.md, section 10.1), also its first line (hello)."""
+    return {"engine": VERSION, "protocol": PROTOCOL, "jobs": list(JOBS), "tools": list(TOOLS)}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="kevos-cad-engine")
     ap.add_argument("--data", help="the engine's own folder (default: a folder in the temp directory)")
+    ap.add_argument("--describe", action="store_true", help="print engine.json (what the Companion announces) and exit")
     a = ap.parse_args(argv)
+    if a.describe:  # without the kernel's import: the build writes engine.json with it
+        print(json.dumps(describe(), indent=1))
+        return 0
     out = _protocol_stream()
     _prepare(a.data)
     from . import artifacts, inspection, swbridge
@@ -320,8 +329,7 @@ def main(argv: list[str] | None = None) -> int:
                 loop.call_soon_threadsafe(on_message, msg)
         loop.call_soon_threadsafe(stop.set)   # the Companion went away: so does the engine
 
-    host.send({"t": "hello", "engine": VERSION, "protocol": PROTOCOL, "jobs": list(JOBS), "tools": list(TOOLS),
-               "python": sys.version.split()[0]})
+    host.send({"t": "hello", **describe(), "python": sys.version.split()[0]})
     threading.Thread(target=reader, name="engine-stdin", daemon=True).start()
     loop.run_until_complete(stop.wait())
     for t in list(tasks):

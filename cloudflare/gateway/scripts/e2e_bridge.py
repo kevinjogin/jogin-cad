@@ -15,6 +15,7 @@ owner, then runs:
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import re
@@ -314,7 +315,10 @@ def kernel_tools(py: Server, gw: Server) -> None:
         host.stop()
 
 
-def main() -> int:
+@contextlib.contextmanager
+def two_servers():
+    """The Python server (port 8791, a fresh data folder) and the gateway (wrangler dev, port 8790, a fresh local state and
+    a throwaway SETUP_KEY in .dev.vars, removed afterwards), each with its owner set up."""
     setup_key = secrets.token_urlsafe(24)
     procs: list[subprocess.Popen] = []
     dev_vars = GW / ".dev.vars"
@@ -331,9 +335,32 @@ def main() -> int:
                                       stdout=open(TMP / "wrangler.log", "w"), stderr=subprocess.STDOUT, start_new_session=True))
         wait_up("http://127.0.0.1:8791")
         wait_up("http://127.0.0.1:8790")
-        py = Server("python", "http://127.0.0.1:8791", None)
-        gw = Server("gateway", "http://127.0.0.1:8790", setup_key)
+        yield Server("python", "http://127.0.0.1:8791", None), Server("gateway", "http://127.0.0.1:8790", setup_key)
+    finally:
+        for p in procs:  # each in its own process group: npx, wrangler and workerd go together
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for p in procs:
+            try:
+                p.wait(15)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+        if not had_vars and dev_vars.exists():
+            dev_vars.unlink()
 
+
+def summary() -> int:
+    bad = [w for ok, w in results if not ok]
+    print(f"\n{len(results) - len(bad)} of {len(results)} passed" + (f"; logs in {TMP}" if bad else ""))
+    if not bad:
+        shutil.rmtree(TMP, ignore_errors=True)
+    return 1 if bad else 0
+
+
+def main() -> int:
+    with two_servers() as (py, gw):
         print("-- no computer")
         same(py, gw, "sw_status", {})
         same(py, gw, "sw_list_devices", {})
@@ -449,24 +476,7 @@ def main() -> int:
 
         kernel_tools(py, gw)
 
-    finally:
-        for p in procs:  # each in its own process group: npx, wrangler and workerd go together
-            try:
-                os.killpg(p.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-        for p in procs:
-            try:
-                p.wait(15)
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
-        if not had_vars and dev_vars.exists():
-            dev_vars.unlink()
-    bad = [w for ok, w in results if not ok]
-    print(f"\n{len(results) - len(bad)} of {len(results)} passed" + (f"; logs in {TMP}" if bad else ""))
-    if not bad:
-        shutil.rmtree(TMP, ignore_errors=True)
-    return 1 if bad else 0
+    return summary()
 
 
 if __name__ == "__main__":

@@ -125,6 +125,12 @@ namespace Kevos.Companion
                 DataDir = Paths.Data, GatewayUrl = Config.GatewayUrl, Version = Updater.Current.ToString(3), OsName = Diagnostics.OsName(),
                 Installations = SolidWorks.Installations, VerifyPeer = PeerCheck.Verify, SolidWorksProcesses = SolidWorks.Running,
                 StartSolidWorks = Config.StartSolidWorksOnDemand ? (Func<bool>)SolidWorks.Start : null, ConfirmDestructive = Config.ConfirmDestructive,
+                Engine = File.Exists(Path.Combine(Paths.EngineFolder, "python.exe")) ? new EngineHost(new EngineHostOptions
+                {
+                    // -I: isolated (no PYTHONPATH, no user site-packages, not the working folder); -m: the installed package only
+                    Program = Path.Combine(Paths.EngineFolder, "python.exe"), Arguments = new[] { "-I", "-m", "opensketch.engine" },
+                    DescriptionFile = Path.Combine(Paths.EngineFolder, "engine.json"), DataDir = Paths.EngineData,
+                }, Log.Write) : null,
             }, key, new WindowsPipeListener(), Log.Write);
             engine.Changed += () => ui.Post(_ => Tick(), null);
             engine.Start();
