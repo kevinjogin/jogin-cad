@@ -209,6 +209,16 @@ class SimSW:
                 "sheet": {"size": a.get("sheet", "A3"), "scale": "1:1", "projection": "third angle"},
                 "views": views, "dimensions": 6, "properties": sorted(a.get("properties") or {})}, {}
 
+    def op_import(self, a):
+        """A STEP for SOLIDWORKS to open (sw_standard_part, sw_import): the file came with the command."""
+        folder = "C:\\Users\\me\\Documents\\OpenSketch\\" + (a.get("subfolder") or "")
+        stem = (a.get("name") or a["filename"].rsplit(".", 1)[0]).replace(" ", "_")
+        path = folder + "\\" + stem + ".SLDPRT"
+        self.docs[path] = {"kind": "part", "title": stem + ".SLDPRT", "features": [], "names": {}, "count": {},
+                           "components": [], "mates": [], "params": {}, "stamp": 0}
+        self.imported = getattr(self, "imported", []) + [(a["filename"], a.get("_bytes", 0))]
+        return {"doc": path, "title": stem + ".SLDPRT", "kind": "part", "bodies": 1}, {}
+
     def op_export(self, a):
         d = self._doc(a)
         return {"file": "out.step", "title": d["title"]}, {"out.step": b"ISO-10303-21;"}

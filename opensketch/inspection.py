@@ -160,11 +160,18 @@ def body_topology(part, kind: str = "both", near: list | None = None, limit: int
 
 # ----------------------------------------------------------------------------- sketches
 
+# Set only inside the KEVOS CAD Engine (opensketch/engine.py), which has no JavaScript runtime: a function
+# (sketches, entities) -> (solved, reason) that asks the service (docs/BRIDGE-PROTOCOL.md, section 10.5).
+SOLVER = None
+
+
 def solve_sketches(sketches: list[dict], entities: bool = False) -> tuple[dict, str | None]:
     """{sketch id: {dof, status, solved, conflicts, under}} from the sketch solver, or ({}, reason).
     entities=True also returns each sketch's solved entities."""
     if not sketches:
         return {}, None
+    if SOLVER is not None:  # in the KEVOS CAD Engine: solved by the service's own copy of the solver
+        return SOLVER(sketches, entities)
     node = shutil.which("node")
     if not node:
         return {}, "Sketch degrees of freedom need node, which is not installed on this server."

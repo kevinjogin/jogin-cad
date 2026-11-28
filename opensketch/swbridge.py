@@ -67,6 +67,14 @@ class Gone(Exception):
         self.reason = reason
 
 
+# ----------------------------------------------------------------------------- the engine's own link
+
+# Set only inside the KEVOS CAD Engine (opensketch/engine.py), which runs these tools on the SOLIDWORKS computer:
+# SOLIDWORKS work, status and files then go to the Companion that started it, not to a server's queues
+# (docs/BRIDGE-PROTOCOL.md, section 10). None in a server.
+LOCAL = None
+
+
 # ----------------------------------------------------------------------------- keys
 
 def person_id(user: dict | None) -> str:
@@ -266,6 +274,8 @@ def put_result(user: dict | None, sid: str, body: dict) -> None:
 
 def add_blob(user: dict | None, data: bytes, filename: str) -> str:
     """Keep a file for SOLIDWORKS to fetch (the tool drops it when its command ends). In memory, so few per person."""
+    if LOCAL is not None:
+        return LOCAL.add_blob(data, filename)
     now = time.time()
     pid = person_id(user)
     for k in [k for k, v in _blobs.items() if v["expires"] < now]:
@@ -279,6 +289,8 @@ def add_blob(user: dict | None, data: bytes, filename: str) -> str:
 
 
 def drop_blob(bid: str) -> None:
+    if LOCAL is not None:
+        return LOCAL.drop_blob(bid)
     _blobs.pop(bid, None)
 
 
@@ -292,6 +304,8 @@ def blob(user: dict | None, bid: str) -> tuple[bytes, str]:
 def status(user: dict | None, device: str | None = None) -> dict:
     """Is SOLIDWORKS reachable for this person: through a registered computer (the Companion, devicebridge.py)
     when one is online, else through a v1 add-in link. Without registered computers the answer is exactly the v1 one."""
+    if LOCAL is not None:
+        return LOCAL.status()
     from . import devicebridge
     try:
         d = devicebridge.status_for(user, device)
@@ -359,6 +373,8 @@ def version_tuple(v: str | None) -> tuple[int, ...]:
 
 def addin_too_old(user: dict | None, needed: str, what: str, device: str | None = None) -> str | None:
     """A message when the connected add-in is older than `needed` (None when it is new enough or not connected)."""
+    if LOCAL is not None:
+        return LOCAL.addin_too_old(needed, what)
     from . import devicebridge
     try:
         target = devicebridge.pick(user, device)
@@ -394,6 +410,8 @@ NOT_CONNECTED = ("SOLIDWORKS is not connected. On the computer: check that the C
 def target_key(user: dict | None, device: str | None = None) -> str:
     """Where commands for this person go now ("dev_..." for a registered computer, "v1" for the add-in link): the
     geometry cache is kept per target, so two computers with the same file path never share a cached body."""
+    if LOCAL is not None:
+        return "engine"
     from . import devicebridge
     try:
         t = devicebridge.pick(user, device)
@@ -413,7 +431,7 @@ async def await_link(user: dict | None, device: str | None = None) -> None:
     """Right after the server started (WAKE_WINDOW), wait up to wake_grace() seconds, once per person, for one of
     their computers (or the add-in's direct link) to connect again. Returns at once otherwise."""
     grace = wake_grace()
-    if grace <= 0:
+    if grace <= 0 or LOCAL is not None:
         return
     now = time.monotonic()
     who = person_id(user)
@@ -433,6 +451,8 @@ async def call(user: dict | None, op: str, args: dict | None = None, timeout: fl
     """Run one command in SOLIDWORKS. Returns (result, files). Raises BridgeError if it cannot be delivered or
     does not come back in time; a command SOLIDWORKS ran but failed comes back as {"ok": false, "error": ...}.
     A registered computer that is online (or the one `device` names) takes it; otherwise the v1 add-in link."""
+    if LOCAL is not None:
+        return await LOCAL.call(op, args or {}, timeout, blobs)
     from . import devicebridge
     await await_link(user, device)
     target = devicebridge.pick(user, device)

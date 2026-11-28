@@ -1,7 +1,8 @@
-# KEVOS bridge protocol 2.0
+# KEVOS bridge protocol 2.1
 
 The contract between the KEVOS CAD service (this server, `opensketch/devicebridge.py`), the KEVOS CAD Companion on each
-Windows computer and the KEVOS add-in inside SOLIDWORKS (`solidworks/src/Core/Bridge2`). Version 2.0. Minor versions
+Windows computer and the KEVOS add-in inside SOLIDWORKS (`solidworks/src/Core/Bridge2`). Version 2.1 (2.0 plus the KEVOS
+CAD Engine, section 10; messages still carry `v` "2.0"). Minor versions
 (2.x) only add optional fields; receivers ignore fields they do not know. A major version change needs a new URL
 prefix (`/v3/`) and a new pipe hello range.
 
@@ -49,6 +50,7 @@ to a registered computer when one is online, otherwise to the v1 add-in.
 | `POST /v2/device/status` | device proof | device.status | `{ok}` |
 | `POST /v2/device/file?command=&name=&part=&parts=` | device proof (body hash over the chunk) | raw bytes, at most 32 MiB | `{received, parts_received, complete}` |
 | `POST /v2/device/result` | device proof | command.result | result.receipt |
+| `POST /v2/device/solve` | device proof | `{command_id, sketches, entities}` | the sketch solver's result, only for an open `engine` command (section 10.5) |
 | `GET /v2/device/blob/{blob_id}` | device proof | | the file; only for a command open on this computer |
 | `POST /v2/device/unpair` | device proof | `{}` | `{ok}`; the device is removed |
 | `GET /v2/bridge/update.json` | device proof | | `{manifest_jws}` or 404 |
@@ -189,3 +191,88 @@ A pipe hello and welcome:
  "companion_version": "0.11.0", "protocol": "2.0", "device_id": "dev_...", "device_name": "DESK", "cloud": "Connected to https://...",
  "heartbeat": {"interval_ms": 10000, "missed_limit": 3, "ui_probe_ms": 2000}, "paused": false, "confirm_destructive": true}
 ```
+
+## 10. The KEVOS CAD Engine (2.1)
+
+The CAD kernel (build123d and OpenCascade) runs on the SOLIDWORKS computer, beside the Companion, instead of in the
+service. A service without a kernel of its own (the Cloudflare gateway, `cloudflare/gateway`) sends kernel work to the
+computer as a signed `engine` command; the Python server keeps its own kernel and never sends one. Added in 2.1: older
+Companions do not announce an engine and are never sent one.
+
+```
+gateway --signed command op "engine"--> Companion --stdin/stdout (JSON lines, no port)--> engine (python.exe -I -m opensketch.engine)
+                                            ^                                                  | asks for SOLIDWORKS work or a sketch solve
+                                            +--------------------------------------------------+
+                                  sub-commands to the add-in (allow-list per job) / POST /v2/device/solve
+```
+
+### 10.1 What the computer announces
+
+`device.hello` and `device.status` carry `engine` when the engine is installed beside the Companion:
+`{"version": "1.0.0", "protocol": 1, "jobs": ["tool", "predict"], "tools": [...]}`. The gateway sends `engine`
+commands only to a computer whose `engine.protocol` it speaks (1). A computer without `engine` (an older Companion, or
+the add-in's direct link) gets the tool's own answer that the KEVOS CAD Engine is needed, with the version that has it.
+
+### 10.2 The `engine` command
+
+A normal signed command (`typ` `kevos-command`, every check in sections 2 and 4: device, expiry, replay, pause, ack,
+progress, cancel, outbox), `op` `engine`, `effect` and `risk` of the job:
+
+| `params.job` | Further params | Effect, risk | Result |
+|---|---|---|---|
+| `predict` | `doc`, `component`, `features` (already checked and solved by the service) | `read`, `low` | `{expect: {feature id: {dv, bbox, tool_bbox, plane, range, error}}, why: null or the reason there is none}` |
+| `tool` | `name` (one of the tools below), `arguments` (the tool's MCP arguments, checked by the service), `context` | `read`, `low`; `sw_standard_part` and `sw_selftest`: `create`, `low` | `{content: [...], isError}`: the MCP tool result, images as files (`{"type": "image", "file": "<name>", "mimeType": "image/png"}`, the file in `files_out`) |
+
+`context` is what the engine cannot know itself: `status` (the service's `sw_status` view of this computer, used by
+tools that report it), `addin_version` (the add-in in the chosen SOLIDWORKS session), `device_name`.
+
+The tools: `sw_body_topology`, `sw_measure_items`, `sw_preview` (the rendered preview; a SOLIDWORKS screenshot is a
+plain `screenshot` command), `sw_check_interference`, `sw_find_mate_candidates`, `sw_standard_part`, `sw_selftest`.
+`predict` serves `sw_add_features` and `sw_batch`. The engine runs the Python server's own tool code
+(`opensketch/sw_tools.py`, `sw_selftest.py`), so the text it answers is the Python server's.
+
+### 10.3 Engine to Companion (standard input and output, one JSON object per line)
+
+| From | Message | Meaning |
+|---|---|---|
+| engine | `{"t":"hello","engine":"1.0.0","protocol":1,"jobs":[...],"tools":[...]}` | first line; the Companion refuses another protocol and stops it |
+| Companion | `{"t":"run","id":"<command id>","job":...,"params":{...},"work":"<folder>"}` | one job at a time; `work` is the command's spool folder: the only folder the engine reads from or writes to |
+| engine | `{"t":"call","id":"<call id>","job":"<command id>","op":"geometry","args":{...},"timeout":600,"files_in":{"file":"<path in work>"}}` | SOLIDWORKS work for this job |
+| Companion | `{"t":"reply","id":"<call id>","body":{"ok","result","error","code"},"files":{"<name>":"<path in work>"}}` | its result, as a v1 result body |
+| engine | `{"t":"solve","id":"<call id>","job":"<command id>","sketches":[...],"entities":true}` | a sketch solve (the sketch solver is JavaScript; the engine has no JavaScript runtime) |
+| Companion | `{"t":"reply","id":"<call id>","solved":{...}}` or `{"t":"reply","id":...,"error":"..."}` | from `POST /v2/device/solve` |
+| engine | `{"t":"done","id":"<command id>","ok":true,"result":{...},"files":{"<name>":"<path in work>"}}` | the job's result; `ok` false with `error` when the engine itself failed |
+| Companion | `{"t":"cancel","id":"<command id>"}` | the engine stops between calls (`CANCELLED`); see 10.5 |
+| engine | `{"t":"log","msg":"..."}` | to the Companion's log |
+
+Paths in `files_in`, `files` and `work` are checked by both sides to stay inside the job's spool folder.
+
+### 10.4 What a job may ask SOLIDWORKS to do
+
+The Companion runs an engine `call` as a sub-command to the add-in (a new command id, the parent's device and expiry,
+`parent` = the engine command's id) only when its `op` is allowed for that job; anything else is answered
+`{"ok": false, "code": "INPUT_FORBIDDEN_FIELD"}` and logged. The add-in still asks the person before a destructive op.
+
+| Job | Allowed ops |
+|---|---|
+| `predict`, `sw_body_topology`, `sw_measure_items`, `sw_preview`, `sw_check_interference`, `sw_find_mate_candidates` | `geometry` |
+| `sw_standard_part` | `import` |
+| `sw_selftest` | `status`, `create_document`, `add_features`, `batch`, `read`, `geometry`, `set_parameter`, `set_equation`, `insert_component`, `add_mate`, `create_drawing`, `export`, `save` (without `path`) |
+
+### 10.5 `POST /v2/device/solve`
+
+Device proof (section 2). Body `{command_id, sketches: [{id, entities, constraints}], entities}`; answered only while
+that `engine` command is open on this computer (at most 64 sketches, 1 MiB), with the result `solver/solve_cli.mjs`
+gives: `{"<sketch id>": {dof, status, solved, conflicts, under, entities?, error?}}`.
+
+### 10.6 Time, cancellation and recovery
+
+- One job at a time per computer; the next waits in the Companion's queue.
+- The command's `run_timeout_ms` bounds the job. A `command.cancel`, or the time running out, sends `cancel`: the
+  engine stops at its next call and answers `CANCELLED`, and the add-in's sub-command is cancelled too. An engine that
+  has not answered 10 s later (OpenCascade cannot be interrupted) is ended and the job fails as `CANCELLED` or
+  `STILL_RUNNING`; the next job starts a new engine.
+- The engine starts on the first job (about 3 s: the kernel's import), stays for 15 idle minutes, and is replaced
+  after a job that left it above 1.5 GB. An engine that exits or breaks the protocol fails its job as `SW_EXCEPTION`
+  with the reason; the next job starts it again. A restart of Windows or the Companion only needs the next job.
+- The engine runs as the signed-in Windows user, at low priority, with no network access of its own and no open port.
