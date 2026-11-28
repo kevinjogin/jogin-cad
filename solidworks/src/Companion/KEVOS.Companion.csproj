@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- KEVOS.Companion.exe (the BIZOMAT Companion; the file keeps its earlier name): the per-user background app (tray
+  <!-- KEVOS.Companion.exe (the KEVOS CAD Companion; the file keeps its earlier name): the per-user background app (tray
        icon) that starts with Windows, registers the computer,
-       keeps the signed link to the CAD Automation gateway and hands commands to SOLIDWORKS over the local pipe. It never calls the
+       keeps the signed link to the KEVOS CAD service and hands commands to SOLIDWORKS over the local pipe. It never calls the
        SOLIDWORKS API (the add-in does, inside SOLIDWORKS): it compiles the shared Core sources and has no SOLIDWORKS
        interop reference. .NET Framework 4.8 (part of Windows 10/11): nothing extra to install. -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <!-- the BIZOMAT mark: Start menu, Apps list, taskbar and Explorer -->
+    <!-- the KEVOS CAD mark: Start menu, Apps list, taskbar and Explorer -->
     <ApplicationIcon>../Shared/kevos.ico</ApplicationIcon>
     <AssemblyName>KEVOS.Companion</AssemblyName>
-    <AssemblyTitle>BIZOMAT Companion</AssemblyTitle>
+    <AssemblyTitle>KEVOS CAD Companion</AssemblyTitle>
     <RootNamespace>Kevos.Companion</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

@@ -1,6 +1,7 @@
-# Signs BIZOMAT CAD Automation for SOLIDWORKS with a code-signing certificate from the Windows certificate store, builds
-# the signed MSI and checks every signature. Made for the BIZOMAT development certificate (self-signed, CN=BIZOMAT
-# Development); the same script signs with a commercial OV certificate later: pass its -Thumbprint, nothing else changes.
+# Signs KEVOS CAD for SOLIDWORKS with a code-signing certificate from the Windows certificate store, builds the signed
+# MSI and checks every signature. Made for the existing development certificate (self-signed; its subject,
+# CN=BIZOMAT Development, is how this script finds it on the development computer, so it stays as it is); the same
+# script signs with a commercial OV certificate later: pass its -Thumbprint, nothing else changes.
 # Windows PowerShell 5.1 or later, on the Windows development computer. See docs\BIZOMAT-DEV-SIGNING.md.
 #
 #   powershell -ExecutionPolicy Bypass -File installer\sign-development.ps1 -CreateCertificate -TrustOnThisComputer -Build -Backup
@@ -16,8 +17,8 @@
 #      -TrustOnThisComputer adds the public certificate to this Windows user's Trusted Root and Trusted Publishers
 #      (Windows asks to confirm). This computer only; never do this on customers' computers.
 #   4. The build (-Build runs `bash solidworks/build.sh test` with Git Bash), then installer\build.ps1 signs
-#      OpenSketch.Sw.dll, KEVOS.Companion.exe and OpenSketchSW.exe (BIZOMAT's own files; the package has no third-party
-#      binaries), packs them into the MSI and signs the MSI. SHA-256 file digests; an RFC 3161 SHA-256 timestamp from
+#      OpenSketch.Sw.dll, KEVOS.Companion.exe and OpenSketchSW.exe (KEVOS CAD's own files; the package has no
+#      third-party binaries), packs them into the MSI and signs the MSI. SHA-256 file digests; an RFC 3161 SHA-256 timestamp from
 #      -TimestampUrl unless -NoTimestamp.
 #   5. Checks: each file with `signtool verify /pa /v` and Get-AuthenticodeSignature (valid, signed by this
 #      certificate, timestamped when asked); the MSI is unpacked (msiexec /a) and the three files inside it are checked
@@ -113,7 +114,7 @@ if ($Thumbprint) {
         Write-Host "  None found: making $Subject in Cert:\CurrentUser\My (private key not exportable)."
         $cert = New-SelfSignedCertificate -Subject $Subject -Type CodeSigningCert -CertStoreLocation 'Cert:\CurrentUser\My' `
             -HashAlgorithm SHA256 -KeyAlgorithm RSA -KeyLength 3072 -NotAfter $now.AddYears(2) `
-            -KeyExportPolicy NonExportable -FriendlyName 'BIZOMAT Development code signing'
+            -KeyExportPolicy NonExportable -FriendlyName 'KEVOS CAD development code signing'
     } else {
         Stop-Here "No valid code-signing certificate named $Subject with its private key in Cert:\CurrentUser\My. Run again with -CreateCertificate to make one, or pass -Thumbprint."
     }
@@ -140,7 +141,7 @@ if ($selfSigned) {
         Export-Certificate -Cert $cert -FilePath $cerFile -Type CERT | Out-Null
     }
     @"
-# BIZOMAT development code-signing certificate
+# KEVOS CAD development code-signing certificate
 
 Written by installer\sign-development.ps1 on $($now.ToString('yyyy-MM-dd HH:mm')). Public information only.
 
@@ -273,7 +274,7 @@ $results += Check-Signature $msi $msiName
 $inside = 'not checked (-SkipMsiContentCheck)'
 if (-not $SkipMsiContentCheck) {
     # unpack the MSI (an administrative image: copies the files, installs nothing) and check the files it holds
-    $img = Join-Path $env:TEMP ('bizomat-msi-' + [guid]::NewGuid().ToString('N'))
+    $img = Join-Path $env:TEMP ('kevos-msi-' + [guid]::NewGuid().ToString('N'))
     $log = Join-Path $out 'msi-unpack.log'
     $p = Start-Process msiexec.exe -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$img`"", '/l*v', "`"$log`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) {
@@ -322,7 +323,7 @@ $report = [ordered]@{
     trust_note = $(if ($selfSigned) { 'Self-signed development certificate: verified on this computer because it trusts the certificate. Other computers do not trust it.' } else { '' })
 }
 $report | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $out 'signing-report.json') -Encoding UTF8
-$txt = @("BIZOMAT CAD Automation for SOLIDWORKS: signing report", "Result: $($report.result)", "Made: $($report.made_at)",
+$txt = @("KEVOS CAD for SOLIDWORKS: signing report", "Result: $($report.result)", "Made: $($report.made_at)",
     "Version: $Version   Commit: $commit$(if ($dirty) { ' (with local changes)' })", "MSI: $msiName", "MSI SHA-256: $msiHash",
     "Certificate: $($cert.Subject), thumbprint $thumb, valid $($report.certificate.not_before) to $($report.certificate.not_after)$(if ($selfSigned) { ', self-signed' })",
     "SignTool: $($signtool.FullName) $signtoolVersion", "Digest: SHA-256   Timestamp: $($report.timestamp)", "MSI contents: $inside", '', 'Files:')

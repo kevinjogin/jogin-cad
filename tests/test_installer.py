@@ -290,3 +290,43 @@ def test_the_installer_on_the_volume_is_served_whole_under_cad(tmp_path, monkeyp
     # the pages link the checksum this server answers for, under /cad
     page = c.get("/cad/docs", headers={"host": "example.com"}).text
     assert 'href="/cad/download/solidworks.sha256"' in page and "downloads/KEVOS-CAD-x64.msi.sha256" not in page
+
+
+# The only places an old product name may stay outside comments in the installer tooling: identifiers existing installs and
+# computers depend on (file names, the existing development certificate's subject, the old product names an upgrade finds).
+OLD_NAMES = re.compile(r"BIZOMAT|bizomat|CADOS|JOGIN|CAD Automation")
+KEPT_IDENTIFIERS = ("'CN=BIZOMAT Development'", r"docs\BIZOMAT-DEV-SIGNING.md", "BIZOMAT.bmp", "'BIZOMAT-CAD-Automation-x64.msi'",
+                    "'CADOS-for-SOLIDWORKS-x64.msi'", "BIZOMAT CAD Automation for SOLIDWORKS|CADOS for SOLIDWORKS")
+
+
+def test_old_product_names_stay_out_of_what_people_read():
+    """The signing report, the installer scripts' messages and the Windows file details (Explorer, SmartScreen) say KEVOS
+    CAD; an old name survives only as one of the identifiers above."""
+    scripts = sorted([*(ROOT / "installer").glob("*.ps1"), *(ROOT / "installer" / "engine").glob("*.py"),
+                      *(ROOT / ".github" / "scripts").glob("*.ps1")])
+    assert len(scripts) >= 6
+    for path in scripts:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#", 1)[0] if not line.lstrip().startswith("#") else ""
+            rest = code
+            for kept in KEPT_IDENTIFIERS:
+                rest = rest.replace(kept, "")
+            assert not OLD_NAMES.search(rest), f"{path.relative_to(ROOT)}:{n}: {line.strip()}"
+    sign = (ROOT / "installer" / "sign-development.ps1").read_text(encoding="utf-8")
+    assert '"KEVOS CAD for SOLIDWORKS: signing report"' in sign
+    assert "-FriendlyName 'KEVOS CAD development code signing'" in sign
+    assert "# KEVOS CAD development code-signing certificate" in sign
+    # the existing certificate on the development computer is still found by its subject (never made again by a rename)
+    assert "[string] $Subject = 'CN=BIZOMAT Development'," in sign
+    # the details Windows shows for each binary: description (AssemblyTitle), product and company
+    for proj in [*(ROOT / "solidworks").rglob("*.csproj"), ROOT / "solidworks" / "Directory.Build.props"]:
+        if "/obj/" in proj.as_posix() or "/bin/" in proj.as_posix():
+            continue
+        for tag in ("AssemblyTitle", "Product", "Company", "Description", "Copyright"):
+            for value in re.findall(rf"<{tag}>([^<]*)</{tag}>", proj.read_text(encoding="utf-8")):
+                assert not OLD_NAMES.search(value) and "OpenSketch" not in value, f"{proj.relative_to(ROOT)}: <{tag}>{value}"
+    titles = {p.stem: re.search(r"<AssemblyTitle>([^<]*)</AssemblyTitle>", p.read_text()).group(1)
+              for p in (ROOT / "solidworks" / "src").glob("*/*.csproj") if "<AssemblyTitle>" in p.read_text()}
+    assert titles["OpenSketch.Sw"] == "KEVOS CAD add-in for SOLIDWORKS"
+    assert titles["KEVOS.Companion"] == "KEVOS CAD Companion"
+    assert titles["OpenSketch.Sw.App"] == "KEVOS CAD for SOLIDWORKS, manual installation"
