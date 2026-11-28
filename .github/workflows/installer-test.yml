@@ -1,6 +1,7 @@
-# Builds the add-in, the Companion and the MSI on Windows, then installs the MSI silently, checks the files and the
-# registration, uninstalls it and checks it is gone (.github/scripts/test-install.ps1). The runner has no SOLIDWORKS:
-# this proves the installer, not the add-in inside SOLIDWORKS. Publishes nothing (solidworks.yml does the releases).
+# Builds the add-in, the Companion, the KEVOS CAD Engine and the MSI on Windows, then installs the MSI silently, checks the
+# files, the registration and the installed engine (a real job, cancel, clean exit), uninstalls it and checks it is gone
+# (.github/scripts/test-install.ps1). The runner has no SOLIDWORKS: this proves the installer and the engine, not the
+# add-in inside SOLIDWORKS. Publishes nothing (solidworks.yml does the releases).
 name: Installer test
 
 on:
@@ -17,7 +18,7 @@ permissions:
 jobs:
   install:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -25,15 +26,21 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "8.0.x"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
       - name: Build the add-in and the Companion
         shell: bash
         run: bash solidworks/build.sh
-      - name: Build the MSI (unsigned)
+      - name: Build the KEVOS CAD Engine
+        shell: bash
+        run: python installer/engine/build_engine.py --out "$RUNNER_TEMP/engine" --cache "$RUNNER_TEMP/engine-cache"
+      - name: Build the MSI (unsigned, with the engine)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File installer\build.ps1
-      - name: Install, check and uninstall
+        run: powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Engine "$env:RUNNER_TEMP\engine"
+      - name: Install, check (the installed engine too) and uninstall
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\KEVOS-CAD-x64.msi
+        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\KEVOS-CAD-x64.msi -Engine
       - name: Development signing (a throwaway certificate that exists only on this runner)
         shell: pwsh
         run: |
@@ -45,12 +52,12 @@ jobs:
           Export-Certificate -Cert $c -FilePath $cer -Type CERT | Out-Null
           Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
-          powershell -ExecutionPolicy Bypass -File installer\sign-development.ps1 -Thumbprint $c.Thumbprint
+          powershell -ExecutionPolicy Bypass -File installer\sign-development.ps1 -Thumbprint $c.Thumbprint -Engine "$env:RUNNER_TEMP\engine"
           if ($LASTEXITCODE -ne 0) { throw 'development signing failed' }
           Get-Content installer\out\signing-report.txt
       - name: Install the signed MSI, check and uninstall
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\KEVOS-CAD-x64.msi
+        run: powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi installer\out\KEVOS-CAD-x64.msi -Engine
 
   # An upgrade in place from the last released version, as people get it: the MSI of 0.13.0 (built from ce0c810, the
   # last commit with that version) installed first, then this one over it (.github/scripts/test-upgrade.ps1).
@@ -70,6 +77,9 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "8.0.x"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
       - name: Build 0.13.0 (the earlier version), the add-in and the Companion
         shell: bash
         working-directory: old
@@ -82,12 +92,16 @@ jobs:
         shell: bash
         working-directory: new
         run: bash solidworks/build.sh
-      - name: Build this version, the MSI (unsigned)
+      - name: Build this version, the KEVOS CAD Engine
+        shell: bash
+        working-directory: new
+        run: python installer/engine/build_engine.py --out "$RUNNER_TEMP/engine" --cache "$RUNNER_TEMP/engine-cache"
+      - name: Build this version, the MSI (unsigned, with the engine)
         shell: pwsh
         working-directory: new
-        run: powershell -ExecutionPolicy Bypass -File installer\build.ps1
+        run: powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Engine "$env:RUNNER_TEMP\engine"
       - name: Install 0.13.0, upgrade to this version, check, uninstall
         shell: pwsh
         run: >-
           powershell -ExecutionPolicy Bypass -File new\.github\scripts\test-upgrade.ps1
-          -Old old\installer\out\BIZOMAT-CAD-Automation-x64.msi -New new\installer\out\KEVOS-CAD-x64.msi
+          -Old old\installer\out\BIZOMAT-CAD-Automation-x64.msi -New new\installer\out\KEVOS-CAD-x64.msi -Engine

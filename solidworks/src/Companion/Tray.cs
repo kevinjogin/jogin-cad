@@ -127,8 +127,9 @@ namespace Kevos.Companion
                 StartSolidWorks = Config.StartSolidWorksOnDemand ? (Func<bool>)SolidWorks.Start : null, ConfirmDestructive = Config.ConfirmDestructive,
                 Engine = File.Exists(Path.Combine(Paths.EngineFolder, "python.exe")) ? new EngineHost(new EngineHostOptions
                 {
-                    // -I: isolated (no PYTHONPATH, no user site-packages, not the working folder); -m: the installed package only
-                    Program = Path.Combine(Paths.EngineFolder, "python.exe"), Arguments = new[] { "-I", "-m", "opensketch.engine" },
+                    // -I: isolated (no PYTHONPATH, no user site-packages, not the working folder); -B: never writes bytecode into the
+                    // install folder (the MSI brings it); -m: the installed package only
+                    Program = Path.Combine(Paths.EngineFolder, "python.exe"), Arguments = new[] { "-I", "-B", "-m", "opensketch.engine" },
                     DescriptionFile = Path.Combine(Paths.EngineFolder, "engine.json"), DataDir = Paths.EngineData,
                 }, Log.Write) : null,
             }, key, new WindowsPipeListener(), Log.Write);

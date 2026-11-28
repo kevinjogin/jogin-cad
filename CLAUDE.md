@@ -227,7 +227,7 @@ UpgradeCode. Everything people read says KEVOS CAD.
   does not have them yet.
   Phase B4 (the KEVOS CAD Engine, 28 Nov 2026; docs/BRIDGE-PROTOCOL.md section 10, protocol 2.1): the CAD kernel runs on
   the SOLIDWORKS computer. `opensketch/engine.py` runs the Python server's own tool code unchanged (so it answers what the
-  server answers) as `python -I -m opensketch.engine`, JSON lines on standard input and output, no port, one job at a
+  server answers) as `python -I -B -m opensketch.engine`, JSON lines on standard input and output, no port, one job at a
   time; `swbridge.LOCAL` and `inspection.SOLVER` (unset in a server) send its SOLIDWORKS work to the Companion and its
   sketch solves to the service (`POST /v2/device/solve`, only for an engine command open on that computer: the engine
   has no JavaScript). The gateway sends a signed `engine` command (job `tool` for sw_body_topology, sw_measure_items,
@@ -251,8 +251,13 @@ UpgradeCode. Everything people read says KEVOS CAD.
   9 .NET EngineTests (a stand-in engine for the protocol; the real engine makes a standard part), scripts/e2e_bridge.py
   87 of 87 (the B3 58, 26 kernel checks, 3 security checks), scripts/e2e_companion.py 12 of 12 (the real C#
   Companion, add-in link and engine against the Python server, and after a Companion restart). Not yet: a real
-  SOLIDWORKS with the engine, the install and upgrade test with the engine in the MSI (installer-test.yml builds without
-  it). CI on Windows (solidworks.yml run 28, 0f05cfd): the engine built (9,036 files, 554 MiB), the smoke test passed
+  SOLIDWORKS with the engine. The MSI's engine carries bytecode for the modules it imports (`build_engine.precompile`,
+  unchecked-hash .pyc made by the engine's own Python on Windows: about 3 s to load the kernel instead of about 7), and
+  the Companion starts it with -B so nothing is written into the install folder. `smoke_engine.py` checks hello against
+  engine.json, a real job, a cancel before the start and one while it waits for SOLIDWORKS, the next job on the same
+  engine, a clean exit (code 0) and an untouched engine folder. installer-test.yml builds the MSI with the engine:
+  `test-install.ps1 -Engine` (files, .pyc, the smoke test on the installed engine, everything removed on uninstall)
+  and `test-upgrade.ps1 -Engine` (0.13.0 upgraded to an MSI with the engine; the engine describes itself). CI on Windows (solidworks.yml run 28, 0f05cfd): the engine built (9,036 files, 554 MiB), the smoke test passed
   on CPython 3.12.10, `KEVOS-CAD-0.16.0-x64-UNSIGNED.msi` 214,112,104 bytes. The MCP contract is exported on the
   server's own Python, 3.12 (`export_python.py` refuses another: from 3.13 Python strips docstring indentation, so
   every tool description changed; the contract had been made on 3.13 and CI failed on it). Next: B5 files and pages.

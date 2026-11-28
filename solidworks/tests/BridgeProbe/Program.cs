@@ -31,7 +31,7 @@ var pipe = "kevos-probe-" + Guid.NewGuid().ToString("N").Substring(0, 10);
 void Log(string s) => Console.WriteLine("log " + s.Replace("\n", " "));
 
 // KEVOS_PROBE_ENGINE=<python> with KEVOS_PROBE_ROOT=<repository>: this computer also runs the KEVOS CAD Engine
-// (opensketch/engine.py from the repository, as the MSI's engine\python.exe -I -m opensketch.engine does on Windows)
+// (opensketch/engine.py from the repository, as the MSI's engine\python.exe -I -B -m opensketch.engine does on Windows)
 EngineHost engineHost = null;
 var enginePython = Environment.GetEnvironmentVariable("KEVOS_PROBE_ENGINE");
 if (!string.IsNullOrEmpty(enginePython))

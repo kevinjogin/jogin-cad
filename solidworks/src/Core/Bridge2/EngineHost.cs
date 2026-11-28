@@ -40,7 +40,7 @@ namespace OpenSketch.Sw.Bridge
 
     public sealed class EngineHostOptions
     {
-        /// <summary>The engine's program and its arguments (Windows: engine\python.exe -I -m opensketch.engine).</summary>
+        /// <summary>The engine's program and its arguments (Windows: engine\python.exe -I -B -m opensketch.engine).</summary>
         public string Program;
         public string[] Arguments = new string[0];
         /// <summary>engine.json beside the engine: what it announces before it was ever started.</summary>

@@ -200,7 +200,7 @@ computer as a signed `engine` command; the Python server keeps its own kernel an
 Companions do not announce an engine and are never sent one.
 
 ```
-gateway --signed command op "engine"--> Companion --stdin/stdout (JSON lines, no port)--> engine (python.exe -I -m opensketch.engine)
+gateway --signed command op "engine"--> Companion --stdin/stdout (JSON lines, no port)--> engine (python.exe -I -B -m opensketch.engine)
                                             ^                                                  | asks for SOLIDWORKS work or a sketch solve
                                             +--------------------------------------------------+
                                   sub-commands to the add-in (allow-list per job) / POST /v2/device/solve

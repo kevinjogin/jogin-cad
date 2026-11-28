@@ -1,6 +1,6 @@
 """The KEVOS CAD Engine: the CAD kernel (build123d and OpenCascade) on the SOLIDWORKS computer.
 
-The Companion starts it (`python -I -m opensketch.engine --data <folder>`) and talks to it over standard input and
+The Companion starts it (`python -I -B -m opensketch.engine --data <folder>`) and talks to it over standard input and
 output, one JSON object per line; it opens no port. It runs one job at a time: a kernel tool of the Python server
 (sw_tools.py, sw_selftest.py) or the prediction behind sw_add_features and sw_batch, with this module's own code
 unchanged, so it answers what the Python server answers. What the tool would ask a server's queue (SOLIDWORKS work,

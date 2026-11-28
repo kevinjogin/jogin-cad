@@ -33,7 +33,7 @@ def test_the_msi_installs_the_engine_under_the_install_folder_only_when_built():
 def test_the_companion_starts_the_engine_isolated_from_the_install_folder():
     tray = (ROOT / "solidworks/src/Companion/Tray.cs").read_text()
     platform = (ROOT / "solidworks/src/Companion/Platform.cs").read_text()
-    assert 'Program = Path.Combine(Paths.EngineFolder, "python.exe"), Arguments = new[] { "-I", "-m", "opensketch.engine" }' in tray
+    assert 'Program = Path.Combine(Paths.EngineFolder, "python.exe"), Arguments = new[] { "-I", "-B", "-m", "opensketch.engine" }' in tray
     assert 'DescriptionFile = Path.Combine(Paths.EngineFolder, "engine.json")' in tray
     assert 'public static string EngineFolder => Path.Combine(Folder, "engine");' in platform   # beside the Companion's exe
 
@@ -67,3 +67,22 @@ def test_the_engine_ships_pinned_cpython_and_the_servers_pins():
         assert any("--hash=sha256:" in b for b in block[1:3]), line
     for name in ("build123d", "cadquery-ocp-novtk", "numpy", "bd-warehouse", "mcp", "pydantic"):
         assert name in {k.split("==")[0].strip().lower() for k in kept}
+
+
+def test_the_install_and_upgrade_tests_check_the_engine_the_msi_installs():
+    wf = (ROOT / ".github/workflows/installer-test.yml").read_text()
+    assert wf.count("installer/engine/build_engine.py") == 2 and wf.count('build.ps1 -Engine "$env:RUNNER_TEMP\\engine"') == 2
+    assert wf.count("test-install.ps1 -Msi installer\\out\\KEVOS-CAD-x64.msi -Engine") == 2   # unsigned and signed
+    assert "sign-development.ps1 -Thumbprint $c.Thumbprint -Engine" in wf and "KEVOS-CAD-x64.msi -Engine" in wf.split("upgrade:")[1]
+    install = (ROOT / ".github/scripts/test-install.ps1").read_text()
+    assert "smoke_engine.py" in install and "'the engine folder removed, every file of it'" in install
+    upgrade = (ROOT / ".github/scripts/test-upgrade.ps1").read_text()
+    assert "-I -B -m opensketch.engine --describe" in upgrade and "'the engine folder removed, every file of it'" in upgrade
+    sign = (ROOT / "installer/sign-development.ps1").read_text()
+    assert "-NameSuffix $suffix -Engine $Engine" in sign
+    smoke = (ROOT / "installer/engine/smoke_engine.py").read_text()
+    for what in ("cancelled before it starts", "cancelled while it waits for SOLIDWORKS", "exit code 0", "nothing was written"):
+        assert what in smoke
+    host = (ROOT / "tests/engine_host.py").read_text()   # the smoke test runs with a bare CI Python: standard library only
+    imports = {line.split()[1].split(".")[0] for line in host.splitlines() if line.startswith(("import ", "from "))}
+    assert imports <= {"__future__", "json", "os", "shutil", "subprocess", "sys", "tempfile", "threading", "time", "pathlib"}, imports

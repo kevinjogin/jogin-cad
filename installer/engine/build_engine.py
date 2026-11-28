@@ -1,6 +1,6 @@
 """Builds the KEVOS CAD Engine for Windows: an embedded CPython 3.12 with the kernel's packages and the `opensketch`
 package, in a folder the MSI installs as <install folder>\\engine (installer/KEVOS-Bridge.wxs, component group Engine).
-The Companion starts it as `engine\\python.exe -I -m opensketch.engine` (docs/BRIDGE-PROTOCOL.md, section 10).
+The Companion starts it as `engine\\python.exe -I -B -m opensketch.engine` (docs/BRIDGE-PROTOCOL.md, section 10).
 
 - Python: the Python Software Foundation's CPython for Windows x64 from NuGet (the package `python`), pinned by version
   and SHA-256; pip, the C headers and import libraries are left out.
@@ -116,6 +116,39 @@ def copy_opensketch(site: Path) -> None:
         shutil.copy2(p, dst / rel)
 
 
+# Run by the engine's own Python (on Windows): imports what the engine imports and writes those modules' bytecode next to
+# them, marked "unchecked" (never compared with the source again, never rewritten), so the MSI installs it and the engine
+# starts in about 3 s instead of about 7 (measured: the kernel's import with and without bytecode). The Companion starts
+# the engine with -B, so Python never writes into the install folder (an uninstall leaves nothing behind).
+PRECOMPILE = r"""
+import importlib.util, os, py_compile, sys
+root = os.path.dirname(os.path.abspath(sys.executable))
+import opensketch.engine, opensketch.sw_tools, opensketch.sw_selftest, opensketch.geometry, opensketch.assembly
+import opensketch.measure, opensketch.importer, opensketch.inspection, opensketch.preview
+n = 0
+for m in list(sys.modules.values()):
+    f = getattr(m, "__file__", None)
+    if f and f.endswith(".py") and os.path.abspath(f).startswith(root + os.sep):
+        py_compile.compile(f, cfile=importlib.util.cache_from_source(f), doraise=True,
+                           invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+        n += 1
+print(n)
+"""
+
+
+def precompile(out: Path) -> int | None:
+    """Bytecode for the modules the engine imports, made by the engine's own Python (so only where it runs: Windows)."""
+    exe = out / "python.exe"
+    if os.name != "nt" or not exe.exists():
+        print("engine: bytecode not made (the engine's Python runs only on Windows); it compiles at start instead")
+        return None
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "OPENSKETCH_"))}
+    r = subprocess.run([str(exe), "-I", "-B", "-c", PRECOMPILE], check=True, capture_output=True, text=True, env=env)
+    n = int(r.stdout.strip().splitlines()[-1])
+    print(f"engine: bytecode for {n} modules")
+    return n
+
+
 def describe(out: Path) -> dict:
     r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); from opensketch.engine import describe; "
                         "import json; print(json.dumps(describe()))", str(out / "Lib" / "site-packages")],
@@ -140,6 +173,7 @@ def main() -> int:
     site.mkdir(parents=True, exist_ok=True)
     install_packages(site, a.wheels)
     copy_opensketch(site)
+    precompile(out)
     (out / "engine.json").write_text(json.dumps(describe(out), indent=1) + "\n")
     files = [p for p in out.rglob("*") if p.is_file()]
     size = sum(p.stat().st_size for p in files)

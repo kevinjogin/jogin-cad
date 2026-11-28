@@ -5,8 +5,10 @@
 # is left. CI runs it on a Windows runner without SOLIDWORKS (.github/workflows/installer-test.yml, job "upgrade"). On a
 # test PC, from an administrator PowerShell:
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\test-upgrade.ps1 -Old <older .msi> -New <newer .msi>
+# -Engine: the newer MSI has the KEVOS CAD Engine (the earlier one never did): it arrives with the upgrade, its description
+# reads, and the uninstall removes every file of it.
 param([Parameter(Mandatory = $true)][string]$Old, [Parameter(Mandatory = $true)][string]$New,
-      [string]$Gateway = 'https://kevos.com')
+      [string]$Gateway = 'https://kevos.com', [switch]$Engine)
 $ErrorActionPreference = 'Stop'
 $Old = (Resolve-Path $Old).Path
 $New = (Resolve-Path $New).Path
@@ -83,6 +85,14 @@ Check ((Value $run 'KEVOS Companion') -like '*KEVOS.Companion.exe*') 'the Compan
 Check ((Value 'HKLM:\SOFTWARE\KEVOS\Bridge' 'GatewayUrl') -eq $Gateway) "service address $Gateway"
 Check ((Value $userKey 'UpgradeTest') -eq $marker) "the person's settings kept ($userKey)"
 Check ((Get-Content (Join-Path $userDir 'upgrade-test.txt') -ErrorAction SilentlyContinue) -eq $marker) "the person's data kept ($userDir)"
+$engineDir = Join-Path $dir 'engine'
+if ($Engine) {
+  Check (Test-Path (Join-Path $engineDir 'python.exe')) 'the upgrade brought the KEVOS CAD Engine (engine\python.exe)'
+  $desc = Get-Content (Join-Path $engineDir 'engine.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+  Check ($desc -and $desc.protocol -eq 1) "its engine.json reads (engine $($desc.engine), protocol $($desc.protocol))"
+  $described = (& (Join-Path $engineDir 'python.exe') -I -B -m opensketch.engine --describe | Out-String | ConvertFrom-Json)
+  Check ($described.engine -eq $desc.engine -and $described.protocol -eq 1) "the upgraded engine runs (describe: $($described.engine))"
+}
 
 Write-Host 'Uninstalling'
 $code = Msiexec "/x `"$New`" /qn /norestart /l*v `"$logs\cados-upgrade-uninstall.log`""
@@ -90,6 +100,7 @@ Check ($code -eq 0 -or $code -eq 3010) "uninstall finished (exit code $code)"
 Check (@(Entries).Count -eq 0) 'nothing left in the list of apps'
 Check (-not (Test-Path (Join-Path $dir 'KEVOS.Companion.exe'))) 'program files removed'
 Check (-not (Test-Path "HKLM:\SOFTWARE\SolidWorks\Addins\$addin")) 'SOLIDWORKS listing removed'
+Check (-not (Test-Path $engineDir)) 'the engine folder removed, every file of it'
 Check ((Value $userKey 'UpgradeTest') -eq $marker) "the person's settings still kept after the uninstall"
 
 Remove-ItemProperty -Path $userKey -Name 'UpgradeTest' -ErrorAction SilentlyContinue

@@ -38,7 +38,9 @@ param(
     [switch] $Build,
     [switch] $Backup,
     [switch] $SkipMsiContentCheck,
-    [string] $Version = ''
+    [string] $Version = '',
+    # the KEVOS CAD Engine folder (installer\engine\build_engine.py) to put in the MSI, as build.ps1 -Engine
+    [string] $Engine = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -229,7 +231,7 @@ if ($old) {
     Write-Host "  the earlier build in installer\out moved to $keep"
 }
 try {
-    & (Join-Path $PSScriptRoot 'build.ps1') -Version $Version -Timestamp $ts -CertThumbprint $thumb -SignToolPath $signtool.FullName -NameSuffix $suffix
+    & (Join-Path $PSScriptRoot 'build.ps1') -Version $Version -Timestamp $ts -CertThumbprint $thumb -SignToolPath $signtool.FullName -NameSuffix $suffix -Engine $Engine
 } catch {
     Stop-Here "installer\build.ps1 failed: $($_.Exception.Message)"
 }

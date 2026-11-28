@@ -3,7 +3,11 @@
 # from an administrator PowerShell:
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\test-install.ps1 -Msi <path to the .msi>
 # It undoes what it installs; per-user settings and pairing (HKCU, %LOCALAPPDATA%, the key store) are never touched.
-param([Parameter(Mandatory = $true)][string]$Msi, [string]$Gateway = 'https://kevos.com')
+# -Engine: the MSI has the KEVOS CAD Engine (installer\build.ps1 -Engine): its files, its description and a real job with
+# the installed copy (installer\engine\smoke_engine.py, with the Python on PATH as the Companion's stand-in), and that the
+# uninstall leaves no engine file behind.
+param([Parameter(Mandatory = $true)][string]$Msi, [string]$Gateway = 'https://kevos.com', [switch]$Engine,
+      [string]$Python = 'python')
 $ErrorActionPreference = 'Stop'
 $Msi = (Resolve-Path $Msi).Path
 $logs = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
@@ -42,6 +46,22 @@ $loads = & powershell.exe -NoProfile -Command "try { [string][bool]([Reflection.
 $loads = "$loads".Trim()
 if ($loads -match 'SolidWorks\.Interop') { Write-Host "skip  the add-in type needs SOLIDWORKS' interop files, which this computer lacks ($loads)" }
 else { Check ($loads -eq 'True') "the add-in loads in .NET Framework ($loads)" }
+$engineDir = Join-Path $dir 'engine'
+if ($Engine) {
+  Check (Test-Path (Join-Path $engineDir 'python.exe')) 'installed the KEVOS CAD Engine (engine\python.exe)'
+  $desc = Get-Content (Join-Path $engineDir 'engine.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+  Check ($desc -and $desc.protocol -eq 1 -and $desc.engine) "engine.json: engine $($desc.engine), protocol $($desc.protocol), Python $($desc.python)"
+  $all = Get-ChildItem $engineDir -Recurse -File
+  $mib = [math]::Round((($all | Measure-Object Length -Sum).Sum) / 1MB)
+  Write-Host "      the installed engine: $($all.Count) files, $mib MiB"
+  $pyc = @($all | Where-Object { $_.Extension -eq '.pyc' }).Count
+  Check ($pyc -gt 1000) "with its bytecode ($pyc .pyc files)"
+  $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+  & $Python (Join-Path $repo 'installer\engine\smoke_engine.py') $engineDir
+  Check ($LASTEXITCODE -eq 0) 'the installed engine passes the smoke test (a real job, cancel, clean exit, nothing written)'
+} else {
+  Check (-not (Test-Path $engineDir)) 'no engine folder (this MSI has no engine)'
+}
 
 Write-Host 'Uninstalling'
 $code = Msiexec "/x `"$Msi`" /qn /norestart /l*v `"$logs\cados-uninstall.log`""
@@ -51,6 +71,7 @@ Check (-not (Value "HKLM:\SOFTWARE\Classes\CLSID\$addin\InprocServer32" 'CodeBas
 Check (-not (Test-Path "HKLM:\SOFTWARE\Classes\CLSID\$addin")) "add-in COM keys removed (0.12.3 and later)"
 Check (-not (Test-Path "HKLM:\SOFTWARE\SolidWorks\Addins\$addin")) 'SOLIDWORKS listing removed'
 Check (-not (Value $run 'KEVOS Companion')) 'start at sign-in removed'
+Check (-not (Test-Path $engineDir)) 'the engine folder removed, every file of it'
 
 if ($script:failed.Count) { Write-Host "$($script:failed.Count) check(s) failed. Logs: $logs\cados-install.log, $logs\cados-uninstall.log"; exit 1 }
 Write-Host 'All install checks passed'
