@@ -4,6 +4,7 @@ import { compact, parse } from '../pyjson';
 import { gunzipSync } from 'node:zlib';
 import { Bridge, BridgeAuthError, BridgeError, CHUNK_BYTES, iso, MAX_FILE, PAIR_LIMIT, PROTOCOL, ulid, WAIT, type Device } from './devices';
 import { Gone, Link } from './swlink';
+import { solveSketches } from '../tools/features';
 import type { PublicUser } from '../auth/accounts';
 import type { Pages } from '../auth/pages';
 import contract from '../../contract/python-mcp.json';
@@ -118,9 +119,11 @@ export async function bridgeRoutes(request: Request, path: string, c: RouteConte
       const posts: Record<string, (rec: Device, body: Record<string, unknown>) => Promise<Record<string, unknown>> | Record<string, unknown>> = {
         '/v2/device/ack': (r, x) => b.ack(r, x), '/v2/device/progress': (r, x) => b.progress(r, x),
         '/v2/device/status': (r, x) => b.deviceStatus(r, x), '/v2/device/result': (r, x) => b.result(r, x),
+        '/v2/device/solve': (r, x) => ({ solved: b.solve(r, x, (sk, ent) => solveSketches(sk, ent)) }),
       };
       if (posts[path] && m === 'POST') {
         const [raw, body] = await readJson(request, path === '/v2/device/result');
+        if (path === '/v2/device/solve' && raw.length > 1024 * 1024) throw new BridgeAuthError(413, 'PAYLOAD_TOO_LARGE', 'At most 1 MiB of sketches.');
         return ok(await posts[path](await b.authenticate(request, raw), body));
       }
       if (path === '/v2/device/unpair' && m === 'POST') {

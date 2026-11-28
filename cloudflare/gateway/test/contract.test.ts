@@ -3,9 +3,18 @@
 import { describe, expect, it } from 'vitest';
 import contract from '../contract/python-mcp.json';
 import { handleMcp, TOOLS } from '../src/mcp/protocol';
-import { makeTools, type Services } from '../src/tools';
+import { makeTools, NOT_CONNECTED, RelayError, type Services } from '../src/tools';
 
 const raw = (contract as unknown as { raw: Record<string, string> }).raw;
+
+/** contract/export_python.py's NO_COMPUTER: the same arguments the Python server was asked with. */
+const NO_COMPUTER: Record<string, Record<string, unknown>> = {
+  sw_body_topology: {}, sw_measure_items: { a: { point: [0, 0, 0] } }, sw_preview: {}, sw_check_interference: {},
+  sw_find_mate_candidates: {}, sw_standard_part: { kind: 'hex_nut', size: 'M6-1' }, sw_selftest: {},
+  sw_add_features: { features: [{ id: 's1', type: 'sketch', plane: { ref: 'Top Plane' }, entities: [
+    { id: 'c', type: 'point', x: 0, y: 0 }, { id: 'k', type: 'circle', center: 'c', r: 5 }], constraints: [] },
+  { id: 'e1', type: 'extrude', sketch: 's1', depth: 10 }] },
+};
 
 /** A person with no computer and no direct link (what the Python contract was recorded with). */
 const nobody: Services = {
@@ -14,6 +23,9 @@ const nobody: Services = {
   status: () => ({ connected: false }),
   commandRecord: () => null,
   cancel: async () => null,
+  // as the gateway answers with no computer and no direct link (swbridge.call's refusal)
+  call: async () => { throw new RelayError(NOT_CONNECTED, 'NOT_CONNECTED'); },
+  engine: () => ({ ok: false, message: NOT_CONNECTED, code: 'NOT_CONNECTED' }),
 };
 
 const ACCEPT = { accept: 'application/json, text/event-stream', 'content-type': 'application/json' };
@@ -53,6 +65,17 @@ describe('the MCP contract with the Python server', () => {
     expect(dataLine((await call('sw_list_devices')).text)).toBe(raw.sw_list_devices);
     expect(dataLine((await call('sw_status')).text)).toBe(raw.sw_status);
     expect(dataLine((await call('nope')).text)).toBe(raw.unknown_tool);
+  });
+
+  it('the kernel tools and the prediction answer as the Python server does when no computer is connected', async () => {
+    const cases = Object.keys(raw).filter((k) => k.startsWith('no_computer:'));
+    expect(cases.length).toBe(8);
+    const args = (contract as unknown as { no_computer?: Record<string, unknown> }).no_computer;
+    for (const k of cases) {
+      const name = k.slice('no_computer:'.length);
+      expect(dataLine((await post(rpc('tools/call', { name, arguments: NO_COMPUTER[name] }))).text), name).toBe(raw[k]);
+    }
+    expect(args).toBeUndefined();
   });
 
   it('negotiates the protocol version as the Python server does', async () => {

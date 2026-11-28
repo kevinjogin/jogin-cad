@@ -27,8 +27,9 @@ class Refused(Exception):
 
 class FakeCompanion:
     def __init__(self, base: str, handler, name: str = "TESTPC", approve_as=None, instances: int = 1,
-                 approve: bool = True, poll_wait: float = 2.0):
+                 approve: bool = True, poll_wait: float = 2.0, engine=None):
         self.base, self.handler, self.name = base, handler, name
+        self.engine = engine               # a tests.engine_host.EngineHost: this computer runs `engine` commands
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.jwk = db.jwk_of(self.key.public_key())
         self.got: list[dict] = []          # verified command payloads
@@ -87,7 +88,8 @@ class FakeCompanion:
                                            "device_id": self.device_id, "companion_version": "1.0.0",
                                            "protocol": {"min": "2.0", "max": "2.0"}, "os": "Windows 11 Pro",
                                            "installations": [{"year": 2022, "revision": "30.5.0", "path": "C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS"}],
-                                           "instances": self.instances, "paused": False, "inflight": []})
+                                           "instances": self.instances, "paused": False, "inflight": [],
+                                           **({"engine": self.engine.info()} if self.engine else {})})
         assert r.status_code == 200, r.text
         self.welcome = r.json()
         self.session = self.welcome["session_id"]
@@ -119,7 +121,10 @@ class FakeCompanion:
                     threading.Thread(target=self.run_command, args=(m,), daemon=True).start()
                 elif m["type"] == "command.cancel":
                     _, payload = db.jws_verify(m["jws"], self.gw)
-                    self.cancels.append(json.loads(payload))
+                    c = json.loads(payload)
+                    self.cancels.append(c)
+                    if self.engine is not None:
+                        self.engine.cancel(c["command_id"])
 
     def _ackmsg(self, cid: str, ack: str, error: dict | None = None, status: str | None = None):
         body = {"v": "2.0", "type": "command.ack", "msg_id": db.ulid("msg"), "sent_at": db.iso(), "command_id": cid,
@@ -179,7 +184,10 @@ class FakeCompanion:
         try:
             if cancelled:
                 raise Refused("Cancelled before it ran.", code="CANCELLED")
-            res = self.handler(cmd["op"], cmd["params"], files_in, out_files) or {}
+            if cmd["op"] == "engine":
+                res = self.run_engine(cmd, out_files)
+            else:
+                res = self.handler(cmd["op"], cmd["params"], files_in, out_files) or {}
             status, error = "succeeded", None
         except Refused as exc:
             res, status = exc.result, ("cancelled" if exc.code == "CANCELLED" else "failed")
@@ -206,6 +214,26 @@ class FakeCompanion:
                                             "duration_ms": 1, "result": res if isinstance(res, dict) else {}, "error": error,
                                             "files_out": files_out, "executor": {"addin_version": "0.11.0", "sw_revision": "30.5.0"}})
         self.last_receipt = r.json() if r.status_code == 200 else r.text
+
+    def run_engine(self, cmd: dict, out_files: dict) -> dict:
+        """An `engine` command (docs/BRIDGE-PROTOCOL.md, section 10): the job in the engine, its SOLIDWORKS work through
+        this computer's handler, its sketch solves from the service."""
+        from tests.engine_host import EngineFailed
+        if self.engine is None:
+            raise Refused("This computer has no KEVOS CAD Engine.", code="UNKNOWN_OP")
+        p = dict(cmd["params"])
+        job = p.pop("job")
+        try:
+            res, files = self.engine.run(cmd["command_id"], job, p, timeout=cmd["run_timeout_ms"] / 1000)
+        except EngineFailed as exc:
+            raise Refused(str(exc), code=exc.code) from None
+        out_files.update(files)
+        return res
+
+    def solve(self, cid: str, sketches: list, entities: bool) -> dict:
+        r = self.post("/v2/device/solve", {"command_id": cid, "sketches": sketches, "entities": entities})
+        assert r.status_code == 200, r.text
+        return r.json()["solved"]
 
     def close(self):
         self.stop = True

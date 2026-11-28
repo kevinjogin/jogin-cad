@@ -18,7 +18,7 @@ import { bridgeRoutes } from './bridge/routes';
 import { Link } from './bridge/swlink';
 import { handleMcp } from './mcp/protocol';
 import { dumps } from './pyjson';
-import { makeTools, RelayError, type Services } from './tools';
+import { makeTools, RelayError, type EngineRoute, type Services } from './tools';
 import type { Env } from './index';
 
 const OAUTH_CORS = {
@@ -285,7 +285,27 @@ export class Gateway extends DurableObject<Env> {
         }
       },
       addinTooOld: (needed, what, device) => this.link.addinTooOld(pid, needed, what, device, a_download(this.base)),
+      engine: (device) => this.engineRoute(pid, device),
     };
+  }
+
+  /** Can an `engine` command go to this person's computer (docs/BRIDGE-PROTOCOL.md, section 10)? Its context, or the
+   * refusal the tool gives: SOLIDWORKS not reachable (the Python server's own words), or no engine there. */
+  engineRoute(pid: string, device: string | null): EngineRoute {
+    const r = this.link.route(pid, device);
+    if (r.error) return { ok: false, message: r.error.message, code: r.error.code };
+    if (r.v1 || !r.target) {
+      return { ok: false, code: 'ENGINE_REQUIRED', message: 'This needs the KEVOS CAD Engine, which runs beside the KEVOS CAD Companion on the '
+        + 'SOLIDWORKS computer. Install KEVOS CAD for SOLIDWORKS there and add the computer to your account; the add-in\'s direct link '
+        + 'alone cannot run it.' };
+    }
+    const engine = this.bridge.engineOf(r.target.id);
+    if (!engine) {
+      return { ok: false, code: 'ENGINE_REQUIRED', message: `This needs the KEVOS CAD Engine on ${r.target.name}. Install the latest KEVOS `
+        + 'CAD for SOLIDWORKS on that computer (the engine comes with it), then try again.' };
+    }
+    const inst = this.bridge.instanceFor(pid, device);
+    return { ok: true, context: { status: this.link.status(pid, device), addin_version: inst?.addin_version ?? null, device_name: r.target.name } };
   }
 
   /** For tests and the import: Python-compatible JSON of anything. */

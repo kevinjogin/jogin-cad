@@ -40,7 +40,22 @@ export const OPS: Record<string, [string, string]> = {
   insert_component: ['modify', 'low'], add_mate: ['modify', 'low'], set_parameter: ['modify', 'low'],
   set_equation: ['modify', 'low'], delete: ['delete', 'high'], undo: ['modify', 'high'],
   create_drawing: ['create', 'medium'], edit_drawing: ['modify', 'medium'],
+  // the KEVOS CAD Engine beside the Companion (docs/BRIDGE-PROTOCOL.md, section 10): its SOLIDWORKS work goes to the
+  // add-in as sub-commands, each checked there as any command is
+  engine: ['read', 'low'],
 };
+/** The engine protocol this gateway speaks. */
+export const ENGINE_PROTOCOL = 1;
+const ENGINE_CREATES = new Set(['sw_standard_part', 'sw_selftest']);
+
+/** A computer's engine announcement (hello and status), kept only when well formed. */
+export function cleanEngine(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const e = v as Record<string, unknown>;
+  if (typeof e.protocol !== 'number' || typeof e.version !== 'string' || e.version.length > 20) return null;
+  const list = (x: unknown) => (Array.isArray(x) ? x.filter((i) => typeof i === 'string' && i.length <= 40).slice(0, 20) : []);
+  return { version: e.version, protocol: e.protocol, jobs: list(e.jobs), tools: list(e.tools) };
+}
 export const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'expired', 'rejected', 'denied', 'unknown']);
 
 export function riskOf(op: string, params: Record<string, unknown>): string {
@@ -105,12 +120,14 @@ class DeviceSession {
   lastSeen = nowS();
   instances: Record<string, unknown>[];
   paused: boolean;
+  engine: Record<string, unknown> | null;
   queue: Record<string, unknown>[] = [];
   closed: [string, string] | null = null;
   readonly waiter = new Waiter();
   constructor(readonly deviceId: string, readonly owner: string, readonly hello: Record<string, unknown>) {
     this.instances = Array.isArray(hello.instances) ? (hello.instances as Record<string, unknown>[]) : [];
     this.paused = !!hello.paused;
+    this.engine = cleanEngine(hello.engine);
   }
   alive(): boolean { return this.closed === null && nowS() - this.lastSeen < ONLINE; }
   poke(): void { this.waiter.poke(); }
@@ -492,7 +509,7 @@ export class Bridge {
              tool: string | null, issued: { grant: { id: string; name: string } | null; userId: string; correlation: string }): Promise<[Record<string, unknown>, Files]> {
     const s = this.sessions.get(device.id);
     if (!s || !s.alive()) throw new BridgeError(`The computer ${device.name} is offline.`, 'DEVICE_OFFLINE');
-    if (!(op in OPS)) throw new BridgeError(`Unknown SOLIDWORKS operation ${pyStr(op)}.`, 'UNKNOWN_OP');
+    if (!Object.hasOwn(OPS, op)) throw new BridgeError(`Unknown SOLIDWORKS operation ${pyStr(op)}.`, 'UNKNOWN_OP');
     await this.sweepFiles();
     const params = Object.fromEntries(Object.entries(args ?? {}).filter(([, v]) => v !== null && v !== undefined));
     const raw = canon(params);
@@ -509,7 +526,7 @@ export class Bridge {
       filesIn.push({ blob_id: bid, size: b.size, sha256: 'sha256:' + b.sha256, filename: b.filename, name });
     }
     const t = nowS();
-    const [effect] = OPS[op];
+    const effect = op === 'engine' && params.job === 'tool' && ENGINE_CREATES.has(params.name as string) ? 'create' : OPS[op][0];
     const risk = riskOf(op, params);
     const window = Math.max(5, Math.min(timeout, MAX_START_WINDOW));
     const g = issued.grant;
@@ -782,7 +799,25 @@ export class Bridge {
     const s = this.sessionFor(rec, String(body.session_id ?? ''));
     if (Array.isArray(body.instances)) s.instances = (body.instances as unknown[]).filter((i) => i && typeof i === 'object').slice(0, 8) as Record<string, unknown>[];
     s.paused = !!body.paused;
+    if ('engine' in body) s.engine = cleanEngine(body.engine);
     return { ok: true };
+  }
+
+  /** The engine of a computer that is online, when it speaks this gateway's engine protocol. */
+  engineOf(deviceId: string): Record<string, unknown> | null {
+    const s = this.sessions.get(deviceId);
+    return s && s.alive() && s.engine && s.engine.protocol === ENGINE_PROTOCOL ? s.engine : null;
+  }
+
+  /** POST /v2/device/solve: the sketch solver for an engine command open on this computer (section 10.5). */
+  solve(rec: Device, body: Record<string, unknown>, solver: (sketches: Record<string, unknown>[], entities: boolean) => unknown): unknown {
+    const p = this.pendingFor(rec, String(body.command_id ?? ''));
+    if (!p || TERMINAL.has(p.status) || p.payload.op !== 'engine') throw new BridgeAuthError(404, 'NOT_DELIVERED', 'No engine command of this computer is open.');
+    const sketches = body.sketches;
+    if (!Array.isArray(sketches) || sketches.length > 64 || !sketches.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+      throw new BridgeAuthError(400, 'INPUT_INVALID', 'sketches: a list of at most 64 sketches.');
+    }
+    return solver(sketches as Record<string, unknown>[], !!body.entities);
   }
 
   async putChunk(rec: Device, commandId: string, name: string, part: number, parts: number, data: Uint8Array): Promise<Record<string, unknown>> {

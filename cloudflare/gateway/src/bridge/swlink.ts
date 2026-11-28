@@ -8,7 +8,7 @@
 
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { getMeta, setMeta, type Sql } from '../db';
-import { Bridge, BridgeError, type Files, type FileStore, type Blobs } from './devices';
+import { Bridge, BridgeError, type Device, type Files, type FileStore, type Blobs } from './devices';
 
 export const WAIT = 25;
 export const ALIVE = 70;
@@ -301,6 +301,20 @@ export class Link implements Blobs {
     return `${what} needs the KEVOS CAD add-in ${needed} or newer; SOLIDWORKS is running ${have || 'an unknown version'}` + (where ? ` from ${where}` : '')
       + '. To update: close SOLIDWORKS (check Task Manager for SLDWORKS.exe), '
       + `download the add-in package from ${download}, unzip it over the old add-in folder (replace all files), run the setup program in that folder and click Install for me, then reopen SOLIDWORKS and connect again.`;
+  }
+
+  /** Where a command for this person would go now: a paired computer, the direct link, or why neither (the same
+   * refusal call() gives). */
+  route(pid: string, device: string | null): { target?: Device; v1?: true; error?: BridgeError } {
+    const bridge = this.bridge();
+    let target: Device | null;
+    try { target = bridge.pick(pid, device); } catch (e) { if (e instanceof BridgeError) return { error: e }; throw e; }
+    if (target) return { target };
+    const s = this.sessions.get(pid);
+    if (s && s.alive()) return { v1: true };
+    const mine = bridge.devicesFor(pid);
+    if (mine.length) return { error: new BridgeError(`None of your computers is online (${mine.map((r) => r.name).join(', ')}). Turn the computer on and sign in to Windows: the Companion connects by itself. Then open SOLIDWORKS.`, 'DEVICE_OFFLINE') };
+    return { error: new BridgeError(NOT_CONNECTED, 'NOT_CONNECTED') };
   }
 
   /** swbridge.call: one command in SOLIDWORKS; (result, files), or a BridgeError. */

@@ -20,6 +20,16 @@ OUT = Path(__file__).with_name("python-mcp.json")
 ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
 
+NO_COMPUTER = {
+    "sw_body_topology": {}, "sw_measure_items": {"a": {"point": [0, 0, 0]}}, "sw_preview": {},
+    "sw_check_interference": {}, "sw_find_mate_candidates": {},
+    "sw_standard_part": {"kind": "hex_nut", "size": "M6-1"}, "sw_selftest": {},
+    "sw_add_features": {"features": [{"id": "s1", "type": "sketch", "plane": {"ref": "Top Plane"}, "entities": [
+        {"id": "c", "type": "point", "x": 0, "y": 0}, {"id": "k", "type": "circle", "center": "c", "r": 5}], "constraints": []},
+        {"id": "e1", "type": "extrude", "sketch": "s1", "depth": 10}]},
+}
+
+
 def export() -> dict:
     os.environ["OPENSKETCH_DATA"] = tempfile.mkdtemp(prefix="kevos-contract-")
     os.environ.setdefault("OPENSKETCH_CAD_WORKERS", "0")
@@ -48,6 +58,9 @@ def export() -> dict:
         call(c, "tools/call", {"name": "sw_list_devices", "arguments": {}}, keep="sw_list_devices")
         call(c, "tools/call", {"name": "sw_status", "arguments": {}}, keep="sw_status")
         call(c, "tools/call", {"name": "nope", "arguments": {}}, keep="unknown_tool")
+        # the kernel tools with no computer: the gateway gives the same answers when no engine can be reached
+        for name, args in NO_COMPUTER.items():
+            call(c, "tools/call", {"name": name, "arguments": args}, keep="no_computer:" + name)
         # the protocol version the server answers for each version a client asks for
         versions = {v: call(c, "initialize", {"protocolVersion": v, "capabilities": {},
                                               "clientInfo": {"name": "contract", "version": "1"}})["protocolVersion"]

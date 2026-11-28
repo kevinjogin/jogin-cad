@@ -92,7 +92,71 @@ describe('relay tools', () => {
 
   it('say what this build does not have yet', async () => {
     const { s } = services(() => ok({}));
-    expect((await call(s, 'sw_body_topology', {})).text).toContain('KEVOS CAD Engine');
     expect((await call(s, 'sw_export', { format: 'step' })).text).toBe('{"error": "sw_export is not available in this version of the service yet."}');
+  });
+});
+
+describe('kernel tools in the KEVOS CAD Engine', () => {
+  const ctx = { status: { connected: true }, addin_version: '0.15.0', device_name: 'PC' };
+  const withEngine = (s: Services) => { s.engine = () => ({ ok: true, context: ctx }); return s; };
+
+  it('a kernel tool runs whole in the engine: one signed engine command, its text and pictures as the tool answers', async () => {
+    const png = new Uint8Array([1, 2, 3]);
+    const { s, sent } = services(() => [{ ok: true, result: { content: [{ type: 'text', text: '{"view": "top"}' },
+      { type: 'image', file: 'engine-1-image.png', mimeType: 'image/png' }], isError: false } },
+    { 'engine-1-image.png': { name: 'engine-1-image.png', size: 3, bytes: async () => png } }]);
+    const { res } = await call(withEngine(s), 'sw_preview', { view: 'top', width: 300, height: 200, device: 'PC' });
+    expect(res.content).toEqual([{ text: '{"view": "top"}', type: 'text' }, { data: 'AQID', mimeType: 'image/png', type: 'image' }]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ op: 'engine', timeout: 600, device: 'PC', tool: 'sw_preview' });
+    expect(sent[0].args).toMatchObject({ job: 'tool', name: 'sw_preview', context: ctx });
+    expect((sent[0].args.arguments as Record<string, unknown>).view).toBe('top');
+  });
+
+  it('without an engine the tool says what is needed; unreachable SOLIDWORKS in the Python tool\'s own words', async () => {
+    const { s, sent } = services(() => ok({}));
+    s.engine = () => ({ ok: false, message: 'This needs the KEVOS CAD Engine on PC.', code: 'ENGINE_REQUIRED' });
+    expect((await call(s, 'sw_body_topology', {})).text).toBe('{"error": "This needs the KEVOS CAD Engine on PC."}');
+    expect((await call(s, 'sw_preview', {})).text).toBe('{"error": "Cannot preview: This needs the KEVOS CAD Engine on PC."}');
+    expect((await call(s, 'sw_standard_part', { kind: 'hex_nut', size: 'M6-1' })).text)
+      .toBe('{"error_code": "ENGINE_REQUIRED", "error": "This needs the KEVOS CAD Engine on PC."}');
+    s.status = () => ({ connected: false });
+    expect((await call(s, 'sw_selftest', {})).text).toContain('"connected": false, "how": "SOLIDWORKS is not connected.');
+    expect(sent).toEqual([]);
+  });
+
+  it('a job that fails in the engine says so with its code; a lost command in the tool\'s words', async () => {
+    const r1 = services(() => [{ ok: false, error: 'Cancelled.', code: 'CANCELLED' }, {}]);
+    expect((await call(withEngine(r1.s), 'sw_check_interference', {})).text).toBe('{"error_code": "CANCELLED", "error": "Cancelled."}');
+    const r2 = services(() => { throw new RelayError('SOLIDWORKS on PC is still working after 600 s.', 'STILL_RUNNING'); });
+    expect((await call(withEngine(r2.s), 'sw_check_interference', {})).text).toBe('{"error": "SOLIDWORKS on PC is still working after 600 s."}');
+  });
+
+  it('sw_add_features: the engine predicts on SOLIDWORKS\' body, then the features go with their expectations', async () => {
+    const { s, sent } = services((x) => (x.op === 'engine'
+      ? [{ ok: true, result: { expect: { e1: { dv: new PyFloat(785.398) } }, why: null } }, {}]
+      : ok({ features: [] })));
+    const feats = [{ id: 's1', type: 'sketch', plane: { ref: 'Top Plane' }, entities: [{ id: 'c', type: 'point', x: 0, y: 0 },
+      { id: 'k', type: 'circle', center: 'c', r: 5 }], constraints: [] }, { id: 'e1', type: 'extrude', sketch: 's1', depth: 10 }];
+    const out = JSON.parse((await call(withEngine(s), 'sw_add_features', { features: feats, doc: 'Box' })).text);
+    expect(sent.map((x) => x.op)).toEqual(['engine', 'add_features']);
+    expect(sent[0].args).toMatchObject({ job: 'predict', doc: 'Box', component: null });
+    const sentFeats = sent[1].args.features as Record<string, unknown>[];
+    expect(dumps(sentFeats[1].expect)).toBe('{"dv": 785.398}');
+    expect(sentFeats[0].expect).toBeUndefined();
+    expect(out.prediction).toBeUndefined();
+    // predict=false: no engine command at all
+    const r2 = services(() => ok({}));
+    await call(withEngine(r2.s), 'sw_add_features', { features: feats, predict: false });
+    expect(r2.sent.map((x) => x.op)).toEqual(['add_features']);
+  });
+
+  it('a prediction that cannot be made never blocks the features', async () => {
+    const { s, sent } = services((x) => (x.op === 'engine' ? [{ ok: false, error: 'boom', code: 'SW_EXCEPTION' }, {}] : ok({})));
+    const feats = [{ id: 's1', type: 'sketch', plane: { ref: 'Top Plane' }, entities: [{ id: 'c', type: 'point', x: 0, y: 0 },
+      { id: 'k', type: 'circle', center: 'c', r: 5 }], constraints: [] }, { id: 'e1', type: 'extrude', sketch: 's1', depth: 10 }];
+    const out = JSON.parse((await call(withEngine(s), 'sw_add_features', { features: feats })).text);
+    expect(out.prediction).toBe('no prediction: boom');
+    expect(sent.map((x) => x.op)).toEqual(['engine', 'add_features']);
   });
 });

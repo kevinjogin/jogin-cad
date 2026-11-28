@@ -45,7 +45,19 @@ export interface Services {
   addinTooOld?(needed: string, what: string, device: string | null): string | null;
   /** swbridge.await_link (what _routed does before each tool that reaches SOLIDWORKS) */
   awaitLink?(device: string | null): Promise<void>;
+  /** Can an `engine` command go to the computer `device` names (or the one picked)? Its context, or why not
+   * (docs/BRIDGE-PROTOCOL.md, section 10). */
+  engine?(device: string | null): EngineRoute;
 }
+
+export type EngineRoute = { ok: true; context: Record<string, unknown> } | { ok: false; message: string; code: string | null };
+
+/** The kernel tools the KEVOS CAD Engine runs on the SOLIDWORKS computer, and how long a job may take. */
+export const ENGINE_TOOLS: Record<string, number> = {
+  sw_body_topology: 600, sw_measure_items: 600, sw_preview: 600, sw_check_interference: 600, sw_find_mate_candidates: 600,
+  sw_standard_part: 600, sw_selftest: 900,
+};
+const PREDICT_TIMEOUT = 600;
 
 const json = (obj: unknown, isError = false): ToolResult => text(dumps(obj), isError);
 const DEFAULT_TIMEOUT = 240;
@@ -53,7 +65,6 @@ export const DRAWINGS_FROM = '0.9.1';
 export const DRAWING_API_FROM = '0.10.0';
 export const DEFAULT_NOTES = ['NOTES:', '1. ALL DIMENSIONS IN MILLIMETRES.', '2. DO NOT SCALE DRAWING.', '3. REMOVE BURRS AND SHARP EDGES.', '4. GENERAL TOLERANCES: ISO 2768-m.'];
 const SCALE = /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/;
-const NO_KERNEL = 'needs the KEVOS CAD Engine on the SOLIDWORKS computer, which this version of the service does not have yet.';
 const NO_FILES = 'is not available in this version of the service yet.';
 
 const DRAWING_ACTIONS: Record<string, [string[], string[]]> = {
@@ -208,14 +219,47 @@ export function makeTools(s: Services): Record<string, ToolFn> {
   tools.sw_add_mate = simple('sw_add_mate', 'add_mate', DEFAULT_TIMEOUT, mateArgs);
 
   // ---------------------------------------------------------------- features (registry check, sketch solver)
-  const predictNote = 'no prediction: this version of the service does not have the KEVOS CAD Engine yet';
+  /** One engine job; (result, null) or (null, [message, code]). */
+  async function engineJob(job: string, params: Record<string, unknown>, device: string | null, tool: string, timeout: number,
+  ): Promise<[Record<string, unknown> | null, Record<string, ResultFile>, [string, string | null, boolean] | null]> {
+    const route = s.engine?.(device) ?? { ok: false as const, message: NOT_CONNECTED, code: 'NOT_CONNECTED' };
+    if (!route.ok) return [null, {}, [route.message, route.code, false]];
+    if (!s.call) return [null, {}, [NOT_CONNECTED, 'NOT_CONNECTED', false]];
+    let body: Record<string, unknown>, files: Record<string, ResultFile>;
+    try {
+      [body, files] = await s.call('engine', { job, ...params, context: route.context }, timeout, null, device, tool);
+    } catch (e) {
+      if (e instanceof RelayError) return [null, {}, [e.message, e.code, false]];
+      throw e;
+    }
+    // the engine (or the Companion running it) failed: not something the Python server can answer
+    if (!body.ok) return [null, files, [(body.error as string) || 'The KEVOS CAD Engine could not do it.', (body.code as string) || null, true]];
+    return [(body.result as Record<string, unknown>) ?? {}, files, null];
+  }
+
+  /** sw_tools._predict, in the engine: (expect, why). The prediction is a help, never a blocker. */
+  async function predict(doc: unknown, component: unknown, feats: Record<string, unknown>[], device: string | null, tool: string): Promise<[Record<string, unknown>, string | null]> {
+    const [res, , err] = await engineJob('predict', { doc, component, features: feats }, device, tool, PREDICT_TIMEOUT);
+    if (err) return [{}, `no prediction: ${err[0]}`];
+    const expect = (res?.expect && typeof res.expect === 'object' ? res.expect : {}) as Record<string, unknown>;
+    return [expect, (res?.why as string | null) ?? null];
+  }
+
+  const attach = (feats: Record<string, unknown>[], expect: Record<string, unknown>) => {
+    for (const f of feats) if (typeof f.id === 'string' && Object.hasOwn(expect, f.id)) f.expect = expect[f.id];
+  };
 
   tools.sw_add_features = async ({ args }) => {
     let feats: Record<string, unknown>[], problems: string[], notes: Record<string, unknown>;
     try { [feats, problems, notes] = solve(args.features as unknown[]); }
     catch (e) { return json({ error: `Could not read the features: ${(e as Error).message}` }, true); }
     if (problems.length) return json({ error: 'Input problems; nothing was sent to SOLIDWORKS.', input_problems: problems }, true);
-    const why = args.predict ? predictNote : null;
+    let why: string | null = null;
+    if (args.predict) {
+      const [expect, w] = await predict(args.doc ?? null, args.component ?? null, feats, dev(args), 'sw_add_features');
+      attach(feats, expect);
+      why = w;
+    }
     const [res, , err] = await run('sw_add_features', 'add_features', { doc: args.doc, component: args.component, features: feats, summary: args.summary }, dev(args), 600);
     const out: Record<string, unknown> = { ...(res ?? {}) };
     if (Object.keys(notes).length) out.sketch_solver = notes;
@@ -258,7 +302,11 @@ export function makeTools(s: Services): Record<string, ToolFn> {
       && [null, undefined, args.doc].includes((st.args as Record<string, unknown>).doc as string));
     const allf = fsteps.flatMap((st) => (st.args as Record<string, unknown>).features as Record<string, unknown>[]);
     const ids = allf.map((f) => f.id);
-    if (allf.length && ids.length === new Set(ids).size) notes.prediction = predictNote;
+    if (allf.length && ids.length === new Set(ids).size) {
+      const [expect, why] = await predict(args.doc ?? null, null, allf, dev(args), 'sw_batch');
+      attach(allf, expect);
+      if (why) notes.prediction = why;
+    }
     const [res, , err] = await run('sw_batch', 'batch', { doc: args.doc, steps: send, summary: args.summary, stop_on_warnings: args.stop_on_warnings }, dev(args), 900);
     const out: Record<string, unknown> = { ...(res ?? {}) };
     if (Object.keys(notes).length) out.sketch_solver = notes;
@@ -315,7 +363,7 @@ export function makeTools(s: Services): Record<string, ToolFn> {
   tools.sw_preview = async ({ args }) => {
     const w = args.width as number, h = args.height as number;
     if (!(w >= 128 && w <= 1600) || !(h >= 128 && h <= 1600)) return json({ error: 'width and height must be 128..1600.' }, true);
-    if (!args.screenshot) return json({ error: `Cannot preview: a rendered preview ${NO_KERNEL}` }, true);
+    if (!args.screenshot) return viaEngine('sw_preview', args, (msg) => json({ error: `Cannot preview: ${msg}` }, true));
     const [res, files, err] = await run('sw_preview', 'screenshot', { doc: args.doc, view: args.view, width: w, height: h }, dev(args), 120);
     const f = files[(res?.file as string) ?? ''];
     if (err || !f) return json({ error: err || 'SOLIDWORKS sent no picture.' }, true);
@@ -324,10 +372,43 @@ export function makeTools(s: Services): Record<string, ToolFn> {
     return { content, isError: false };
   };
 
-  // ---------------------------------------------------------------- B4 and B5
-  for (const name of ['sw_body_topology', 'sw_measure_items', 'sw_check_interference', 'sw_find_mate_candidates', 'sw_standard_part', 'sw_selftest']) {
-    tools[name] = notYet(name, NO_KERNEL);
+  // ---------------------------------------------------------------- the kernel tools: in the KEVOS CAD Engine on the computer
+  /** A kernel tool run whole in the engine (the Python server's own code, so its own answer); `unreachable` answers
+   * as the Python tool does when SOLIDWORKS cannot be reached. */
+  async function viaEngine(tool: string, args: Record<string, unknown>, unreachable: (msg: string, code: string | null) => ToolResult): Promise<ToolResult> {
+    const [res, files, err] = await engineJob('tool', { name: tool, arguments: args }, dev(args), tool, ENGINE_TOOLS[tool]);
+    if (err) {
+      const [msg, code, inEngine] = err;
+      // SOLIDWORKS not reached or the command not back: the tool's own words, as the Python server's tool answers
+      if (!inEngine) return unreachable(msg, code);
+      return json(code ? { error_code: code, error: msg } : { error: msg }, true);
+    }
+    const content: Content[] = [];
+    for (const c of (res?.content as Record<string, unknown>[]) ?? []) {
+      if (c.type === 'image') {
+        const f = files[c.file as string];
+        if (!f) return json({ error: 'The KEVOS CAD Engine sent no picture.' }, true);
+        content.push({ data: Buffer.from(await f.bytes()).toString('base64'), mimeType: String(c.mimeType ?? 'image/png'), type: 'image' });
+      } else {
+        content.push({ text: String(c.text ?? ''), type: 'text' });
+      }
+    }
+    return { content, isError: !!res?.isError };
   }
+
+  const plainError = (msg: string) => json({ error: msg }, true);
+  for (const name of ['sw_body_topology', 'sw_measure_items', 'sw_check_interference', 'sw_find_mate_candidates']) {
+    tools[name] = async ({ args }) => viaEngine(name, args, plainError);
+  }
+  tools.sw_standard_part = async ({ args }) => {
+    if (!s.status(dev(args)).connected) return json({ error: NOT_CONNECTED }, true);
+    return viaEngine('sw_standard_part', args, (msg, code) => json(code ? { error_code: code, error: msg } : { error: msg }, true));
+  };
+  tools.sw_selftest = async ({ args }) => {
+    const st = s.status(dev(args));
+    if (!st.connected) return json({ ...st, how: NOT_CONNECTED }, true);
+    return viaEngine('sw_selftest', args, plainError);
+  };
   for (const name of ['sw_export', 'sw_import', 'request_upload']) tools[name] = notYet(name, NO_FILES);
 
   // _routed: every tool with a device argument first waits for a computer that is reconnecting after a restart

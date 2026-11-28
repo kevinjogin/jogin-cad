@@ -122,8 +122,10 @@ class Addin:
 class PairedCompanion(FakeCompanion):
     """FakeCompanion paired from its own window (email and password), so it works against any server over HTTP."""
 
-    def __init__(self, base: str, email: str, password: str):
-        super().__init__(base, companion_handler, approve=False, poll_wait=2.0)
+    def __init__(self, base: str, email: str, password: str, handler=None, engine=None, name: str = "TESTPC"):
+        super().__init__(base, handler or companion_handler, approve=False, poll_wait=2.0, engine=engine, name=name)
+        if engine is not None:
+            engine.solve = self.solve   # its sketch solves go to the service (POST /v2/device/solve)
         r = self.post("/v2/devices/pair/password", {"email": email, "password": password, "name": self.name})
         assert r.status_code == 200 and r.json()["status"] == "approved", r.text
         out = r.json()
@@ -169,7 +171,7 @@ class Server:
     def call(self, tool: str, args: dict) -> dict:
         self.n += 1
         body = {"jsonrpc": "2.0", "id": self.n, "method": "tools/call", "params": {"name": tool, "arguments": args}}
-        r = httpx.post(self.mcp_url, json=body, headers=ACCEPT, timeout=120)
+        r = httpx.post(self.mcp_url, json=body, headers=ACCEPT, timeout=900)
         m = re.search(r"event: message\r\ndata: (.*)\r\n\r\n", r.text)
         assert m, (self.name, tool, r.status_code, r.text[:300])
         return json.loads(m.group(1))["result"]
@@ -220,6 +222,96 @@ def same(py: Server, gw: Server, tool: str, args: dict, label: str = "", drop: t
     fa, fb = flat(a), flat(b)
     check(fa == fb, what, f"python:  {fa}\n      gateway: {fb}")
     return a, b
+
+
+# ------------------------------------------------------------------ the kernel tools (B4: the engine on the computer)
+
+def sim_handlers(sim):
+    """SimSW (tests/test_sw_selftest.py, SOLIDWORKS answered by the kernel) as a Companion's handler and as an engine
+    host's handler."""
+    from tests.test_sw_selftest import SimRefusal
+
+    def run(op, a):
+        a = {k: v for k, v in a.items() if v is not None}
+        return getattr(sim, "op_" + op)(a)
+
+    def for_companion(op, a, files_in, out):
+        try:
+            res, files = run(op, dict(a, _bytes=sum(len(b) for b in files_in.values())) if files_in else a)
+        except SimRefusal as exc:
+            raise Refused(str(exc), exc.result) from None
+        out.update(files)
+        return res
+
+    def for_engine(op, a, files_in):
+        try:
+            res, files = run(op, dict(a, _bytes=sum(len(b) for b in files_in.values())) if files_in else a)
+        except SimRefusal as exc:
+            return {"ok": False, "result": exc.result, "error": str(exc), "code": "SW_REFUSED"}, {}
+        return {"ok": True, "result": res}, files
+    return for_companion, for_engine
+
+
+def kernel_tools(py: Server, gw: Server) -> None:
+    """Each server gets a computer whose SOLIDWORKS is its own SimSW; the gateway's computer runs the KEVOS CAD Engine.
+    Both build the same models through the tools, then every kernel tool must answer the same."""
+    from tests.engine_host import EngineHost
+    from tests.test_sw_selftest import SimSW
+    from opensketch import sw_selftest
+    print("-- the kernel tools: in the Python server, and in the KEVOS CAD Engine on the gateway's computer")
+    sims = [SimSW(), SimSW()]
+    hp, _ = sim_handlers(sims[0])
+    hg, he = sim_handlers(sims[1])
+    host = EngineHost(he)
+    pcs = [PairedCompanion(py.base, py.email, py.password, handler=hp, name="CADPC"),
+           PairedCompanion(gw.base, gw.email, gw.password, handler=hg, engine=host, name="CADPC")]
+    try:
+        same(py, gw, "sw_list_devices", {}, "the computer with SOLIDWORKS")
+        dev = {"device": "CADPC"}
+        part = same(py, gw, "sw_create_document", {"name": "Plate", "kind": "part", **dev})
+        doc = json.loads(part[0]["content"][0]["text"])["doc"]
+        feats = json.loads((ROOT / "tests/reference_parts/block_hole_off_centre.json").read_text())["features"]
+        same(py, gw, "sw_add_features", {"doc": doc, "features": feats, **dev}, "with the prediction (SimSW compares it)")
+        topo = same(py, gw, "sw_body_topology", {"doc": doc, **dev})[0]
+        faces = json.loads(topo["content"][0]["text"])["faces"]
+        same(py, gw, "sw_body_topology", {"doc": doc, "kind": "edges", "near": [25, 20, -15], "limit": 3, **dev}, "edges near a point")
+        same(py, gw, "sw_measure_items", {"doc": doc, "a": {"face": faces[0]["ref"]}, "b": {"face": faces[1]["ref"]}, **dev})
+        same(py, gw, "sw_preview", {"doc": doc, "width": 320, "height": 240, **dev}, "rendered", drop=("download_url", "expires_at"))
+        same(py, gw, "sw_preview", {"doc": doc, "view": "top", "width": 200, "height": 200, "section": {"point": [50, 10, -30], "normal": [0, 0, 1]}, **dev},
+             "a section", drop=("download_url", "expires_at"))
+        blocks = []
+        for name, (w, d, h) in {"A": (40, 20, 10), "B": (10, 10, 10)}.items():
+            r = same(py, gw, "sw_create_document", {"name": name, "kind": "part", **dev}, "block " + name)[0]
+            bdoc = json.loads(r["content"][0]["text"])["doc"]
+            same(py, gw, "sw_batch", {"doc": bdoc, "steps": [{"tool": "sw_add_features", "args": {"features": sw_selftest.block_steps(w, d, h)[0][1]}}], **dev},
+                 "block " + name + " (batch, with the prediction)")
+            blocks.append(bdoc)
+        r = same(py, gw, "sw_create_document", {"name": "Asm", "kind": "assembly", **dev}, "assembly")[0]
+        asm = json.loads(r["content"][0]["text"])["doc"]
+        same(py, gw, "sw_insert_component", {"doc": asm, "part": blocks[0], "fixed": True, **dev})
+        same(py, gw, "sw_insert_component", {"doc": asm, "part": blocks[1], "position": [35, 5, 5], **dev})
+        same(py, gw, "sw_check_interference", {"doc": asm, **dev})
+        same(py, gw, "sw_check_interference", {"doc": doc, **dev}, "a part: the tool's own refusal")
+        same(py, gw, "sw_find_mate_candidates", {"doc": asm, **dev})
+        same(py, gw, "sw_standard_part", {"kind": "socket_head_cap_screw", "size": "M6-1", "length": 20, **dev})
+        same(py, gw, "sw_standard_part", {"kind": "hex_nut", "size": "M99-9", **dev}, "a size that does not exist")
+        same(py, gw, "sw_body_topology", {"doc": "C:\\nope.SLDPRT", **dev}, "SOLIDWORKS refuses")
+        for stage in ("plate", "shapes", "assembly"):
+            a, b = py.call("sw_selftest", {"stage": stage, **dev}), gw.call("sw_selftest", {"stage": stage, **dev})
+            ta, tb = json.loads(a["content"][0]["text"]), json.loads(b["content"][0]["text"])
+            ta["seconds"] = tb["seconds"] = 0
+            check(norm(json.dumps(ta)) == norm(json.dumps(tb)) and not tb["failed"] and a.get("isError") == b.get("isError"),
+                  f"sw_selftest ({stage}): every step as in the Python server, all ok", first_diff(norm(json.dumps(ta)), norm(json.dumps(tb))))
+        check(host.refused == [] and host.starts == 1, "the engine asked SOLIDWORKS only for what each job may do, one engine throughout",
+              f"refused {host.refused}, starts {host.starts}")
+        cmds = gw.web.get("/api/commands").json()["commands"]
+        eng = [c for c in cmds if c["op"] == "engine"]
+        check(len(eng) >= 12 and all(c["status"] == "succeeded" for c in eng), "History lists each engine job as a signed command that succeeded",
+              f"{len(eng)} engine commands, statuses {sorted({c['status'] for c in eng})}")
+    finally:
+        for pc in pcs:
+            pc.close()
+        host.stop()
 
 
 def main() -> int:
@@ -354,6 +446,8 @@ def main() -> int:
         for w in waiting:
             w.close()
         same(py, gw, "sw_list_devices", {}, "two computers, one online")
+
+        kernel_tools(py, gw)
 
     finally:
         for p in procs:  # each in its own process group: npx, wrangler and workerd go together
