@@ -1,0 +1,16 @@
+// kevos-cad-gateway: KEVOS CAD without a Container (Option B). Local development only (`npx wrangler dev`): no routes,
+// no custom domain, no workers.dev address; never deployed from this branch without the owner's approval.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kevos-cad-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [],
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "GATEWAY", "class_name": "Gateway" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Gateway"] }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "kevos-cad-gateway-dev" }],
+  "vars": { "KEVOS_PUBLIC_URL": "http://127.0.0.1:8790" }
+}

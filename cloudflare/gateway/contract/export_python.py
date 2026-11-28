@@ -1,0 +1,69 @@
+"""The Python server's MCP answers that the TypeScript gateway must give exactly (Option B, 28 Nov 2026).
+
+Writes contract/python-mcp.json: the initialize result (server name, instructions, capabilities), the 31 tools as
+tools/list gives them (names, descriptions, input and output schemas, annotations), and sw_get_guide's text. The
+gateway serves its tools from this file, and tests/test_gateway_contract.py checks that the file is the Python
+server's current output, so the two can never drift apart.
+
+    python cloudflare/gateway/contract/export_python.py          # rewrite the file
+    python cloudflare/gateway/contract/export_python.py --check  # exit 1 if it is out of date
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+OUT = Path(__file__).with_name("python-mcp.json")
+ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+
+def export() -> dict:
+    os.environ["OPENSKETCH_DATA"] = tempfile.mkdtemp(prefix="kevos-contract-")
+    os.environ.setdefault("OPENSKETCH_CAD_WORKERS", "0")
+    for k in ("OPENSKETCH_PASSWORD", "OPENSKETCH_MCP_TOKEN", "OPENSKETCH_PUBLIC_URL"):
+        os.environ.pop(k, None)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    from fastapi.testclient import TestClient
+
+    from opensketch import server
+    from tests.mcp_reply import rpc
+
+    raw: dict[str, str] = {}
+
+    def call(c, method, params=None, keep=None):
+        r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, headers=ACCEPT)
+        assert r.status_code == 200, r.text[:300]
+        if keep:  # the exact `data:` line of the event stream, for the byte-for-byte test
+            raw[keep] = r.text.split("data: ", 1)[1].split("\r\n", 1)[0]
+        return rpc(r)["result"]
+
+    with TestClient(server.app) as c:  # no accounts and a local client: the open server
+        init = call(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                      "clientInfo": {"name": "contract", "version": "1"}}, keep="initialize")
+        tools = call(c, "tools/list", keep="tools/list")["tools"]
+        guide = call(c, "tools/call", {"name": "sw_get_guide", "arguments": {}}, keep="sw_get_guide")
+        call(c, "tools/call", {"name": "sw_list_devices", "arguments": {}}, keep="sw_list_devices")
+        call(c, "tools/call", {"name": "sw_status", "arguments": {}}, keep="sw_status")
+        call(c, "tools/call", {"name": "nope", "arguments": {}}, keep="unknown_tool")
+        # the protocol version the server answers for each version a client asks for
+        versions = {v: call(c, "initialize", {"protocolVersion": v, "capabilities": {},
+                                              "clientInfo": {"name": "contract", "version": "1"}})["protocolVersion"]
+                    for v in ("2024-10-07", "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2099-01-01")}
+    return {"initialize": init, "tools": tools, "guide": guide, "versions": versions, "raw": raw}  # tools in the server's order
+
+
+def main() -> None:
+    text = json.dumps(export(), indent=1, ensure_ascii=False) + "\n"  # the server's own key order, which the gateway keeps
+    if "--check" in sys.argv:
+        same = OUT.exists() and OUT.read_text(encoding="utf-8") == text
+        print("contract up to date" if same else "contract out of date: run export_python.py")
+        sys.exit(0 if same else 1)
+    OUT.write_text(text, encoding="utf-8")
+    print(f"wrote {OUT} ({len(text)} bytes)")
+
+
+if __name__ == "__main__":
+    main()

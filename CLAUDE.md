@@ -191,6 +191,17 @@ UpgradeCode. Everything people read says KEVOS CAD.
   costs of Free, Workers Paid at US$5, today's Container, a resized one and a hybrid; recommendation: a TypeScript
   gateway with one Durable Object and the kernel on the SOLIDWORKS PC). Benchmarks: `cloudflare/mcp/bench/`. Waits for
   the owner's approval before any change.
+- Option B, the owner's decision (28 Nov 2026; branch `cost/kevos-free-cloudflare` only; no deploy, no cutover without
+  the owner's approval): `cloudflare/gateway` is KEVOS CAD's gateway as a TypeScript Worker with one SQLite Durable
+  Object `Gateway` ("main"), R2 for files, no Container; the CAD kernel moves to the Windows KEVOS CAD Engine; the
+  Python server stays for self-hosting. Phase B1 done: `contract/python-mcp.json` is the Python server's own MCP output
+  (`contract/export_python.py`; `tests/test_gateway_contract.py` keeps it current), and the gateway answers initialize,
+  tools/list (the 31 tools), sw_get_guide, sw_list_devices, sw_status (not connected) and an unknown tool with the
+  same bytes (`test/contract.test.ts`); tool text is Python's json.dumps (`src/pyjson.ts`: separators, escapes,
+  float repr), arguments are checked as pydantic does (`src/mcp/args.ts`), answers are event streams with a
+  `: ping` comment every 15 s (`src/mcp/protocol.ts`); GET /mcp answers 405 (no open stream to keep the object
+  awake). SQLite migrations in `src/db.ts`. CI job "Cloudflare gateway (cloudflare/gateway)". Next: B2 sign-in and
+  OAuth, B3 computers and relay tools, B4 the engine, B5 files and pages.
 
 ## SOLIDWORKS add-in and tools
 
